@@ -1,10 +1,14 @@
+require('dotenv').config({ path: '../.env' });
 // NodeJS uses the CommonJS module system (i.e. the "require()") 
 // as opposed to ES6 modules (similar concept) but different syntax 
 const express = require("express");
 const expressLayouts = require("express-ejs-layouts");
 const bodyParser = require("body-parser");
-const app = express(); 
-const port = 3000; 
+const app = express();
+const port = 3000;
+
+const connectDB = require('./config/db');
+connectDB(); // Connect to MongoDB
 
 // can be placed anywhere 
 app.set("view engine", "ejs");
@@ -24,6 +28,9 @@ app.use(express.urlencoded({ extended: true })); // 'extended: true' allows for 
 app.get("/", (req, res) => { 
     res.render("index");
 });
+
+const userRoutes = require('./routes/user');
+app.use('/user', userRoutes);
 
 app.listen(port, () => { 
     console.log(`Example app listening at http://localhost:${port}`); 
