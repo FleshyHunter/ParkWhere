@@ -5,7 +5,7 @@ async function fetchLTALiveCarparkAvailability() {
     let results = [];
     let hasMore = true;
 
-    console.log(`[${new Date().toLocaleTimeString()}] Fetching fresh data...`);
+    console.log(`[${new Date().toLocaleTimeString()}] [LTA Real-Time Carpark Availability] Fetching Data...`);
 
     try {
         while (hasMore) {
@@ -30,7 +30,7 @@ async function fetchLTALiveCarparkAvailability() {
             }
         }
         
-        console.log("Successfully fetched fresh data.");
+        console.log(`[${new Date().toLocaleTimeString()}] [LTA Real-Time Carpark Availability] Data Fetched Successfully.`);
     } catch (error) {
         console.error('Error:', error.message);
     }
