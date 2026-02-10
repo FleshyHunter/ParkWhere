@@ -13,3 +13,12 @@ npm install
 cd server
 node index.js
 ```
+
+## Additional Requirements
+A .env file is required at the base directory of this project, along with the following variables:
+- MONGODB_USERNAME
+- MONGODB_PASSWORD
+- MONGODB_CLUSTERNAME
+- MONGODB_DBNAME
+- LTA_DATAMALL_KEY
+- DATA_GOV_SG_KEY
