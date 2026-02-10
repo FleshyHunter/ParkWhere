@@ -15,7 +15,7 @@ node index.js
 ```
 
 ## Additional Requirements
-A .env file is required at the base directory of this project, along with the following variables:
+A `.env` file is required at the base directory of this project, along with the following variables:
 - MONGODB_USERNAME
 - MONGODB_PASSWORD
 - MONGODB_CLUSTERNAME
