@@ -23,11 +23,18 @@ try {
 const express = require("express");
 const expressLayouts = require("express-ejs-layouts");
 const bodyParser = require("body-parser");
+const cors = require("cors");
 const app = express();
 const port = 3000;
 
 const connectDB = require('./config/db');
 connectDB(); // Connect to MongoDB via mongoose
+
+// Configure CORS to allow requests from the frontend
+app.use(cors({
+    origin: ['http://localhost:5173', 'http://localhost:3000'],
+    credentials: true
+}));
 
 // can be placed anywhere 
 app.set("view engine", "ejs");
