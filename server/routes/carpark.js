@@ -45,7 +45,7 @@ async function getURAParkingPlaces() {
 }
 
 cron.schedule('* * * * *', getLTALiveCarparkAvailability); // Calls getLTALiveCarparkAvailability every 1 minute
-cron.schedule('* * * * *', getURAParkingPlaces); // Calls getURAParkingPlaces every 1 minute
+cron.schedule('0 0 * * *', getURAParkingPlaces); // Calls getURAParkingPlaces every midnight
 
 // Run getLTALiveCarparkAvailability once immediately on startup so that cachedCarparkData isn't empty
 // getLTALiveCarparkAvailability();
