@@ -10,8 +10,7 @@ Carpark-Kaki is a community-driven parking app designed for the Singaporean driv
 From the base directory of this project, run the following commands
 ```
 npm install
-cd server
-node index.js
+npm run server
 ```
 
 ## Additional Requirements
