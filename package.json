@@ -10,6 +10,7 @@
 	"license": "ISC",
 	"description": "",
 	"dependencies": {
+		"axios": "^1.13.5",
 		"bcrypt": "^6.0.0",
 		"dotenv": "^17.2.4",
 		"ejs": "^4.0.1",
@@ -17,6 +18,7 @@
 		"express-ejs-layouts": "^2.5.1",
 		"mongoose": "^9.1.6",
 		"nodemon": "^3.1.11",
+		"node-cron": "^4.2.1",
 		"swagger-jsdoc": "^6.2.8",
 		"swagger-ui-express": "^5.0.1"
 	}

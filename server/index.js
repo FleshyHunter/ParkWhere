@@ -8,7 +8,7 @@ const app = express();
 const port = 3000;
 
 const connectDB = require('./config/db');
-connectDB(); // Connect to MongoDB
+connectDB(); // Connect to MongoDB via mongoose
 
 // can be placed anywhere 
 app.set("view engine", "ejs");
@@ -42,7 +42,9 @@ app.get("/", (req, res) => {
 });
 
 const userRoutes = require('./routes/user');
+const carparkRoutes = require('./routes/carpark');
 app.use('/user', userRoutes);
+app.use('/carpark', carparkRoutes);
 
 // Swagger API documentor
 const swaggerJsdoc = require('swagger-jsdoc');
