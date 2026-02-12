@@ -5,13 +5,16 @@
 Carpark-Kaki is a community-driven parking app designed for the Singaporean driver. While standard apps focus solely on real-time lot availability, we bridge the gap by providing "driver-intelligence"—crowdsourced reviews on ramp widths, lighting, and those notorious narrow corners.
 
 ## Commands
-#### Run node.js server
+#### Run server commands
 
 From the base directory of this project, run the following commands
 ```
 npm install
-npm run server
+npm run server // Runs the node.js server
+npm run client // Runs the React server
+npm run all // Runs both node.js and React server
 ```
+
 
 ## Additional Requirements
 A `.env` file is required at the base directory of this project, along with the following variables:
