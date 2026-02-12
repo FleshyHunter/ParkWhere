@@ -1,4 +1,23 @@
 require('dotenv').config({ path: '.env' });
+
+const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY'];
+
+try {
+    let missingEnvVars = [];
+    for (const varName of requiredEnvVars) {
+        if (!process.env[varName]) {
+            missingEnvVars.push(varName);
+        }
+    }
+    if (missingEnvVars.length != 0) {
+        throw new Error(`Missing required environment variable: ${missingEnvVars}. Please add it to your .env file or environment configuration.`);
+    }
+    console.log('All required environment variables are present and valid.');
+} catch (error) {
+    console.error(error.message);
+    process.exit(1);
+}
+
 // NodeJS uses the CommonJS module system (i.e. the "require()") 
 // as opposed to ES6 modules (similar concept) but different syntax 
 const express = require("express");
