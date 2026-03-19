@@ -67,8 +67,8 @@ app.get("/", (req, res) => {
     res.render("index");
 });
 
-const userRoutes = require('./routes/user');
-const carparkRoutes = require('./routes/carpark');
+const userRoutes = require('./routes/user.routes');
+const carparkRoutes = require('./routes/carpark.routes');
 app.use('/user', userRoutes);
 app.use('/carpark', carparkRoutes);
 

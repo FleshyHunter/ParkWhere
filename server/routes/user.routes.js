@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const User = require('../models/user');
+const { getAllUsers, createUser, getUser, updateUser, deleteUser } = require('../handlers/user.handlers');
 const bcrypt = require('bcrypt');
 
 // GET all users
@@ -39,14 +39,7 @@ const bcrypt = require('bcrypt');
  *       500:
  *         description: Server error
  */
-router.get('/', async (req, res) => {
-    try {
-        const users = await User.find();
-        res.json(users);
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
-});
+router.get('/', getAllUsers);
 
 // POST new user
 /**
@@ -104,18 +97,7 @@ router.get('/', async (req, res) => {
  *       400:
  *         description: Bad request - validation error
  */
-router.post('/', async (req, res) => {
-    const { name, email, password } = req.body;
-    const hashedPassword = await bcrypt.hash(password, 10);
-    const user = new User({ name, email, password: hashedPassword });
-
-    try {
-        const newUser = await user.save();
-        res.status(201).json(newUser);
-    } catch (err) {
-        res.status(400).json({ message: err.message });
-    }
-});
+router.post('/', createUser);
 
 // GET particular user
 /**
@@ -159,16 +141,7 @@ router.post('/', async (req, res) => {
  *       500:
  *         description: Server error
  */
-router.get('/:id', async (req, res) => {
-    const userId = req.params.id;
-
-    try {
-        const user = await User.findById(userId);
-        res.json(user);
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
-});
+router.get('/:id', getUser);
 
 // PUT particular user
 /**
@@ -233,28 +206,7 @@ router.get('/:id', async (req, res) => {
  *       500:
  *         description: Server error
  */
-router.put('/:id', async (req, res) => {
-    const userId = req.params.id;
-
-    try {
-        const { name, email, password, role } = req.body;
-        const updatedUser = await User.findByIdAndUpdate(userId,
-            {
-                name: name,
-                email: email,
-                password: password,
-                role: role
-            },
-            {
-                new: true, // return updated doc, by default mongoose returns old doc
-                runValidators: true, // runs validators, by default mongoose does not run validators
-            }
-        );
-        res.json(updatedUser);
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
-});
+router.put('/:id', updateUser);
 
 // DELETE particular user
 /**
@@ -297,22 +249,6 @@ router.put('/:id', async (req, res) => {
  *       500:
  *         description: Server error
  */
-router.delete('/:id', async (req, res) => {
-    const userId = req.params.id;
-
-    try {
-        const user = await User.findById(userId);
-
-        if (!user) {
-            return res.status(404).json({ message: "User not found" });
-        }
-
-        await user.deleteOne();
-
-        res.json({ message: "User deleted" });
-    } catch (err) {
-        res.status(500).json({ message: err.message });
-    }
-});
+router.delete('/:id', deleteUser);
 
 module.exports = router;
