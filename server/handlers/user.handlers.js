@@ -1,4 +1,5 @@
 const User = require('../models/user.models');
+const bcrypt = require('bcrypt');
 
 const getAllUsers = async (req, res) => {
     try {
