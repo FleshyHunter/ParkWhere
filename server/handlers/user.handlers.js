@@ -1,7 +1,7 @@
 const User = require('../models/user.models');
 const bcrypt = require('bcrypt');
 
-const getAllUsers = async (req, res) => {
+const getAllUsersHandler = async (req, res) => {
     try {
         const users = await User.find();
         res.json(users);
@@ -10,7 +10,7 @@ const getAllUsers = async (req, res) => {
     }
 };
 
-const createUser = async (req, res) => {
+const createUserHandler = async (req, res) => {
     const { name, email, password } = req.body;
     const hashedPassword = await bcrypt.hash(password, 10);
     const user = new User({ name, email, password: hashedPassword });
@@ -23,7 +23,7 @@ const createUser = async (req, res) => {
     }
 }
 
-const getUser = async (req, res) => {
+const getUserHandler = async (req, res) => {
     const userId = req.params.id;
 
     try {
@@ -34,7 +34,7 @@ const getUser = async (req, res) => {
     }
 };
 
-const updateUser = async (req, res) => {
+const updateUserHandler = async (req, res) => {
     const userId = req.params.id;
 
     try {
@@ -57,7 +57,7 @@ const updateUser = async (req, res) => {
     }
 };
 
-const deleteUser = async (req, res) => {
+const deleteUserHandler = async (req, res) => {
     const userId = req.params.id;
 
     try {
@@ -75,4 +75,4 @@ const deleteUser = async (req, res) => {
     }
 }
 
-module.exports = { getAllUsers, createUser, getUser, updateUser, deleteUser };
+module.exports = { getAllUsersHandler, createUserHandler, getUserHandler, updateUserHandler, deleteUserHandler };

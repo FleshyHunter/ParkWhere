@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getAllUsers, createUser, getUser, updateUser, deleteUser } = require('../handlers/user.handlers');
+const { getAllUsersHandler, createUserHandler, getUserHandler, updateUserHandler, deleteUserHandler } = require('../handlers/user.handlers');
 
 // GET all users
 /**
@@ -38,7 +38,7 @@ const { getAllUsers, createUser, getUser, updateUser, deleteUser } = require('..
  *       500:
  *         description: Server error
  */
-router.get('/', getAllUsers);
+router.get('/', getAllUsersHandler);
 
 // POST new user
 /**
@@ -96,7 +96,7 @@ router.get('/', getAllUsers);
  *       400:
  *         description: Bad request - validation error
  */
-router.post('/', createUser);
+router.post('/', createUserHandler);
 
 // GET particular user
 /**
@@ -140,7 +140,7 @@ router.post('/', createUser);
  *       500:
  *         description: Server error
  */
-router.get('/:id', getUser);
+router.get('/:id', getUserHandler);
 
 // PUT particular user
 /**
@@ -205,7 +205,7 @@ router.get('/:id', getUser);
  *       500:
  *         description: Server error
  */
-router.put('/:id', updateUser);
+router.put('/:id', updateUserHandler);
 
 // DELETE particular user
 /**
@@ -248,6 +248,6 @@ router.put('/:id', updateUser);
  *       500:
  *         description: Server error
  */
-router.delete('/:id', deleteUser);
+router.delete('/:id', deleteUserHandler);
 
 module.exports = router;
