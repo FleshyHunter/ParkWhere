@@ -36,7 +36,32 @@ async function getURAParkingPlaces() {
     const data = await fetchURAParkingPlaces();
     
     if (data) {
-        cachedURAParkingData.items = data;
+        let normalizedItems = [];
+
+        if (Array.isArray(data)) {
+            normalizedItems = data;
+        } else if (Array.isArray(data.features)) {
+            normalizedItems = data.features.map((feature) => {
+                const props = feature?.properties || {};
+                const coords = Array.isArray(feature?.geometry?.coordinates)
+                    ? feature.geometry.coordinates
+                    : [];
+
+                return {
+                    ppCode: props.PP_CODE || null,
+                    development: props.PARKING_PL || null,
+                    noCar: props.NO_CAR ?? null,
+                    noHeavyVehicle: props.NO_H_VEHIC ?? null,
+                    noMotorcycle: props.NO_MCYCLE ?? null,
+                    incCrc: props.INC_CRC || null,
+                    updatedAt: props.FMEL_UPD_D || null,
+                    longitude: coords[0] ?? null,
+                    latitude: coords[1] ?? null
+                };
+            });
+        }
+
+        cachedURAParkingData.items = normalizedItems;
         cachedURAParkingData.lastUpdated = new Date().toISOString();
     }
 }
@@ -45,8 +70,8 @@ cron.schedule('* * * * *', getLTALiveCarparkAvailability); // Calls getLTALiveCa
 cron.schedule('0 0 * * *', getURAParkingPlaces); // Calls getURAParkingPlaces every midnight
 
 // Run getLTALiveCarparkAvailability once immediately on startup so that cachedCarparkData isn't empty
-// getLTALiveCarparkAvailability();
-// getURAParkingPlaces();
+getLTALiveCarparkAvailability();
+getURAParkingPlaces();
 
 const getLTALiveCarparkAvailabilityHandler = async (req, res) => {
     res.json(cachedLTALiveCarparkAvailability);

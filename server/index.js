@@ -1,6 +1,6 @@
 require('dotenv').config({ path: '../.env' });
 
-const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY'];
+const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'JWT_SECRET'];
 
 try {
     let missingEnvVars = [];
@@ -67,31 +67,12 @@ app.get("/", (req, res) => {
     res.render("index");
 });
 
-const userRoutes = require('./routes/user.routes');
-const carparkRoutes = require('./routes/carpark.routes');
-app.use('/user', userRoutes);
-app.use('/carpark', carparkRoutes);
-
-// Swagger API documentor
-const swaggerJsdoc = require('swagger-jsdoc');
-const swaggerUi = require('swagger-ui-express');
-
-const swaggerOptions = {
-    definition: {
-        openapi: '3.0.0',
-        info: {
-            title: 'IS3108 Carpark Project',
-            version: '1.0.0',
-        },
-    },
-    // Path to the API docs (can be your main file or a folder of routes)
-    apis: [path.join(__dirname, 'index.js'), path.join(__dirname, 'routes', '*.js')], 
-};
-
-const swaggerSpec = swaggerJsdoc(swaggerOptions);
-
-// Serve the Swagger UI at /api-docs
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, { explorer: true }));
+const apiUserRoutes = require('./routes/api_user.routes');
+const apiAdminUserRoutes = require('./routes/api_admin_user.routes');
+const apiCarparkRoutes = require('./routes/api_carpark.routes');
+app.use('/api/user', apiUserRoutes);
+app.use('/api/admin/user', apiAdminUserRoutes);
+app.use('/api/carpark', apiCarparkRoutes);
 
 app.listen(port, () => { 
     console.log(`Example app listening at http://localhost:${port}`); 

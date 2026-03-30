@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import UserList from './pages/UserList'
 import UserForm from './pages/UserForm'
+import AuthPanel from './pages/AuthPanel'
+import CarparkPanel from './pages/CarparkPanel'
 
 function App() {
   const [currentPage, setCurrentPage] = useState('list')
@@ -14,6 +16,10 @@ function App() {
         const userId = hash.split('/')[1]
         setEditUserId(userId)
         setCurrentPage('edit')
+      } else if (hash === 'carpark') {
+        setCurrentPage('carpark')
+      } else if (hash === 'auth') {
+        setCurrentPage('auth')
       } else if (hash === 'create') {
         setCurrentPage('create')
       } else {
@@ -58,6 +64,18 @@ function App() {
                   Create User
                 </a>
               </li>
+              <li className="nav-item">
+                <a className={`nav-link ${currentPage === 'auth' ? 'active' : ''}`} href="#auth">
+                  <i className="bi bi-shield-lock-fill me-1"></i>
+                  Auth APIs
+                </a>
+              </li>
+              <li className="nav-item">
+                <a className={`nav-link ${currentPage === 'carpark' ? 'active' : ''}`} href="#carpark">
+                  <i className="bi bi-p-square-fill me-1"></i>
+                  Carpark APIs
+                </a>
+              </li>
             </ul>
           </div>
         </div>
@@ -65,6 +83,8 @@ function App() {
 
       <main className="flex-grow-1 bg-light">
         {currentPage === 'list' && <UserList />}
+        {currentPage === 'auth' && <AuthPanel />}
+        {currentPage === 'carpark' && <CarparkPanel />}
         {currentPage === 'create' && (
           <UserForm 
             onSuccess={navigateToList}

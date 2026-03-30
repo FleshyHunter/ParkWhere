@@ -15,7 +15,7 @@ function UserList() {
     try {
       setLoading(true);
       const data = await userService.getAllUsers();
-      setUsers(data);
+      setUsers(data || []);
       setError(null);
     } catch (err) {
       setError(err.message);
@@ -89,14 +89,14 @@ function UserList() {
 
       {users.length === 0 ? (
         <div className="text-center py-5">
-          <i className="bi bi-people" style={{ fontSize: '4rem', color: '#6c757d' }}></i>
+          <i className="bi bi-people display-1 text-secondary"></i>
           <p className="lead text-muted mt-3">No users found. Create one to get started!</p>
         </div>
       ) : (
         <div className="row g-3 g-md-4">
           {users.map((user) => (
             <div key={user._id} className="col-12 col-sm-6 col-lg-4 col-xl-3">
-              <div className="card h-100 shadow-sm hover-shadow">
+              <div className="card h-100 shadow-sm">
                 <div className="card-body d-flex flex-column">
                   <div className="d-flex justify-content-between align-items-start mb-3">
                     <h5 className="card-title mb-0 text-truncate me-2">{user.name}</h5>
@@ -110,7 +110,7 @@ function UserList() {
                   </p>
                   <p className="card-text text-muted small mb-2">
                     <i className="bi bi-calendar me-1"></i>
-                    {new Date(user.createdAt).toLocaleDateString()}
+                    {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
                   </p>
                   <p className="card-text text-muted small mb-3">
                     <i className="bi bi-key me-1"></i>
@@ -147,7 +147,7 @@ function UserList() {
       )}
 
       {selectedUser && (
-        <div className="modal d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} onClick={() => setSelectedUser(null)}>
+        <div className="modal d-block bg-dark bg-opacity-50" onClick={() => setSelectedUser(null)}>
           <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
             <div className="modal-content">
               <div className="modal-header">
@@ -176,10 +176,10 @@ function UserList() {
                   <dd className="col-sm-8"><code>{selectedUser._id}</code></dd>
                   
                   <dt className="col-sm-4">Created</dt>
-                  <dd className="col-sm-8">{new Date(selectedUser.createdAt).toLocaleString()}</dd>
+                  <dd className="col-sm-8">{selectedUser.createdAt ? new Date(selectedUser.createdAt).toLocaleString() : 'N/A'}</dd>
                   
                   <dt className="col-sm-4">Last Updated</dt>
-                  <dd className="col-sm-8">{new Date(selectedUser.updatedAt).toLocaleString()}</dd>
+                  <dd className="col-sm-8">{selectedUser.updatedAt ? new Date(selectedUser.updatedAt).toLocaleString() : 'N/A'}</dd>
                 </dl>
               </div>
               <div className="modal-footer">

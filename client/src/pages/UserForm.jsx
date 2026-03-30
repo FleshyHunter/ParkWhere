@@ -6,7 +6,10 @@ function UserForm({ userId, onSuccess, onCancel }) {
     name: '',
     email: '',
     password: '',
-    role: 'user'
+    confirmPassword: '',
+    role: 'user',
+    status: 'Activated',
+    pendingEmail: ''
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -27,7 +30,10 @@ function UserForm({ userId, onSuccess, onCancel }) {
         name: user.name,
         email: user.email,
         password: '', // Don't show password
-        role: user.role
+        confirmPassword: '',
+        role: user.role || 'user',
+        status: user.status || 'Activated',
+        pendingEmail: user.pendingEmail || ''
       });
       setError(null);
     } catch (err) {
@@ -56,11 +62,14 @@ function UserForm({ userId, onSuccess, onCancel }) {
         const updateData = {
           name: formData.name,
           email: formData.email,
-          role: formData.role
+          role: formData.role,
+          status: formData.status,
+          pendingEmail: formData.pendingEmail || undefined
         };
         // Only include password if it's been changed
         if (formData.password) {
           updateData.password = formData.password;
+          updateData.confirmPassword = formData.confirmPassword;
         }
         await userService.updateUser(userId, updateData);
       } else {
@@ -76,7 +85,10 @@ function UserForm({ userId, onSuccess, onCancel }) {
           name: '',
           email: '',
           password: '',
-          role: 'user'
+          confirmPassword: '',
+          role: 'user',
+          status: 'Activated',
+          pendingEmail: ''
         });
       }
       
@@ -99,7 +111,10 @@ function UserForm({ userId, onSuccess, onCancel }) {
         name: '',
         email: '',
         password: '',
-        role: 'user'
+        confirmPassword: '',
+        role: 'user',
+        status: 'Activated',
+        pendingEmail: ''
       });
     }
     setError(null);
@@ -215,6 +230,28 @@ function UserForm({ userId, onSuccess, onCancel }) {
                   <div className="form-text">Minimum 6 characters</div>
                 </div>
 
+                <div className="mb-3">
+                  <label htmlFor="confirmPassword" className="form-label">
+                    Confirm Password {isEditMode ? '(required if changing password)' : <span className="text-danger">*</span>}
+                  </label>
+                  <div className="input-group">
+                    <span className="input-group-text">
+                      <i className="bi bi-shield-lock"></i>
+                    </span>
+                    <input
+                      type="password"
+                      className="form-control"
+                      id="confirmPassword"
+                      name="confirmPassword"
+                      value={formData.confirmPassword}
+                      onChange={handleChange}
+                      required={!isEditMode}
+                      placeholder="Confirm password"
+                      minLength="6"
+                    />
+                  </div>
+                </div>
+
                 <div className="mb-4">
                   <label htmlFor="role" className="form-label">
                     Role <span className="text-danger">*</span>
@@ -230,6 +267,36 @@ function UserForm({ userId, onSuccess, onCancel }) {
                     <option value="user">User</option>
                     <option value="admin">Admin</option>
                   </select>
+                </div>
+
+                <div className="mb-4">
+                  <label htmlFor="status" className="form-label">
+                    Status <span className="text-danger">*</span>
+                  </label>
+                  <select
+                    className="form-select"
+                    id="status"
+                    name="status"
+                    value={formData.status}
+                    onChange={handleChange}
+                    required
+                  >
+                    <option value="Activated">Activated</option>
+                    <option value="Deactivated">Deactivated</option>
+                  </select>
+                </div>
+
+                <div className="mb-4">
+                  <label htmlFor="pendingEmail" className="form-label">Pending Email</label>
+                  <input
+                    type="email"
+                    className="form-control"
+                    id="pendingEmail"
+                    name="pendingEmail"
+                    value={formData.pendingEmail}
+                    onChange={handleChange}
+                    placeholder="Optional pending email"
+                  />
                 </div>
 
                 <div className="d-grid gap-2 d-sm-flex">

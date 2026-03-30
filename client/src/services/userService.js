@@ -1,91 +1,153 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
+async function parseResponse(response) {
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const message =
+      payload?.message ||
+      (Array.isArray(payload?.errors) ? payload.errors.join(' ') : null) ||
+      `Request failed with status ${response.status}`;
+    throw new Error(message);
+  }
+
+  return payload;
+}
+
 const userService = {
-  // Get all users
+  // Admin user CRUD
   getAllUsers: async () => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/user`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch users');
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('Error fetching users:', error);
-      throw error;
-    }
+    const response = await fetch(`${API_BASE_URL}/api/admin/user`);
+    const data = await parseResponse(response);
+    return data?.users || [];
   },
 
-  // Get user by ID
   getUserById: async (id) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/user/${id}`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch user');
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('Error fetching user:', error);
-      throw error;
-    }
+    const response = await fetch(`${API_BASE_URL}/api/admin/user/${id}`);
+    const data = await parseResponse(response);
+    return data?.user;
   },
 
-  // Create new user
   createUser: async (userData) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/user`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(userData),
-      });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to create user');
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('Error creating user:', error);
-      throw error;
-    }
+    const response = await fetch(`${API_BASE_URL}/api/admin/user`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(userData),
+    });
+    return parseResponse(response);
   },
 
-  // Update user
   updateUser: async (id, userData) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/user/${id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(userData),
-      });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to update user');
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('Error updating user:', error);
-      throw error;
-    }
+    const response = await fetch(`${API_BASE_URL}/api/admin/user/${id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(userData),
+    });
+    return parseResponse(response);
   },
 
-  // Delete user
   deleteUser: async (id) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/user/${id}`, {
-        method: 'DELETE',
-      });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to delete user');
-      }
-      return await response.json();
-    } catch (error) {
-      console.error('Error deleting user:', error);
-      throw error;
+    const response = await fetch(`${API_BASE_URL}/api/admin/user/${id}`, {
+      method: 'DELETE',
+    });
+    return parseResponse(response);
+  },
+
+  // Auth and self-service user APIs
+  register: async (payload) => {
+    const response = await fetch(`${API_BASE_URL}/api/user`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseResponse(response);
+  },
+
+  login: async (payload) => {
+    const response = await fetch(`${API_BASE_URL}/api/user/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    return parseResponse(response);
+  },
+
+  getProfile: async () => {
+    const response = await fetch(`${API_BASE_URL}/api/user/profile`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    return parseResponse(response);
+  },
+
+  updateProfile: async (id, payload) => {
+    const response = await fetch(`${API_BASE_URL}/api/user/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    return parseResponse(response);
+  },
+
+  logout: async () => {
+    const response = await fetch(`${API_BASE_URL}/api/user/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+    return parseResponse(response);
+  },
+
+  forgetPassword: async (email) => {
+    const response = await fetch(`${API_BASE_URL}/api/user/forgetpassword`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    return parseResponse(response);
+  },
+
+  validateResetLink: async (id, token) => {
+    const response = await fetch(`${API_BASE_URL}/api/user/resetpassword/${id}/${token}`, {
+      method: 'GET',
+    });
+
+    if (response.status === 204) {
+      return { valid: true };
     }
+
+    await parseResponse(response);
+    return { valid: false };
+  },
+
+  resetPassword: async (id, token, password, confirmPassword) => {
+    const response = await fetch(`${API_BASE_URL}/api/user/resetpassword/${id}/${token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password, confirmPassword }),
+    });
+    return parseResponse(response);
+  },
+
+  // Carpark APIs
+  getLTALiveCarparkAvailability: async () => {
+    const response = await fetch(`${API_BASE_URL}/api/carpark/LTALiveCarparkAvailability`);
+    return parseResponse(response);
+  },
+
+  getURAParkingPlaces: async () => {
+    const response = await fetch(`${API_BASE_URL}/api/carpark/URAParkingPlaces`);
+    return parseResponse(response);
   },
 };
 
