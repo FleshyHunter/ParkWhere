@@ -1,6 +1,6 @@
 require('dotenv').config({ path: '../.env' });
 
-const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY'];
+const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY'];
 
 try {
     let missingEnvVars = [];

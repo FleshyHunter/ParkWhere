@@ -22,6 +22,8 @@ A `.env` file is required at the base directory of this project, along with the 
 - MONGODB_PASSWORD
 - MONGODB_CLUSTERNAME
 - MONGODB_DBNAME
+- URL
+- FRONT_END_URL
 - LTA_DATAMALL_KEY
 - DATA_GOV_SG_KEY
 - VITE_API_URL (Optional in development mode, required when deployed)
