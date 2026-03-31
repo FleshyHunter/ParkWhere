@@ -9,7 +9,7 @@ function sanitizeUser(userDoc) {
     }
 
     const user = userDoc.toObject ? userDoc.toObject() : userDoc;
-    const { password, passwordResetTokenHash, passwordResetExpires, __v, ...safeUser } = user;
+    const { password, __v, ...safeUser } = user;
     return safeUser;
 }
 

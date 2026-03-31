@@ -7,9 +7,7 @@ const userSchema = new mongoose.Schema({
     role: { type: String, required: true, default: 'user' },
     status: { type: String, enum: ['Activated', 'Deactivated'], default: 'Activated' },
     pendingEmail: { type: String, default: null },
-    deleted: { type: Date, default: null },
-    passwordResetTokenHash: { type: String, default: null, select: false },
-    passwordResetExpires: { type: Date, default: null, select: false }
+    deleted: { type: Date, default: null }
 }, { timestamps: true });
 
 const User = mongoose.model('User', userSchema);
