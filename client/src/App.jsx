@@ -1,110 +1,77 @@
-import { useState, useEffect } from 'react'
-import UserList from './pages/UserList'
-import UserForm from './pages/UserForm'
-import AuthPanel from './pages/AuthPanel'
-import CarparkPanel from './pages/CarparkPanel'
+import { useCallback, useState } from 'react';
+import { Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import Navbar from './components/Navbar';
+import Footer from './components/Footer';
+import Messages from './components/Messages';
+import CarparkPanel from './pages/CarparkPanel';
+import CreateUserPage from './pages/CreateUserPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import HomePage from './pages/HomePage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
+import UpdateProfilePage from './pages/UpdateProfilePage';
+import UserForm from './pages/UserForm';
+import UserList from './pages/UserList';
+import AuthPanel from './pages/AuthPanel';
+import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 
-function App() {
-  const [currentPage, setCurrentPage] = useState('list')
-  const [editUserId, setEditUserId] = useState(null)
-
-  // Simple routing based on hash
-  useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash.slice(1)
-      if (hash.startsWith('edit/')) {
-        const userId = hash.split('/')[1]
-        setEditUserId(userId)
-        setCurrentPage('edit')
-      } else if (hash === 'carpark') {
-        setCurrentPage('carpark')
-      } else if (hash === 'auth') {
-        setCurrentPage('auth')
-      } else if (hash === 'create') {
-        setCurrentPage('create')
-      } else {
-        setCurrentPage('list')
-      }
-    }
-
-    window.addEventListener('hashchange', handleHashChange)
-    handleHashChange() // Initial load
-
-    return () => window.removeEventListener('hashchange', handleHashChange)
-  }, [])
-
-  const navigateToList = () => {
-    window.location.hash = ''
-    setCurrentPage('list')
-    setEditUserId(null)
-  }
+function EditUserPage() {
+  const navigate = useNavigate();
+  const { id } = useParams();
 
   return (
-    <div className="d-flex flex-column min-vh-100">
-      <nav className="navbar navbar-expand-lg navbar-dark bg-primary bg-gradient shadow-sm">
-        <div className="container-fluid">
-          <a className="navbar-brand fw-bold" href="#" onClick={(e) => { e.preventDefault(); navigateToList(); }}>
-            <i className="bi bi-car-front-fill me-2"></i>
-            Carpark User Management
-          </a>
-          <button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-            <span className="navbar-toggler-icon"></span>
-          </button>
-          <div className="collapse navbar-collapse" id="navbarNav">
-            <ul className="navbar-nav ms-auto">
-              <li className="nav-item">
-                <a className={`nav-link ${currentPage === 'list' ? 'active' : ''}`} href="#">
-                  <i className="bi bi-people-fill me-1"></i>
-                  Users
-                </a>
-              </li>
-              <li className="nav-item">
-                <a className={`nav-link ${currentPage === 'create' ? 'active' : ''}`} href="#create">
-                  <i className="bi bi-person-plus-fill me-1"></i>
-                  Create User
-                </a>
-              </li>
-              <li className="nav-item">
-                <a className={`nav-link ${currentPage === 'auth' ? 'active' : ''}`} href="#auth">
-                  <i className="bi bi-shield-lock-fill me-1"></i>
-                  Auth APIs
-                </a>
-              </li>
-              <li className="nav-item">
-                <a className={`nav-link ${currentPage === 'carpark' ? 'active' : ''}`} href="#carpark">
-                  <i className="bi bi-p-square-fill me-1"></i>
-                  Carpark APIs
-                </a>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </nav>
-
-      <main className="flex-grow-1 bg-light">
-        {currentPage === 'list' && <UserList />}
-        {currentPage === 'auth' && <AuthPanel />}
-        {currentPage === 'carpark' && <CarparkPanel />}
-        {currentPage === 'create' && (
-          <UserForm 
-            onSuccess={navigateToList}
-            onCancel={navigateToList}
-          />
-        )}
-        {currentPage === 'edit' && (
-          <UserForm 
-            userId={editUserId}
-            onSuccess={navigateToList}
-            onCancel={navigateToList}
-          />
-        )}
-      </main>
-
-      <footer className="bg-dark text-white text-center py-3 mt-auto">
-        <p className="mb-0">&copy; 2026 Carpark Management System</p>
-      </footer>
-    </div>
-  )
+    <UserForm
+      userId={id}
+      onSuccess={() => navigate('/admin/users')}
+      onCancel={() => navigate('/admin/users')}
+    />
+  );
 }
 
-export default App
+function App() {
+  const [messages, setMessages] = useState([]);
+
+  const addMessage = useCallback((message) => {
+    const id = typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id,
+        canBeDismissed: true,
+        ...message,
+      },
+    ]);
+  }, []);
+
+  const dismissMessage = useCallback((id) => {
+    setMessages((prev) => prev.filter((message) => message.id !== id));
+  }, []);
+
+  return (
+    <div className="container d-flex flex-column min-vh-100">
+      <Navbar onAddMessage={addMessage} />
+      <Messages messages={messages} onDismiss={dismissMessage} />
+      <main className="flex-grow-1">
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
+          <Route path="/forgetpassword" element={<ForgotPasswordPage onAddMessage={addMessage} />} />
+          <Route path="/updateprofile" element={<UpdateProfilePage onAddMessage={addMessage} />} />
+          <Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
+          <Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
+          <Route path="/carpark" element={<CarparkPanel />} />
+          <Route path="/auth" element={<AuthPanel />} />
+          <Route path="/admin/users" element={<UserList />} />
+          <Route path="/admin/users/create" element={<UserForm onSuccess={() => window.history.back()} onCancel={() => window.history.back()} />} />
+          <Route path="/admin/users/edit/:id" element={<EditUserPage />} />
+          <Route path="*" element={<HomePage />} />
+        </Routes>
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+export default App;

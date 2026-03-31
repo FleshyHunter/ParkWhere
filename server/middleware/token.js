@@ -30,4 +30,41 @@ const verifyResetToken = (user, token) => {
     return verificationStatus;
 };
 
-module.exports = { generateResetToken, verifyResetToken };
+const generateChangeEmailToken = (user) => {
+    const secret = process.env.JWT_SECRET + user._id;
+    const payload = {
+        id: user._id,
+        pendingEmail: user.pendingEmail,
+    };
+
+    return jwt.sign(payload, secret, { expiresIn: '15m' });
+};
+
+const verifyChangeEmailToken = (user, token) => {
+    const secret = process.env.JWT_SECRET + user._id;
+    let verificationStatus = false;
+    let pendingEmail = null;
+
+    try {
+        const payload = jwt.verify(token, secret);
+        pendingEmail = payload.pendingEmail;
+        verificationStatus = true;
+    } catch (tokenError) {
+        switch (tokenError.name) {
+            case 'TokenExpiredError':
+            case 'JsonWebTokenError':
+            case 'NotBeforeError':
+            default:
+                console.error(tokenError);
+        }
+    }
+
+    return { verificationStatus, pendingEmail };
+};
+
+module.exports = {
+    generateResetToken,
+    verifyResetToken,
+    generateChangeEmailToken,
+    verifyChangeEmailToken,
+};

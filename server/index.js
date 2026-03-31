@@ -54,18 +54,9 @@ app.use(express.json());
 // Built-in middleware for parsing URL-encoded form data
 app.use(express.urlencoded({ extended: true })); // 'extended: true' allows for rich objects and arrays
 
-/**
- * @swagger
- * /:
- *   get:
- *     description: Server-side home page
- *     responses:
- *       200:
- *         description: Returns the server-side home page
- */
-app.get("/", (req, res) => { 
-    res.render("index");
-});
+// app.get("/", (req, res) => { 
+//     res.render("index");
+// });
 
 const apiUserRoutes = require('./routes/api_user.routes');
 const apiAdminUserRoutes = require('./routes/api_admin_user.routes');
