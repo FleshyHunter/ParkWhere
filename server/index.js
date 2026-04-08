@@ -24,6 +24,7 @@ const express = require("express");
 const expressLayouts = require("express-ejs-layouts");
 const bodyParser = require("body-parser");
 const cors = require("cors");
+const session = require('express-session');
 const app = express();
 const port = 3000;
 
@@ -34,6 +35,16 @@ connectDB(); // Connect to MongoDB via mongoose
 app.use(cors({
     origin: ['http://localhost:5173', 'http://localhost:3000'],
     credentials: true
+}));
+
+app.use(session({
+    secret: process.env.JWT_SECRET || 'carpark-session-secret',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        httpOnly: true,
+        maxAge: 1000 * 60 * 60 * 24,
+    },
 }));
 
 // can be placed anywhere 

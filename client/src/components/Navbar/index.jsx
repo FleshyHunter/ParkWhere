@@ -63,6 +63,30 @@ function Navbar({ onAddMessage }) {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
+  const handleForgotPasswordClick = (event) => {
+    event.preventDefault();
+
+    const element = loginModalRef.current;
+    if (element) {
+      const modal = bootstrap.Modal.getOrCreateInstance(element);
+      modal.hide();
+    }
+
+    navigate('/forgetpassword');
+  };
+
+  const handleCreateUserClick = (event) => {
+    event.preventDefault();
+
+    const element = loginModalRef.current;
+    if (element) {
+      const modal = bootstrap.Modal.getOrCreateInstance(element);
+      modal.hide();
+    }
+
+    navigate('/createuser');
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setIsSubmitting(true);
@@ -186,9 +210,9 @@ function Navbar({ onAddMessage }) {
                     required
                   />
                 </div>
-                <NavLink to="/forgetpassword" className="link-primary">Forgot your password?</NavLink>
+                <NavLink to="/forgetpassword" className="link-primary" onClick={handleForgotPasswordClick}>Forgot your password?</NavLink>
                 <br />
-                <NavLink to="/createuser" className="link-primary">Do not have an account? Create one now.</NavLink>
+                <NavLink to="/createuser" className="link-primary" onClick={handleCreateUserClick}>Do not have an account? Create one now.</NavLink>
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn btn-secondary" data-bs-dismiss="modal">Close</button>

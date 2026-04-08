@@ -83,14 +83,6 @@ function UpdateProfilePage({ onAddMessage }) {
         content: successContent,
       });
 
-      if (result?.changeEmailUrl) {
-        onAddMessage?.({
-          type: 'info',
-          title: 'Confirm new email',
-          content: `Open this link to confirm email change: ${result.changeEmailUrl}`,
-        });
-      }
-
       setFormData((prev) => ({
         ...prev,
         password: '',

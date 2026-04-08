@@ -19,6 +19,7 @@ async function requestUserApi(endpoint, method, payload = {}) {
     endpoint,
     payload,
     method,
+    credentials: 'include',
     headers: getAuthHeaders(),
   }).then((result) => result.data);
 }
@@ -71,15 +72,25 @@ export function resetPassword({ userId, token, newPassword, confirmPassword }) {
   const encodedUserId = encodeURIComponent(userId);
   const encodedToken = encodeURIComponent(token);
 
-  return requestJson({
-    baseUrl: USER_API_BASE,
-    endpoint: `/resetpassword/${encodedUserId}/${encodedToken}`,
-    payload: {
-      password: newPassword,
-      confirmPassword,
-    },
-    method: 'POST',
-  }).then((result) => result.data);
+  return (async () => {
+    const result = await requestJson({
+      baseUrl: USER_API_BASE,
+      endpoint: `/resetpassword/${encodedUserId}/${encodedToken}`,
+      payload: {
+        password: newPassword,
+        confirmPassword,
+      },
+      method: 'POST',
+      allow404: true,
+      credentials: 'include',
+    });
+
+    if (!result.notFound) {
+      return result.data;
+    }
+
+    throw new Error('Reset password API route was not found. Please verify your backend reset endpoint path and method.');
+  })();
 }
 
 export function validateResetPasswordLink({ userId, token }) {
@@ -90,11 +101,21 @@ export function validateResetPasswordLink({ userId, token }) {
   const encodedUserId = encodeURIComponent(userId);
   const encodedToken = encodeURIComponent(token);
 
-  return requestJson({
-    baseUrl: USER_API_BASE,
-    endpoint: `/resetpassword/${encodedUserId}/${encodedToken}`,
-    method: 'GET',
-  }).then((result) => result.data);
+  return (async () => {
+    const result = await requestJson({
+      baseUrl: USER_API_BASE,
+      endpoint: `/resetpassword/${encodedUserId}/${encodedToken}`,
+      method: 'GET',
+      allow404: true,
+      credentials: 'include',
+    });
+
+    if (!result.notFound) {
+      return result.data;
+    }
+
+    throw new Error('Reset link is invalid or has expired. Please request a new link.');
+  })();
 }
 
 export function changeEmail({ userId, token }) {
@@ -110,6 +131,7 @@ export function changeEmail({ userId, token }) {
     endpoint: `/changeemail/${encodedUserId}/${encodedToken}`,
     method: 'GET',
     allow404: true,
+    credentials: 'include',
   }).then((result) => {
     if (result.notFound) {
       throw new Error('Change email link is invalid or has expired. Please request a new link.');

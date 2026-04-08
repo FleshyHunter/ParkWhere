@@ -1,7 +1,16 @@
 const jwt = require('jsonwebtoken');
 
+const buildResetSecret = (user) => {
+    const userId = user._id;
+    if (!process.env.JWT_SECRET || !userId || !user.password) {
+        throw new Error('Unable to build reset token secret. Missing JWT secret, user id, or password hash.');
+    }
+
+    return process.env.JWT_SECRET + userId + user.password;
+};
+
 const generateResetToken = (user) => {
-    const secret = process.env.JWT_SECRET + user._id;
+    const secret = buildResetSecret(user);
     const payload = {
         id: user._id,
         email: user.email,
@@ -11,7 +20,11 @@ const generateResetToken = (user) => {
 };
 
 const verifyResetToken = (user, token) => {
-    const secret = process.env.JWT_SECRET + user._id;
+    if (!user || !user.password) {
+        return false;
+    }
+
+    const secret = buildResetSecret(user);
     let verificationStatus = false;
 
     try {
@@ -31,9 +44,14 @@ const verifyResetToken = (user, token) => {
 };
 
 const generateChangeEmailToken = (user) => {
-    const secret = process.env.JWT_SECRET + user._id;
+    const userId = user._id;
+    if (!process.env.JWT_SECRET || !userId || !user.pendingEmail) {
+        throw new Error('Unable to generate change-email token. Missing JWT secret, user id, or pending email.');
+    }
+
+    const secret = process.env.JWT_SECRET + userId;
     const payload = {
-        id: user._id,
+        id: userId,
         pendingEmail: user.pendingEmail,
     };
 
@@ -41,7 +59,12 @@ const generateChangeEmailToken = (user) => {
 };
 
 const verifyChangeEmailToken = (user, token) => {
-    const secret = process.env.JWT_SECRET + user._id;
+    const userId = user._id;
+    if (!process.env.JWT_SECRET || !userId) {
+        return { verificationStatus: false, pendingEmail: null };
+    }
+
+    const secret = process.env.JWT_SECRET + userId;
     let verificationStatus = false;
     let pendingEmail = null;
 

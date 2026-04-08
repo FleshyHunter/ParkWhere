@@ -8,6 +8,12 @@ const {
     generateChangeEmailToken,
     verifyChangeEmailToken,
 } = require('../middleware/token');
+const {
+    buildAccountCreationEmail,
+    buildResetPasswordEmail,
+    buildChangeEmailEmail,
+} = require('../middleware/emailBuilder');
+const sendEmail = require('../middleware/sendEmail');
 
 function sanitizeUser(userDoc) {
     if (!userDoc) {
@@ -20,6 +26,10 @@ function sanitizeUser(userDoc) {
 }
 
 function resolveUserIdFromRequest(req) {
+    if (req.session && req.session.userId) {
+        return String(req.session.userId);
+    }
+
     if (req.user && req.user._id) {
         return req.user._id.toString();
     }
@@ -55,6 +65,20 @@ const loginHandlerJSON = async (req, res) => {
             return res.status(403).json({ errors: ['Account is deactivated.'] });
         }
 
+        if (req.session) {
+            req.session.userId = user._id.toString();
+            await new Promise((resolve, reject) => {
+                req.session.save((err) => {
+                    if (err) {
+                        reject(err);
+                        return;
+                    }
+
+                    resolve();
+                });
+            });
+        }
+
         return res.status(200).json({
             success: true,
             message: `Welcome, ${user.name}!`,
@@ -87,7 +111,14 @@ const getUserDetailsHandlerJSON = async (req, res) => {
     }
 };
 
-const logoutHandlerJSON = async (_req, res) => {
+const logoutHandlerJSON = async (req, res) => {
+    if (req.session) {
+        await new Promise((resolve) => {
+            req.session.destroy(() => resolve());
+        });
+    }
+
+    res.clearCookie('connect.sid', { path: '/' });
     return res.status(200).json({ message: 'Logged out successfully' });
 };
 
@@ -100,11 +131,16 @@ const forgetPasswordHandlerJSON = async (req, res) => {
         }
 
         const normalizedEmail = email.toLowerCase();
-        const user = await User.findOne({ email: normalizedEmail, deleted: null });
+        const user = await User.findOne({ email: normalizedEmail, deleted: null }).select('+password');
         let resetToken;
+        let resetUrl;
 
         if (user) {
             resetToken = generateResetToken(user);
+            resetUrl = `${process.env.FRONT_END_URL}/resetpassword/${user._id}/${resetToken}`;
+
+            const resetPasswordEmail = buildResetPasswordEmail({ resetUrl });
+            void sendEmail(normalizedEmail, 'Carpark-Kaki - Reset Password', resetPasswordEmail);
         }
 
         return res.status(200).json({
@@ -124,7 +160,7 @@ const resetPasswordGETHandlerJSON = async (req, res) => {
             return res.status(400).json({ errors: ['Reset Password Link is invalid or has expired.'] });
         }
 
-        const user = await User.findById(id);
+        const user = await User.findById(id).select('+password');
         const isTokenValid = user && verifyResetToken(user, token);
 
         if (!isTokenValid) {
@@ -199,6 +235,13 @@ const createUserHandlerJSON = async (req, res) => {
             role: userData.role,
             status: userData.status,
         });
+
+        const accountCreationEmail = buildAccountCreationEmail({
+            name: user.name,
+            email: user.email,
+            loginUrl: `${process.env.FRONT_END_URL}`,
+        });
+        void sendEmail(user.email, 'Carpark-Kaki - Account Creation', accountCreationEmail);
 
         return res.status(201).json({ user: sanitizeUser(user) });
     } catch (error) {
@@ -275,15 +318,20 @@ const updateUserHandlerJSON = async (req, res) => {
 
         if (email !== undefined && user.email !== userData.email) {
             updates.pendingEmail = userData.email;
-            const token = generateChangeEmailToken({ ...user, pendingEmail: userData.email });
+            const token = generateChangeEmailToken({ _id: user._id, pendingEmail: userData.email });
             const changeEmailUrl = `${process.env.FRONT_END_URL}/changeemail/${user._id}/${token}`;
+
+            const changeEmailEmail = buildChangeEmailEmail({
+                oldEmail: user.email,
+                updateUrl: changeEmailUrl,
+            });
+            void sendEmail(userData.email, 'Carpark-Kaki - Update Email', changeEmailEmail);
 
             Object.assign(user, updates);
             await user.save();
 
             return res.status(200).json({
                 messages: ['Change email link has been generated for the new email address.'],
-                changeEmailUrl,
                 user: sanitizeUser(user),
             });
         }
