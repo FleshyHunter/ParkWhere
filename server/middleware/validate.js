@@ -64,11 +64,43 @@ function validateUserFields(user) {
     return errors;
 }
 
+function validateReviewFields(review) {
+    const errors = [];
+    const { carparkId, carparkSource, rating, body, title } = review;
+
+    if (typeof carparkId !== 'string' || validator.isEmpty((carparkId || '').trim())) {
+        errors.push('A carparkId is required.');
+    }
+
+    const validSources = ['LTA', 'URA'];
+    if (!validSources.includes(carparkSource)) {
+        errors.push('carparkSource must be either "LTA" or "URA".');
+    }
+
+    const numericRating = Number(rating);
+    if (!Number.isFinite(numericRating) || numericRating < 1 || numericRating > 5 || !Number.isInteger(numericRating)) {
+        errors.push('Rating must be an integer between 1 and 5.');
+    }
+
+    if (typeof body !== 'string' || validator.isEmpty(body.trim())) {
+        errors.push('Review body is required.');
+    } else if (body.trim().length > 2000) {
+        errors.push('Review body must be at most 2000 characters.');
+    }
+
+    if (title !== undefined && title !== null && typeof title === 'string' && title.length > 200) {
+        errors.push('Review title must be at most 200 characters.');
+    }
+
+    return errors;
+}
+
 module.exports = {
     validateEmail,
     validateName,
     validateRole,
     validateStatus,
     validatePassword,
-    validateUserFields
+    validateUserFields,
+    validateReviewFields
 };

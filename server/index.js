@@ -1,6 +1,6 @@
 require('dotenv').config({ path: '../.env' });
 
-const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'JWT_SECRET'];
+const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'GOOGLE_PLACES_KEY', 'JWT_SECRET'];
 
 try {
     let missingEnvVars = [];
@@ -61,9 +61,13 @@ app.use(express.urlencoded({ extended: true })); // 'extended: true' allows for 
 const apiUserRoutes = require('./routes/api_user.routes');
 const apiAdminUserRoutes = require('./routes/api_admin_user.routes');
 const apiCarparkRoutes = require('./routes/api_carpark.routes');
+const apiReviewRoutes = require('./routes/api_review.routes');
+const apiAdminReviewRoutes = require('./routes/api_admin_review.routes');
 app.use('/api/user', apiUserRoutes);
 app.use('/api/admin/user', apiAdminUserRoutes);
 app.use('/api/carpark', apiCarparkRoutes);
+app.use('/api/review', apiReviewRoutes);
+app.use('/api/admin/review', apiAdminReviewRoutes);
 
 app.listen(port, () => { 
     console.log(`Example app listening at http://localhost:${port}`); 
