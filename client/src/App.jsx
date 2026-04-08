@@ -11,6 +11,7 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 import UpdateProfilePage from './pages/UpdateProfilePage';
 import UserForm from './pages/UserForm';
 import UserList from './pages/UserList';
+import AdminReviewList from './pages/AdminReviewList';
 import AuthPanel from './pages/AuthPanel';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 
@@ -66,6 +67,7 @@ function App() {
           <Route path="/admin/users" element={<UserList />} />
           <Route path="/admin/users/create" element={<UserForm onSuccess={() => window.history.back()} onCancel={() => window.history.back()} />} />
           <Route path="/admin/users/edit/:id" element={<EditUserPage />} />
+          <Route path="/admin/reviews" element={<AdminReviewList />} />
           <Route path="*" element={<HomePage />} />
         </Routes>
       </main>

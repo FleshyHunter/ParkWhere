@@ -1,5 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import userService from '../services/userService';
+import reviewService from '../services/reviewService';
+import ReviewList from '../components/Reviews/ReviewList';
+import ReviewForm from '../components/Reviews/ReviewForm';
+
+const AUTH_USER_STORAGE_KEY = 'carpark-auth-user';
 
 function CarparkPanel() {
   const [ltaData, setLtaData] = useState({ lastUpdated: null, items: [] });
@@ -8,6 +13,58 @@ function CarparkPanel() {
   const [active, setActive] = useState('lta');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Reviews modal state
+  const [reviewsTarget, setReviewsTarget] = useState(null); // { carparkId, carparkSource, carparkName }
+  const [reviewsData, setReviewsData] = useState(null);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewsError, setReviewsError] = useState('');
+  const [editingReview, setEditingReview] = useState(null);
+  const currentUserId = typeof window !== 'undefined' ? localStorage.getItem(AUTH_USER_STORAGE_KEY) : null;
+
+  const loadReviews = useCallback(async (target) => {
+    if (!target) return;
+    setReviewsLoading(true);
+    setReviewsError('');
+    try {
+      const data = await reviewService.listForCarpark(target);
+      setReviewsData(data);
+    } catch (err) {
+      setReviewsError(err.message);
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    // Always clear stale state when the target changes (open, close, or switch carpark)
+    // so reviews from carpark A never flash while loading carpark B.
+    setReviewsData(null);
+    setReviewsError('');
+    setEditingReview(null);
+
+    if (reviewsTarget) {
+      loadReviews(reviewsTarget);
+    }
+  }, [reviewsTarget, loadReviews]);
+
+  const openReviews = (target) => setReviewsTarget(target);
+  const closeReviews = () => setReviewsTarget(null);
+
+  const handleReviewSaved = async () => {
+    setEditingReview(null);
+    await loadReviews(reviewsTarget);
+  };
+
+  const handleReviewDelete = async (review) => {
+    if (!window.confirm('Delete your review?')) return;
+    try {
+      await reviewService.remove(review._id);
+      await loadReviews(reviewsTarget);
+    } catch (err) {
+      setReviewsError(err.message);
+    }
+  };
 
   const filteredLta = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -152,22 +209,36 @@ function CarparkPanel() {
                   <th>Total Lots</th>
                   <th>Lat</th>
                   <th>Lng</th>
+                  <th>Reviews</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredLta.map((item, idx) => (
-                  <tr key={`${item.CarParkID || item.carparkNo || idx}-${idx}`}>
-                    <td>{item.CarParkID || item.carparkNo || 'N/A'}</td>
-                    <td>{item.Area || 'N/A'}</td>
-                    <td>{item.AvailLots ?? item.LotsAvailable ?? 'N/A'}</td>
-                    <td>{item.LotType ? `${item.LotType}` : item.TotalLots ?? 'N/A'}</td>
-                    <td>{item.Latitude ?? 'N/A'}</td>
-                    <td>{item.Longitude ?? 'N/A'}</td>
-                  </tr>
-                ))}
+                {filteredLta.map((item, idx) => {
+                  const carparkId = item.CarParkID || item.carparkNo;
+                  const carparkName = item.Development || item.Area || carparkId;
+                  return (
+                    <tr key={`${carparkId || idx}-${idx}`}>
+                      <td>{carparkId || 'N/A'}</td>
+                      <td>{item.Area || 'N/A'}</td>
+                      <td>{item.AvailLots ?? item.LotsAvailable ?? 'N/A'}</td>
+                      <td>{item.LotType ? `${item.LotType}` : item.TotalLots ?? 'N/A'}</td>
+                      <td>{item.Latitude ?? 'N/A'}</td>
+                      <td>{item.Longitude ?? 'N/A'}</td>
+                      <td>
+                        <button
+                          className="btn btn-sm btn-outline-primary"
+                          disabled={!carparkId}
+                          onClick={() => openReviews({ carparkId: String(carparkId), carparkSource: 'LTA', carparkName: String(carparkName || '') })}
+                        >
+                          <i className="bi bi-chat-dots me-1"></i>Reviews
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
                 {filteredLta.length === 0 && (
                   <tr>
-                    <td colSpan="6" className="text-center text-muted py-4">No LTA records found.</td>
+                    <td colSpan="7" className="text-center text-muted py-4">No LTA records found.</td>
                   </tr>
                 )}
               </tbody>
@@ -193,25 +264,103 @@ function CarparkPanel() {
                   <th>Car Lots</th>
                   <th>Heavy Vehicle Lots</th>
                   <th>Motorcycle Lots</th>
+                  <th>Reviews</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredUra.map((item, idx) => (
-                  <tr key={`${item.ppCode || item.PPCode || idx}-${idx}`}>
-                    <td>{item.ppCode || item.PPCode || 'N/A'}</td>
-                    <td>{item.development || item.name || 'N/A'}</td>
-                    <td>{item.noCar ?? 'N/A'}</td>
-                    <td>{item.noHeavyVehicle ?? 'N/A'}</td>
-                    <td>{item.noMotorcycle ?? 'N/A'}</td>
-                  </tr>
-                ))}
+                {filteredUra.map((item, idx) => {
+                  const ppCode = item.ppCode || item.PPCode;
+                  const carparkName = item.development || item.name || ppCode;
+                  return (
+                    <tr key={`${ppCode || idx}-${idx}`}>
+                      <td>{ppCode || 'N/A'}</td>
+                      <td>{item.development || item.name || 'N/A'}</td>
+                      <td>{item.noCar ?? 'N/A'}</td>
+                      <td>{item.noHeavyVehicle ?? 'N/A'}</td>
+                      <td>{item.noMotorcycle ?? 'N/A'}</td>
+                      <td>
+                        <button
+                          className="btn btn-sm btn-outline-primary"
+                          disabled={!ppCode}
+                          onClick={() => openReviews({ carparkId: String(ppCode), carparkSource: 'URA', carparkName: String(carparkName || '') })}
+                        >
+                          <i className="bi bi-chat-dots me-1"></i>Reviews
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
                 {filteredUra.length === 0 && (
                   <tr>
-                    <td colSpan="5" className="text-center text-muted py-4">No URA records found.</td>
+                    <td colSpan="6" className="text-center text-muted py-4">No URA records found.</td>
                   </tr>
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {reviewsTarget && (
+        <div className="modal d-block bg-dark bg-opacity-50" onClick={closeReviews}>
+          <div
+            className="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title">
+                  <i className="bi bi-chat-square-text me-2"></i>
+                  Reviews — {reviewsTarget.carparkName || reviewsTarget.carparkId}
+                  <span className="badge bg-secondary ms-2">{reviewsTarget.carparkSource}</span>
+                </h5>
+                <button type="button" className="btn-close" onClick={closeReviews}></button>
+              </div>
+              <div className="modal-body">
+                {reviewsError && (
+                  <div className="alert alert-danger py-2" role="alert">{reviewsError}</div>
+                )}
+
+                {currentUserId ? (
+                  <ReviewForm
+                    carparkId={reviewsTarget.carparkId}
+                    carparkSource={reviewsTarget.carparkSource}
+                    carparkName={reviewsTarget.carparkName}
+                    editingReview={editingReview}
+                    onSaved={handleReviewSaved}
+                    onCancel={() => setEditingReview(null)}
+                  />
+                ) : (
+                  <div className="alert alert-info py-2" role="alert">
+                    <i className="bi bi-info-circle me-2"></i>
+                    Log in to leave a review.
+                  </div>
+                )}
+
+                {reviewsLoading ? (
+                  <div className="text-center py-4">
+                    <div className="spinner-border text-primary" role="status">
+                      <span className="visually-hidden">Loading...</span>
+                    </div>
+                  </div>
+                ) : (
+                  <ReviewList
+                    appReviews={reviewsData?.appReviews || []}
+                    googleReviews={reviewsData?.googleReviews || []}
+                    appAverageRating={reviewsData?.appAverageRating || null}
+                    googlePlace={reviewsData?.googlePlace || null}
+                    currentUserId={currentUserId}
+                    onEdit={(r) => setEditingReview(r)}
+                    onDelete={handleReviewDelete}
+                  />
+                )}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" onClick={closeReviews}>
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
