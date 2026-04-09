@@ -1,7 +1,7 @@
 const nodemailer = require('nodemailer');
 
-const smtpUser = process.env.GMAIL_ADDRESS || process.env.EMAIL_ADDRESS || '';
-const rawSmtpPassword = process.env.GMAIL_PASSWORD || process.env.EMAIL_PASSWORD || '';
+const smtpUser = process.env.GMAIL_ADDRESS || '';
+const rawSmtpPassword = process.env.GMAIL_PASSWORD || '';
 const smtpPassword = rawSmtpPassword.replace(/\s+/g, '');
 
 const hasGmailCredentials = Boolean(smtpUser && smtpPassword);
