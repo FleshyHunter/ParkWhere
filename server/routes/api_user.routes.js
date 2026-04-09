@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { ensureApiUserAuthenticated } = require('../middleware/api_auth');
 const {
     loginHandlerJSON,
     getUserDetailsHandlerJSON,
@@ -13,15 +14,15 @@ const {
 } = require('../handlers/api_user.handlers');
 
 router.post('/login', loginHandlerJSON);
-router.get('/', getUserDetailsHandlerJSON);
-router.get('/profile', getUserDetailsHandlerJSON);
+router.get('/', ensureApiUserAuthenticated, getUserDetailsHandlerJSON);
+router.get('/profile', ensureApiUserAuthenticated, getUserDetailsHandlerJSON);
 router.post('/logout', logoutHandlerJSON);
 router.post('/forgetpassword', forgetPasswordHandlerJSON);
 router.get('/resetpassword/:id/:token', resetPasswordGETHandlerJSON);
 router.post('/resetpassword/:id/:token', resetPasswordPOSTHandlerJSON);
 router.get('/changeemail/:id/:token', changeEmailHandlerJSON);
 router.post('/', createUserHandlerJSON);
-router.patch('/', updateUserHandlerJSON);
-router.patch('/:id', updateUserHandlerJSON);
+router.patch('/', ensureApiUserAuthenticated, updateUserHandlerJSON);
+router.patch('/:id', ensureApiUserAuthenticated, updateUserHandlerJSON);
 
 module.exports = router;

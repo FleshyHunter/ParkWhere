@@ -24,7 +24,7 @@ const express = require("express");
 const expressLayouts = require("express-ejs-layouts");
 const bodyParser = require("body-parser");
 const cors = require("cors");
-const session = require('express-session');
+const cookieParser = require('cookie-parser');
 const app = express();
 const port = 3000;
 
@@ -33,18 +33,8 @@ connectDB(); // Connect to MongoDB via mongoose
 
 // Configure CORS to allow requests from the frontend
 app.use(cors({
-    origin: ['http://localhost:5173', 'http://localhost:3000'],
+    origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000'],
     credentials: true
-}));
-
-app.use(session({
-    secret: process.env.JWT_SECRET || 'carpark-session-secret',
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-        httpOnly: true,
-        maxAge: 1000 * 60 * 60 * 24,
-    },
 }));
 
 // can be placed anywhere 
@@ -61,6 +51,7 @@ app.set('layout', 'layouts/main');
 
 // Built-in middleware for parsing JSON data
 app.use(express.json());
+app.use(cookieParser());
 
 // Built-in middleware for parsing URL-encoded form data
 app.use(express.urlencoded({ extended: true })); // 'extended: true' allows for rich objects and arrays

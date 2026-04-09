@@ -3,8 +3,7 @@ import userService from '../services/userService';
 import reviewService from '../services/reviewService';
 import ReviewList from '../components/Reviews/ReviewList';
 import ReviewForm from '../components/Reviews/ReviewForm';
-
-const AUTH_USER_STORAGE_KEY = 'carpark-auth-user';
+import { getAuthUserId } from '../api/authTokenStore';
 
 function CarparkPanel() {
   const [ltaData, setLtaData] = useState({ lastUpdated: null, items: [] });
@@ -20,7 +19,7 @@ function CarparkPanel() {
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewsError, setReviewsError] = useState('');
   const [editingReview, setEditingReview] = useState(null);
-  const currentUserId = typeof window !== 'undefined' ? localStorage.getItem(AUTH_USER_STORAGE_KEY) : null;
+  const currentUserId = getAuthUserId();
 
   const loadReviews = useCallback(async (target) => {
     if (!target) return;

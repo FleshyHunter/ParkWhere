@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const User = require('../models/user.models');
 const { validateEmail, validatePassword, validateUserFields } = require('../middleware/validate');
 const {
+    generateAuthToken,
     generateResetToken,
     verifyResetToken,
     generateChangeEmailToken,
@@ -15,31 +16,28 @@ const {
 } = require('../middleware/emailBuilder');
 const sendEmail = require('../middleware/sendEmail');
 
-function sanitizeUser(userDoc) {
+function buildAuthCookieOptions() {
+    return {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+    };
+}
+
+function buildUserResponse(userDoc) {
     if (!userDoc) {
         return null;
     }
 
-    const user = userDoc.toObject ? userDoc.toObject() : userDoc;
-    const { password, __v, ...safeUser } = user;
-    return safeUser;
-}
-
-function resolveUserIdFromRequest(req) {
-    if (req.session && req.session.userId) {
-        return String(req.session.userId);
-    }
-
-    if (req.user && req.user._id) {
-        return req.user._id.toString();
-    }
-
-    const headerUserId = req.get('x-user-id');
-    if (typeof headerUserId === 'string' && headerUserId.trim() !== '') {
-        return headerUserId.trim();
-    }
-
-    return null;
+    return {
+        id: userDoc._id,
+        name: userDoc.name,
+        email: userDoc.email,
+        role: userDoc.role,
+        status: userDoc.status,
+        pendingEmail: userDoc.pendingEmail || null,
+    };
 }
 
 const loginHandlerJSON = async (req, res) => {
@@ -65,24 +63,13 @@ const loginHandlerJSON = async (req, res) => {
             return res.status(403).json({ errors: ['Account is deactivated.'] });
         }
 
-        if (req.session) {
-            req.session.userId = user._id.toString();
-            await new Promise((resolve, reject) => {
-                req.session.save((err) => {
-                    if (err) {
-                        reject(err);
-                        return;
-                    }
+        const token = generateAuthToken(user);
 
-                    resolve();
-                });
-            });
-        }
+        res.cookie('authToken', token, buildAuthCookieOptions());
 
         return res.status(200).json({
-            success: true,
             message: `Welcome, ${user.name}!`,
-            user: sanitizeUser(user),
+            token
         });
     } catch (error) {
         return res.status(500).json({ message: error.message });
@@ -91,34 +78,28 @@ const loginHandlerJSON = async (req, res) => {
 
 const getUserDetailsHandlerJSON = async (req, res) => {
     try {
-        const userId = resolveUserIdFromRequest(req);
-        if (!userId) {
+        if (!req.authUser) {
             return res.status(401).json({ message: 'Unauthorized' });
         }
 
-        if (!mongoose.Types.ObjectId.isValid(userId)) {
-            return res.status(400).json({ message: 'Invalid user id.' });
-        }
-
-        const user = await User.findOne({ _id: userId, deleted: null });
+        const user = await User.findOne({ _id: req.authUser._id, deleted: null });
         if (!user) {
             return res.status(404).json({ errors: ['User not found.'] });
         }
 
-        return res.status(200).json({ user: sanitizeUser(user) });
+        return res.status(200).json({ user: buildUserResponse(user) });
     } catch (error) {
         return res.status(500).json({ message: error.message });
     }
 };
 
 const logoutHandlerJSON = async (req, res) => {
-    if (req.session) {
-        await new Promise((resolve) => {
-            req.session.destroy(() => resolve());
-        });
-    }
+    res.clearCookie('authToken', {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+    });
 
-    res.clearCookie('connect.sid', { path: '/' });
     return res.status(200).json({ message: 'Logged out successfully' });
 };
 
@@ -243,7 +224,7 @@ const createUserHandlerJSON = async (req, res) => {
         });
         void sendEmail(user.email, 'Carpark-Kaki - Account Creation', accountCreationEmail);
 
-        return res.status(201).json({ user: sanitizeUser(user) });
+        return res.status(201).json({ user: buildUserResponse(user) });
     } catch (error) {
         return res.status(500).json({ message: error.message });
     }
@@ -252,11 +233,12 @@ const createUserHandlerJSON = async (req, res) => {
 const updateUserHandlerJSON = async (req, res) => {
     try {
         const { name, email, password, confirmPassword } = req.body;
-        const targetUserId = resolveUserIdFromRequest(req);
 
-        if (!targetUserId) {
+        if (!req.authUser) {
             return res.status(401).json({ errors: ['Unauthorized'] });
         }
+
+        const targetUserId = req.authUser._id.toString();
 
         if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
             return res.status(400).json({ errors: ['Invalid user id.'] });
@@ -268,7 +250,6 @@ const updateUserHandlerJSON = async (req, res) => {
         }
 
         const userData = {
-            ...sanitizeUser(user),
             name,
             email,
             role: user.role,
@@ -332,19 +313,19 @@ const updateUserHandlerJSON = async (req, res) => {
 
             return res.status(200).json({
                 messages: ['Change email link has been generated for the new email address.'],
-                user: sanitizeUser(user),
+                user: buildUserResponse(user),
             });
         }
 
         if (Object.keys(updates).length === 0) {
-            return res.status(200).json({ messages: ['No modifications made.'], user: sanitizeUser(user) });
+            return res.status(200).json({ messages: ['No modifications made.'], user: buildUserResponse(user) });
         }
 
         Object.assign(user, updates);
         await user.save();
         messages.push('User updated successfully.');
 
-        return res.status(200).json({ messages, user: sanitizeUser(user) });
+        return res.status(200).json({ messages, user: buildUserResponse(user) });
     } catch (error) {
         return res.status(500).json({ message: error.message });
     }

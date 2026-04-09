@@ -1,13 +1,9 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-const AUTH_USER_STORAGE_KEY = 'carpark-auth-user';
-
-function getAuthenticatedUserId() {
-  return localStorage.getItem(AUTH_USER_STORAGE_KEY);
-}
+import { getAuthToken } from '../api/authTokenStore';
 
 function getAuthHeaders() {
-  const userId = getAuthenticatedUserId();
-  return userId ? { 'x-user-id': userId } : {};
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function parseResponse(response) {
@@ -39,6 +35,7 @@ const reviewService = {
 
   listMine: async () => {
     const response = await fetch(`${API_BASE_URL}/api/review/me`, {
+      credentials: 'include',
       headers: { ...getAuthHeaders() },
     });
     return parseResponse(response);
@@ -47,6 +44,7 @@ const reviewService = {
   create: async (payload) => {
     const response = await fetch(`${API_BASE_URL}/api/review`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(payload),
     });
@@ -56,6 +54,7 @@ const reviewService = {
   update: async (id, payload) => {
     const response = await fetch(`${API_BASE_URL}/api/review/${id}`, {
       method: 'PATCH',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(payload),
     });
@@ -65,6 +64,7 @@ const reviewService = {
   remove: async (id) => {
     const response = await fetch(`${API_BASE_URL}/api/review/${id}`, {
       method: 'DELETE',
+      credentials: 'include',
       headers: { ...getAuthHeaders() },
     });
     return parseResponse(response);

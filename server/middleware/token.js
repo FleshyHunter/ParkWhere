@@ -1,5 +1,22 @@
 const jwt = require('jsonwebtoken');
 
+const AUTH_TOKEN_EXPIRY = '1d';
+
+const buildAuthSecret = () => process.env.JWT_SECRET;
+
+const generateAuthToken = (user) => {
+    const payload = {
+        id: user._id,
+        password: user.password
+    };
+
+    return jwt.sign(payload, buildAuthSecret(), { expiresIn: AUTH_TOKEN_EXPIRY });
+};
+
+const verifyAuthToken = (token) => {
+    return jwt.verify(token, buildAuthSecret());
+};
+
 const buildResetSecret = (user) => {
     const userId = user._id;
     if (!process.env.JWT_SECRET || !userId || !user.password) {
@@ -86,6 +103,8 @@ const verifyChangeEmailToken = (user, token) => {
 };
 
 module.exports = {
+    generateAuthToken,
+    verifyAuthToken,
     generateResetToken,
     verifyResetToken,
     generateChangeEmailToken,

@@ -1,4 +1,10 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+import { clearAuthSession, getAuthToken, setAuthSession } from '../api/authTokenStore';
+
+function getAuthHeaders() {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 async function parseResponse(response) {
   let payload = null;
@@ -66,6 +72,7 @@ const userService = {
   register: async (payload) => {
     const response = await fetch(`${API_BASE_URL}/api/user`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
@@ -75,17 +82,20 @@ const userService = {
   login: async (payload) => {
     const response = await fetch(`${API_BASE_URL}/api/user/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    return parseResponse(response);
+    const data = await parseResponse(response);
+    setAuthSession(data?.token, data?.user || null);
+    return data;
   },
 
   getProfile: async () => {
     const response = await fetch(`${API_BASE_URL}/api/user/profile`, {
       method: 'GET',
       credentials: 'include',
+      headers: { ...getAuthHeaders() },
     });
     return parseResponse(response);
   },
@@ -93,8 +103,8 @@ const userService = {
   updateProfile: async (id, payload) => {
     const response = await fetch(`${API_BASE_URL}/api/user/${id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(payload),
     });
     return parseResponse(response);
@@ -104,13 +114,17 @@ const userService = {
     const response = await fetch(`${API_BASE_URL}/api/user/logout`, {
       method: 'POST',
       credentials: 'include',
+      headers: { ...getAuthHeaders() },
     });
-    return parseResponse(response);
+    const data = await parseResponse(response);
+    clearAuthSession();
+    return data;
   },
 
   forgetPassword: async (email) => {
     const response = await fetch(`${API_BASE_URL}/api/user/forgetpassword`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
     });
@@ -120,6 +134,7 @@ const userService = {
   validateResetLink: async (id, token) => {
     const response = await fetch(`${API_BASE_URL}/api/user/resetpassword/${id}/${token}`, {
       method: 'GET',
+      credentials: 'include',
     });
 
     if (response.status === 204) {
@@ -133,6 +148,7 @@ const userService = {
   resetPassword: async (id, token, password, confirmPassword) => {
     const response = await fetch(`${API_BASE_URL}/api/user/resetpassword/${id}/${token}`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password, confirmPassword }),
     });

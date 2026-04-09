@@ -1,16 +1,12 @@
 import { requestJson } from './requestJson';
+import { clearAuthSession, getAuthToken, setAuthSession } from './authTokenStore';
 
-const AUTH_USER_STORAGE_KEY = 'carpark-auth-user';
 const API_ROOT = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 const USER_API_BASE = `${API_ROOT}/api/user`;
 
-function getAuthenticatedUserId() {
-  return localStorage.getItem(AUTH_USER_STORAGE_KEY);
-}
-
 function getAuthHeaders() {
-  const userId = getAuthenticatedUserId();
-  return userId ? { 'x-user-id': userId } : {};
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function requestUserApi(endpoint, method, payload = {}) {
@@ -19,7 +15,6 @@ async function requestUserApi(endpoint, method, payload = {}) {
     endpoint,
     payload,
     method,
-    credentials: 'include',
     headers: getAuthHeaders(),
   }).then((result) => result.data);
 }
@@ -28,14 +23,16 @@ function postJson(endpoint, payload = {}) {
   return requestUserApi(endpoint, 'POST', payload);
 }
 
-export { AUTH_USER_STORAGE_KEY };
-
-export function loginUser({ email, password }) {
-  return postJson('/login', { email, password });
+export async function loginUser({ email, password }) {
+  const data = await postJson('/login', { email, password });
+  setAuthSession(data?.token, data?.user || null);
+  return data;
 }
 
-export function logoutUser() {
-  return postJson('/logout');
+export async function logoutUser() {
+  const data = await postJson('/logout');
+  clearAuthSession();
+  return data;
 }
 
 export function requestPasswordReset({ email }) {
@@ -64,6 +61,17 @@ export function getUserProfile() {
   return requestUserApi('/', 'GET');
 }
 
+export async function hydrateAuthSession() {
+  try {
+    const data = await getUserProfile();
+    setAuthSession(null, data?.user || null);
+    return data;
+  } catch {
+    clearAuthSession();
+    return null;
+  }
+}
+
 export function resetPassword({ userId, token, newPassword, confirmPassword }) {
   if (!userId || !token) {
     throw new Error('Reset link is missing required user id or token. Please request a new link.');
@@ -82,7 +90,7 @@ export function resetPassword({ userId, token, newPassword, confirmPassword }) {
       },
       method: 'POST',
       allow404: true,
-      credentials: 'include',
+      headers: getAuthHeaders(),
     });
 
     if (!result.notFound) {
@@ -107,7 +115,7 @@ export function validateResetPasswordLink({ userId, token }) {
       endpoint: `/resetpassword/${encodedUserId}/${encodedToken}`,
       method: 'GET',
       allow404: true,
-      credentials: 'include',
+      headers: getAuthHeaders(),
     });
 
     if (!result.notFound) {
@@ -131,7 +139,7 @@ export function changeEmail({ userId, token }) {
     endpoint: `/changeemail/${encodedUserId}/${encodedToken}`,
     method: 'GET',
     allow404: true,
-    credentials: 'include',
+    headers: getAuthHeaders(),
   }).then((result) => {
     if (result.notFound) {
       throw new Error('Change email link is invalid or has expired. Please request a new link.');

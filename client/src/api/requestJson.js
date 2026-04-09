@@ -28,7 +28,7 @@ export async function requestJson({
   payload = {},
   method = 'GET',
   allow404 = false,
-  credentials,
+  credentials = 'include',
   headers = {},
 }) {
   const normalizedMethod = method.toUpperCase();
@@ -37,9 +37,7 @@ export async function requestJson({
     headers: { ...headers },
   };
 
-  if (credentials) {
-    requestOptions.credentials = credentials;
-  }
+  requestOptions.credentials = credentials;
 
   if (normalizedMethod !== 'GET') {
     requestOptions.headers['Content-Type'] = 'application/json';

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AUTH_USER_STORAGE_KEY, getUserProfile, updateUserProfile } from '../api/userApi';
+import { getUserProfile, hydrateAuthSession, updateUserProfile } from '../api/userApi';
+import { hasAuthSession } from '../api/authTokenStore';
 
 const initialFormData = {
   name: '',
@@ -15,21 +16,31 @@ function UpdateProfilePage({ onAddMessage }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!localStorage.getItem(AUTH_USER_STORAGE_KEY)) {
-      onAddMessage?.({
-        type: 'warning',
-        title: 'Not logged in',
-        content: 'Please login to access your profile.',
-      });
-      navigate('/', { replace: true });
-      return;
-    }
-
     let isActive = true;
 
     const loadUserProfile = async () => {
       try {
-        const result = await getUserProfile();
+        let profileResult = null;
+
+        if (!hasAuthSession()) {
+          profileResult = await hydrateAuthSession();
+        }
+
+        if (!isActive) {
+          return;
+        }
+
+        if (!hasAuthSession()) {
+          onAddMessage?.({
+            type: 'warning',
+            title: 'Not logged in',
+            content: 'Please login to access your profile.',
+          });
+          navigate('/', { replace: true });
+          return;
+        }
+
+        const result = profileResult || await getUserProfile();
         if (!isActive) {
           return;
         }

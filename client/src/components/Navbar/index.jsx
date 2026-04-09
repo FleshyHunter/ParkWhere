@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { AUTH_USER_STORAGE_KEY, loginUser, logoutUser } from '../../api/userApi';
+import { hydrateAuthSession, loginUser, logoutUser } from '../../api/userApi';
+import { hasAuthSession } from '../../api/authTokenStore';
 
 function readAuthenticatedState() {
-  return localStorage.getItem(AUTH_USER_STORAGE_KEY) !== null;
+  return hasAuthSession();
 }
 
 function Navbar({ onAddMessage }) {
@@ -18,7 +19,20 @@ function Navbar({ onAddMessage }) {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   useEffect(() => {
-    setIsAuthenticated(readAuthenticatedState());
+    let isMounted = true;
+
+    const syncAuthState = async () => {
+      await hydrateAuthSession();
+      if (isMounted) {
+        setIsAuthenticated(readAuthenticatedState());
+      }
+    };
+
+    syncAuthState();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -93,11 +107,6 @@ function Navbar({ onAddMessage }) {
 
     try {
       const loginResult = await loginUser(formData);
-      const userId = loginResult?.user?._id || loginResult?.user?.id;
-
-      if (userId) {
-        localStorage.setItem(AUTH_USER_STORAGE_KEY, String(userId));
-      }
 
       setIsAuthenticated(true);
       onAddMessage?.({
@@ -125,7 +134,6 @@ function Navbar({ onAddMessage }) {
 
     try {
       await logoutUser();
-      localStorage.removeItem(AUTH_USER_STORAGE_KEY);
       setIsAuthenticated(false);
       onAddMessage?.({
         type: 'success',
