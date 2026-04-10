@@ -19,6 +19,7 @@ function Navbar({ onAddMessage }) {
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [loginErrorMessage, setLoginErrorMessage] = useState('');
 
   useEffect(() => {
     let isMounted = true;
@@ -53,6 +54,7 @@ function Navbar({ onAddMessage }) {
     }
 
     const handleHidden = () => {
+      setLoginErrorMessage('');
       setFormData({ email: '', password: '' });
 
       if (loginButtonRef.current) {
@@ -91,12 +93,17 @@ function Navbar({ onAddMessage }) {
       return;
     }
 
+    setLoginErrorMessage('');
+
     const modal = bootstrap.Modal.getOrCreateInstance(element);
     modal.show();
   };
 
   const handleChange = (event) => {
     const { name, value } = event.target;
+    if (loginErrorMessage) {
+      setLoginErrorMessage('');
+    }
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -127,6 +134,7 @@ function Navbar({ onAddMessage }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setIsSubmitting(true);
+    setLoginErrorMessage('');
 
     try {
       const loginResult = await userService.login(formData);
@@ -144,11 +152,7 @@ function Navbar({ onAddMessage }) {
       const modal = bootstrap.Modal.getOrCreateInstance(loginModalRef.current);
       modal.hide();
     } catch (err) {
-      onAddMessage?.({
-        type: 'danger',
-        title: 'Login failed',
-        content: err instanceof Error ? err.message : 'Unable to login right now.',
-      });
+      setLoginErrorMessage(err instanceof Error ? err.message : 'Unable to login right now.');
     } finally {
       setIsSubmitting(false);
     }
@@ -257,6 +261,9 @@ function Navbar({ onAddMessage }) {
                 <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
               </div>
               <div className="modal-body">
+                {loginErrorMessage && (
+                  <div className="alert alert-danger" role="alert">{loginErrorMessage}</div>
+                )}
                 <div className="mb-3">
                   <label className="form-label" htmlFor="modal-email">Email</label>
                   <input
