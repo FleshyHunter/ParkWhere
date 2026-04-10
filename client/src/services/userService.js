@@ -102,6 +102,18 @@ const userService = {
     }
   },
 
+  getAuthSessionStatus: async () => {
+    if (!authTokenStore.hasAuthSession()) {
+      return { isAuthenticated: false, user: null };
+    }
+
+    const data = await userService.hydrateAuthSession();
+    return {
+      isAuthenticated: Boolean(data?.user?.id || data?.user?._id),
+      user: data?.user || null,
+    };
+  },
+
   getProfile: async () => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/profile`,

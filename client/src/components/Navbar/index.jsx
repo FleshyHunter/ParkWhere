@@ -24,10 +24,18 @@ function Navbar({ onAddMessage }) {
     let isMounted = true;
 
     const syncAuthState = async () => {
-      const data = await userService.hydrateAuthSession();
-      if (isMounted) {
-        setIsAuthenticated(readAuthenticatedState());
-        setIsAdmin((data?.user?.role || '').toLowerCase() === 'admin');
+      try {
+        const { isAuthenticated: authenticated, user } = await userService.getAuthSessionStatus();
+
+        if (isMounted) {
+          setIsAuthenticated(authenticated);
+          setIsAdmin((user?.role || '').toLowerCase() === 'admin');
+        }
+      } catch {
+        if (isMounted) {
+          setIsAuthenticated(false);
+          setIsAdmin(false);
+        }
       }
     };
 
