@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getUserProfile, hydrateAuthSession, updateUserProfile } from '../api/userApi';
-import { hasAuthSession } from '../api/authTokenStore';
+import userService from '../services/userService';
+import authTokenStore from '../services/authTokenStore';
 
 const initialFormData = {
   name: '',
@@ -22,15 +22,15 @@ function UpdateProfilePage({ onAddMessage }) {
       try {
         let profileResult = null;
 
-        if (!hasAuthSession()) {
-          profileResult = await hydrateAuthSession();
+        if (!authTokenStore.hasAuthSession()) {
+          profileResult = await userService.hydrateAuthSession();
         }
 
         if (!isActive) {
           return;
         }
 
-        if (!hasAuthSession()) {
+        if (!authTokenStore.hasAuthSession()) {
           onAddMessage?.({
             type: 'warning',
             title: 'Not logged in',
@@ -40,7 +40,7 @@ function UpdateProfilePage({ onAddMessage }) {
           return;
         }
 
-        const result = profileResult || await getUserProfile();
+        const result = profileResult || await userService.getProfile();
         if (!isActive) {
           return;
         }
@@ -83,7 +83,7 @@ function UpdateProfilePage({ onAddMessage }) {
     setIsSubmitting(true);
 
     try {
-      const result = await updateUserProfile(formData);
+      const result = await userService.updateProfile(formData);
       const successContent = Array.isArray(result?.messages) && result.messages.length > 0
         ? result.messages.join(' ')
         : result?.message || 'Profile updated successfully.';

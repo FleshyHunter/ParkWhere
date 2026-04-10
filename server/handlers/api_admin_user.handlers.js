@@ -1,7 +1,11 @@
 const bcrypt = require('bcrypt');
 const mongoose = require('mongoose');
+const { randomInt } = require('crypto');
 const User = require('../models/user.models');
-const { validateEmail, validatePassword, validateUserFields } = require('../middleware/validate');
+const { validateUserFields } = require('../middleware/validate');
+const { buildAccountCreationEmail, buildChangeEmailEmail } = require('../middleware/emailBuilder');
+const { generateChangeEmailToken } = require('../middleware/token');
+const sendEmail = require('../middleware/sendEmail');
 
 function sanitizeUser(userDoc) {
     if (!userDoc) {
@@ -13,10 +17,97 @@ function sanitizeUser(userDoc) {
     return safeUser;
 }
 
+function buildUserFilter(searchQuery = '', roleFilter = '', statusFilter = '') {
+    const filter = { deleted: null };
+
+    const normalizedRole = String(roleFilter || '').trim().toLowerCase();
+    const normalizedStatus = String(statusFilter || '').trim();
+    const trimmedQuery = String(searchQuery || '').trim();
+
+    if (normalizedRole) {
+        filter.role = normalizedRole;
+    }
+
+    if (normalizedStatus === 'Activated') {
+        filter.$and = [{ $or: [{ status: { $exists: false } }, { status: 'Activated' }] }];
+    } else if (normalizedStatus === 'Deactivated') {
+        filter.status = 'Deactivated';
+    }
+
+    if (trimmedQuery) {
+        const safeRegex = new RegExp(trimmedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        const queryFilter = {
+            $or: [{ name: { $regex: safeRegex } }, { email: { $regex: safeRegex } }],
+        };
+
+        if (Array.isArray(filter.$and)) {
+            filter.$and.push(queryFilter);
+        } else {
+            filter.$and = [queryFilter];
+        }
+    }
+
+    return filter;
+}
+
+function parsePaginationParams(query) {
+    const page = Math.max(Number.parseInt(query?.page, 10) || 1, 1);
+    const limit = Math.max(Number.parseInt(query?.limit, 10) || 5, 1);
+    return { page, limit, skip: (page - 1) * limit };
+}
+
+function generatePassword(length = 8) {
+    const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
+    let password = '';
+
+    for (let i = 0; i < length; i += 1) {
+        password += charset[randomInt(0, charset.length)];
+    }
+
+    return password;
+}
+
 const getUsersHandlerJSON = async (req, res) => {
     try {
-        const users = await User.find({ deleted: null }).sort({ createdAt: -1, _id: -1 });
-        return res.status(200).json({ users: users.map(sanitizeUser) });
+        const searchQuery = (req.query.q || '').trim();
+        const selectedRole = (req.query.role || '').trim().toLowerCase();
+        const selectedStatus = (req.query.status || '').trim();
+
+        const { page, limit, skip } = parsePaginationParams(req.query);
+        const listFilter = buildUserFilter(searchQuery, selectedRole, selectedStatus);
+
+        const [totalRecords, users, total, activated, deactivated, newThisMonth] = await Promise.all([
+            User.countDocuments(listFilter),
+            User.find(listFilter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
+            User.countDocuments({ deleted: null }),
+            User.countDocuments({ deleted: null, $or: [{ status: { $exists: false } }, { status: 'Activated' }] }),
+            User.countDocuments({ deleted: null, status: 'Deactivated' }),
+            User.countDocuments({
+                deleted: null,
+                createdAt: {
+                    $gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+                    $lt: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1),
+                },
+            }),
+        ]);
+
+        const totalPages = Math.max(Math.ceil(totalRecords / limit), 1);
+
+        return res.status(200).json({
+            users: users.map(sanitizeUser),
+            stats: { total, activated, deactivated, newThisMonth },
+            pagination: {
+                page,
+                limit,
+                totalPages,
+                totalRecords,
+                hasPrev: page > 1,
+                hasNext: page < totalPages,
+            },
+            searchQuery,
+            selectedRole,
+            selectedStatus,
+        });
     } catch (error) {
         return res.status(500).json({ message: error.message });
     }
@@ -42,15 +133,14 @@ const getUserByIdHandlerJSON = async (req, res) => {
 
 const createUserHandlerJSON = async (req, res) => {
     try {
-        const { name, email, password, confirmPassword, role, status, pendingEmail } = req.body;
+        const { name, email, role, status } = req.body;
+        const generatedPassword = generatePassword(8);
         let userData = {
             name,
             email,
             role: role || 'user',
             status: status || 'Activated',
-            pendingEmail: pendingEmail || null,
-            password,
-            confirmPassword
+            pendingEmail: null,
         };
 
         if (typeof userData.name === 'string') {
@@ -62,7 +152,6 @@ const createUserHandlerJSON = async (req, res) => {
         }
 
         let errors = validateUserFields(userData);
-        errors.push(...validatePassword(password, confirmPassword));
 
         if (errors.length > 0) {
             return res.status(400).json({ errors });
@@ -73,15 +162,24 @@ const createUserHandlerJSON = async (req, res) => {
             return res.status(409).json({ errors: [`${userData.email} has already been used before.`] });
         }
 
-        const hashedPassword = await bcrypt.hash(password, 10);
+        const hashedPassword = await bcrypt.hash(generatedPassword, 10);
         const user = await User.create({
             name: userData.name,
             email: userData.email,
             password: hashedPassword,
             role: userData.role,
             status: userData.status,
-            pendingEmail: userData.pendingEmail
+            pendingEmail: userData.pendingEmail,
+            createdBy: req.user?._id || null,
         });
+
+        const accountCreationEmail = buildAccountCreationEmail({
+            name: user.name,
+            email: user.email,
+            password: generatedPassword,
+            loginUrl: `${process.env.FRONT_END_URL}/login`,
+        });
+        void sendEmail(user.email, 'Carpark-Kaki - Account Creation', accountCreationEmail);
 
         return res.status(201).json({ user: sanitizeUser(user) });
     } catch (error) {
@@ -92,7 +190,7 @@ const createUserHandlerJSON = async (req, res) => {
 const updateUserHandlerJSON = async (req, res) => {
     try {
         const { id } = req.params;
-        const { name, email, password, confirmPassword, role, status, pendingEmail } = req.body;
+        const { name, email, role, status } = req.body;
 
         if (!mongoose.Types.ObjectId.isValid(id)) {
             return res.status(400).json({ errors: ['Invalid user id.'] });
@@ -109,7 +207,7 @@ const updateUserHandlerJSON = async (req, res) => {
             email,
             role,
             status,
-            pendingEmail
+            pendingEmail: user.pendingEmail,
         };
 
         if (typeof userData.name === 'string') {
@@ -130,12 +228,6 @@ const updateUserHandlerJSON = async (req, res) => {
             });
             if (existingUser) {
                 errors.push(`${userData.email} has already been used before.`);
-            }
-        }
-
-        if (password !== undefined || confirmPassword !== undefined) {
-            if ((password || '') !== '' || (confirmPassword || '') !== '') {
-                errors.push(...validatePassword(password || '', confirmPassword || ''));
             }
         }
 
@@ -160,12 +252,16 @@ const updateUserHandlerJSON = async (req, res) => {
             updates.status = userData.status;
         }
 
-        if (pendingEmail !== undefined) {
-            updates.pendingEmail = pendingEmail;
-        }
+        if (email !== undefined && user.email !== userData.email) {
+            updates.pendingEmail = userData.email;
+            updates.email = user.email;
 
-        if ((password || '') !== '') {
-            updates.password = await bcrypt.hash(password, 10);
+            const token = generateChangeEmailToken({ _id: user._id, pendingEmail: userData.email });
+            const changeEmailEmail = buildChangeEmailEmail({
+                oldEmail: user.email,
+                updateUrl: `${process.env.FRONT_END_URL}/changeemail/${user._id}/${token}`,
+            });
+            void sendEmail(userData.email, 'Carpark-Kaki - Update Email', changeEmailEmail);
         }
 
         if (Object.keys(updates).length === 0) {
@@ -173,9 +269,17 @@ const updateUserHandlerJSON = async (req, res) => {
         }
 
         Object.assign(user, updates);
+        user.updatedBy = req.user?._id || null;
         await user.save();
 
-        return res.status(200).json({ messages: ['User updated successfully.'], user: sanitizeUser(user) });
+        const messages = [];
+        if (email !== undefined && user.email !== userData.email) {
+            messages.push('Update email link sent to new email.');
+        } else {
+            messages.push('User updated successfully.');
+        }
+
+        return res.status(200).json({ messages, user: sanitizeUser(user) });
     } catch (error) {
         return res.status(500).json({ message: error.message });
     }
@@ -193,7 +297,12 @@ const deleteUserHandlerJSON = async (req, res) => {
             return res.status(404).json({ errors: ['User not found.'] });
         }
 
+        if (req.user && req.user._id && req.user._id.toString() === id) {
+            return res.status(400).json({ errors: ['You cannot delete your own account.'] });
+        }
+
         user.deleted = new Date();
+        user.deletedBy = req.user?._id || null;
         await user.save();
 
         return res.status(200).json({ messages: ['User deleted successfully.'] });

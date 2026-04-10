@@ -1,134 +1,144 @@
+import authTokenStore from './authTokenStore';
+import httpService from './httpService';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-import { clearAuthSession, getAuthToken, setAuthSession } from '../api/authTokenStore';
-
-function getAuthHeaders() {
-  const token = getAuthToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-async function parseResponse(response) {
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok) {
-    const message =
-      payload?.message ||
-      (Array.isArray(payload?.errors) ? payload.errors.join(' ') : null) ||
-      `Request failed with status ${response.status}`;
-    throw new Error(message);
-  }
-
-  return payload;
-}
 
 const userService = {
   // Admin user CRUD
-  getAllUsers: async () => {
-    const response = await fetch(`${API_BASE_URL}/api/admin/user`);
-    const data = await parseResponse(response);
-    return data?.users || [];
+  getAllUsers: async (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && `${value}`.trim() !== '') {
+        query.set(key, value);
+      }
+    });
+
+    const queryString = query.toString();
+    const url = `${API_BASE_URL}/api/admin/user${queryString ? `?${queryString}` : ''}`;
+
+    const result = await httpService.request({
+      url,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+
+    return result.data;
   },
 
   getUserById: async (id) => {
-    const response = await fetch(`${API_BASE_URL}/api/admin/user/${id}`);
-    const data = await parseResponse(response);
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    const data = result.data;
     return data?.user;
   },
 
   createUser: async (userData) => {
-    const response = await fetch(`${API_BASE_URL}/api/admin/user`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user`,
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
       },
-      body: JSON.stringify(userData),
+      payload: userData,
     });
-    return parseResponse(response);
+    return result.data;
   },
 
   updateUser: async (id, userData) => {
-    const response = await fetch(`${API_BASE_URL}/api/admin/user/${id}`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}`,
       method: 'PUT',
       headers: {
-        'Content-Type': 'application/json',
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
       },
-      body: JSON.stringify(userData),
+      payload: userData,
     });
-    return parseResponse(response);
+    return result.data;
   },
 
   deleteUser: async (id) => {
-    const response = await fetch(`${API_BASE_URL}/api/admin/user/${id}`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}`,
       method: 'DELETE',
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
     });
-    return parseResponse(response);
+    return result.data;
   },
 
   // Auth and self-service user APIs
   register: async (payload) => {
-    const response = await fetch(`${API_BASE_URL}/api/user`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user`,
       method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      payload,
     });
-    return parseResponse(response);
+    return result.data;
   },
 
   login: async (payload) => {
-    const response = await fetch(`${API_BASE_URL}/api/user/login`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/login`,
       method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      payload,
     });
-    const data = await parseResponse(response);
-    setAuthSession(data?.token, data?.user || null);
+    const data = result.data;
+    authTokenStore.setAuthSession(data?.token, data?.user || null);
     return data;
   },
 
-  getProfile: async () => {
-    const response = await fetch(`${API_BASE_URL}/api/user/profile`, {
-      method: 'GET',
-      credentials: 'include',
-      headers: { ...getAuthHeaders() },
-    });
-    return parseResponse(response);
+  hydrateAuthSession: async () => {
+    try {
+      const data = await userService.getProfile();
+      authTokenStore.setAuthSession(null, data?.user || null);
+      return data;
+    } catch {
+      authTokenStore.clearAuthSession();
+      return null;
+    }
   },
 
-  updateProfile: async (id, payload) => {
-    const response = await fetch(`${API_BASE_URL}/api/user/${id}`, {
-      method: 'PATCH',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify(payload),
+  getProfile: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/profile`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
     });
-    return parseResponse(response);
+    return result.data;
+  },
+
+  updateProfile: async (payload) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user`,
+      method: 'PATCH',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload,
+    });
+    return result.data;
   },
 
   logout: async () => {
-    const response = await fetch(`${API_BASE_URL}/api/user/logout`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/logout`,
       method: 'POST',
-      credentials: 'include',
-      headers: { ...getAuthHeaders() },
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
     });
-    const data = await parseResponse(response);
-    clearAuthSession();
+    const data = result.data;
+    authTokenStore.clearAuthSession();
     return data;
   },
 
   forgetPassword: async (email) => {
-    const response = await fetch(`${API_BASE_URL}/api/user/forgetpassword`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/forgetpassword`,
       method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
+      payload: { email },
     });
-    return parseResponse(response);
+    return result.data;
   },
 
   validateResetLink: async (id, token) => {
@@ -141,29 +151,51 @@ const userService = {
       return { valid: true };
     }
 
-    await parseResponse(response);
+    await httpService.parseApiResponse(response);
     return { valid: false };
   },
 
   resetPassword: async (id, token, password, confirmPassword) => {
-    const response = await fetch(`${API_BASE_URL}/api/user/resetpassword/${id}/${token}`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/resetpassword/${id}/${token}`,
       method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password, confirmPassword }),
+      payload: { password, confirmPassword },
     });
-    return parseResponse(response);
+    return result.data;
+  },
+
+  changeEmail: async ({ userId, token }) => {
+    if (!userId || !token) {
+      throw new Error('Change email link is missing required user id or token. Please request a new link.');
+    }
+
+    const encodedUserId = encodeURIComponent(userId);
+    const encodedToken = encodeURIComponent(token);
+
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/changeemail/${encodedUserId}/${encodedToken}`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+
+    return result.data;
   },
 
   // Carpark APIs
   getLTALiveCarparkAvailability: async () => {
-    const response = await fetch(`${API_BASE_URL}/api/carpark/LTALiveCarparkAvailability`);
-    return parseResponse(response);
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/LTALiveCarparkAvailability`,
+      method: 'GET',
+    });
+    return result.data;
   },
 
   getURAParkingPlaces: async () => {
-    const response = await fetch(`${API_BASE_URL}/api/carpark/URAParkingPlaces`);
-    return parseResponse(response);
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/URAParkingPlaces`,
+      method: 'GET',
+    });
+    return result.data;
   },
 };
 

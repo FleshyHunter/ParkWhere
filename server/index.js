@@ -29,7 +29,14 @@ const app = express();
 const port = 3000;
 
 const connectDB = require('./config/db');
-connectDB(); // Connect to MongoDB via mongoose
+const { ensureMockAdminAccount } = require('./models/createInitialData');
+
+connectDB()
+    .then(() => ensureMockAdminAccount())
+    .catch((error) => {
+        console.error('Failed to initialize seed data:', error.message);
+        process.exit(1);
+    });
 
 // Configure CORS to allow requests from the frontend
 app.use(cors({

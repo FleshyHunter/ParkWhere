@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { createUser } from '../api/userApi';
+import userService from '../services/userService';
 
 const initialFormData = {
   name: '',
@@ -22,7 +22,7 @@ function CreateUserPage({ onAddMessage }) {
     setIsSubmitting(true);
 
     try {
-      const result = await createUser(formData);
+      const result = await userService.register(formData);
       onAddMessage?.({
         type: 'success',
         title: 'Account created',

@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { ensureApiAdminAuthenticated } = require('../middleware/api_auth');
 const {
     getUsersHandlerJSON,
     getUserByIdHandlerJSON,
@@ -8,10 +9,10 @@ const {
     deleteUserHandlerJSON,
 } = require('../handlers/api_admin_user.handlers');
 
-router.get('/', getUsersHandlerJSON);
-router.get('/:id', getUserByIdHandlerJSON);
-router.post('/', createUserHandlerJSON);
-router.put('/:id', updateUserHandlerJSON);
-router.delete('/:id', deleteUserHandlerJSON);
+router.get('/', ensureApiAdminAuthenticated, getUsersHandlerJSON);
+router.get('/:id', ensureApiAdminAuthenticated, getUserByIdHandlerJSON);
+router.post('/', ensureApiAdminAuthenticated, createUserHandlerJSON);
+router.put('/:id', ensureApiAdminAuthenticated, updateUserHandlerJSON);
+router.delete('/:id', ensureApiAdminAuthenticated, deleteUserHandlerJSON);
 
 module.exports = router;

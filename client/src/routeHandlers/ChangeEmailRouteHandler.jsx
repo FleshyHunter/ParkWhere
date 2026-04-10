@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { changeEmail } from '../api/userApi';
+import userService from '../services/userService';
 
 function ChangeEmailRouteHandler({ onAddMessage }) {
   const navigate = useNavigate();
@@ -23,7 +23,7 @@ function ChangeEmailRouteHandler({ onAddMessage }) {
       sessionStorage.setItem(requestKey, 'in-progress');
 
       try {
-        await changeEmail({ userId: id, token });
+        await userService.changeEmail({ userId: id, token });
         sessionStorage.setItem(successKey, '1');
 
         onAddMessage?.({

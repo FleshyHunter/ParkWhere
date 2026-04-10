@@ -78,11 +78,11 @@ const loginHandlerJSON = async (req, res) => {
 
 const getUserDetailsHandlerJSON = async (req, res) => {
     try {
-        if (!req.authUser) {
+        if (!req.user) {
             return res.status(401).json({ message: 'Unauthorized' });
         }
 
-        const user = await User.findOne({ _id: req.authUser._id, deleted: null });
+        const user = await User.findOne({ _id: req.user._id, deleted: null });
         if (!user) {
             return res.status(404).json({ errors: ['User not found.'] });
         }
@@ -234,11 +234,11 @@ const updateUserHandlerJSON = async (req, res) => {
     try {
         const { name, email, password, confirmPassword } = req.body;
 
-        if (!req.authUser) {
+        if (!req.user) {
             return res.status(401).json({ errors: ['Unauthorized'] });
         }
 
-        const targetUserId = req.authUser._id.toString();
+        const targetUserId = req.user._id.toString();
 
         if (!mongoose.Types.ObjectId.isValid(targetUserId)) {
             return res.status(400).json({ errors: ['Invalid user id.'] });

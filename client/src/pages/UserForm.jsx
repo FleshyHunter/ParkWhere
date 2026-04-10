@@ -66,15 +66,14 @@ function UserForm({ userId, onSuccess, onCancel }) {
           status: formData.status,
           pendingEmail: formData.pendingEmail || undefined
         };
-        // Only include password if it's been changed
-        if (formData.password) {
-          updateData.password = formData.password;
-          updateData.confirmPassword = formData.confirmPassword;
-        }
         await userService.updateUser(userId, updateData);
       } else {
-        // For create, all fields are required
-        await userService.createUser(formData);
+        await userService.createUser({
+          name: formData.name,
+          email: formData.email,
+          role: formData.role,
+          status: formData.status,
+        });
       }
       
       setSuccess(true);
@@ -209,7 +208,7 @@ function UserForm({ userId, onSuccess, onCancel }) {
 
                 <div className="mb-3">
                   <label htmlFor="password" className="form-label">
-                    Password {isEditMode ? '(leave blank to keep current)' : <span className="text-danger">*</span>}
+                    Password
                   </label>
                   <div className="input-group">
                     <span className="input-group-text">
@@ -222,17 +221,17 @@ function UserForm({ userId, onSuccess, onCancel }) {
                       name="password"
                       value={formData.password}
                       onChange={handleChange}
-                      required={!isEditMode}
-                      placeholder={isEditMode ? "Enter new password" : "Enter password"}
+                      placeholder="Managed via user self-service reset flow"
                       minLength="6"
+                      disabled
                     />
                   </div>
-                  <div className="form-text">Minimum 6 characters</div>
+                  <div className="form-text">On create, password is auto-generated and sent by email.</div>
                 </div>
 
                 <div className="mb-3">
                   <label htmlFor="confirmPassword" className="form-label">
-                    Confirm Password {isEditMode ? '(required if changing password)' : <span className="text-danger">*</span>}
+                    Confirm Password
                   </label>
                   <div className="input-group">
                     <span className="input-group-text">
@@ -245,9 +244,9 @@ function UserForm({ userId, onSuccess, onCancel }) {
                       name="confirmPassword"
                       value={formData.confirmPassword}
                       onChange={handleChange}
-                      required={!isEditMode}
                       placeholder="Confirm password"
                       minLength="6"
+                      disabled
                     />
                   </div>
                 </div>

@@ -1,87 +1,87 @@
+import authTokenStore from './authTokenStore';
+import httpService from './httpService';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
-import { getAuthToken } from '../api/authTokenStore';
-
-function getAuthHeaders() {
-  const token = getAuthToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
-async function parseResponse(response) {
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
-
-  if (!response.ok) {
-    const message =
-      payload?.message ||
-      (Array.isArray(payload?.errors) ? payload.errors.join(' ') : null) ||
-      `Request failed with status ${response.status}`;
-    throw new Error(message);
-  }
-
-  return payload;
-}
 
 const reviewService = {
   listForCarpark: async ({ carparkId, carparkSource, carparkName }) => {
     const params = new URLSearchParams({ carparkId, carparkSource });
     if (carparkName) params.append('carparkName', carparkName);
-    const response = await fetch(`${API_BASE_URL}/api/review?${params.toString()}`);
-    return parseResponse(response);
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/review?${params.toString()}`,
+      method: 'GET',
+    });
+    return result.data;
   },
 
   listMine: async () => {
-    const response = await fetch(`${API_BASE_URL}/api/review/me`, {
-      credentials: 'include',
-      headers: { ...getAuthHeaders() },
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/review/me`,
+      method: 'GET',
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
     });
-    return parseResponse(response);
+    return result.data;
   },
 
   create: async (payload) => {
-    const response = await fetch(`${API_BASE_URL}/api/review`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/review`,
       method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify(payload),
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+      payload,
     });
-    return parseResponse(response);
+    return result.data;
   },
 
   update: async (id, payload) => {
-    const response = await fetch(`${API_BASE_URL}/api/review/${id}`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/review/${id}`,
       method: 'PATCH',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      body: JSON.stringify(payload),
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+      payload,
     });
-    return parseResponse(response);
+    return result.data;
   },
 
   remove: async (id) => {
-    const response = await fetch(`${API_BASE_URL}/api/review/${id}`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/review/${id}`,
       method: 'DELETE',
-      credentials: 'include',
-      headers: { ...getAuthHeaders() },
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
     });
-    return parseResponse(response);
+    return result.data;
   },
 
   // Admin
   adminListAll: async () => {
-    const response = await fetch(`${API_BASE_URL}/api/admin/review`);
-    const data = await parseResponse(response);
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/review`,
+      method: 'GET',
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+    });
+    const data = result.data;
     return data?.reviews || [];
   },
 
   adminDelete: async (id) => {
-    const response = await fetch(`${API_BASE_URL}/api/admin/review/${id}`, {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/review/${id}`,
       method: 'DELETE',
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
     });
-    return parseResponse(response);
+    return result.data;
   },
 };
 

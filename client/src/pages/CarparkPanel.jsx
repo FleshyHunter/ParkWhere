@@ -3,7 +3,7 @@ import userService from '../services/userService';
 import reviewService from '../services/reviewService';
 import ReviewList from '../components/Reviews/ReviewList';
 import ReviewForm from '../components/Reviews/ReviewForm';
-import { getAuthUserId } from '../api/authTokenStore';
+import authTokenStore from '../services/authTokenStore';
 
 function CarparkPanel() {
   const [ltaData, setLtaData] = useState({ lastUpdated: null, items: [] });
@@ -19,7 +19,7 @@ function CarparkPanel() {
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewsError, setReviewsError] = useState('');
   const [editingReview, setEditingReview] = useState(null);
-  const currentUserId = getAuthUserId();
+  const currentUserId = authTokenStore.getAuthUserId();
 
   const loadReviews = useCallback(async (target) => {
     if (!target) return;

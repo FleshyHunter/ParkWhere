@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { hydrateAuthSession, loginUser, logoutUser } from '../../api/userApi';
-import { hasAuthSession } from '../../api/authTokenStore';
+import userService from '../../services/userService';
+import authTokenStore from '../../services/authTokenStore';
 
 function readAuthenticatedState() {
-  return hasAuthSession();
+  return authTokenStore.hasAuthSession();
 }
 
 function Navbar({ onAddMessage }) {
   const navigate = useNavigate();
   const loginButtonRef = useRef(null);
   const loginModalRef = useRef(null);
-  const redirectAfterLoginRef = useRef(false);
+  const adminMenuRef = useRef(null);
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [isAuthenticated, setIsAuthenticated] = useState(readAuthenticatedState);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -22,9 +24,10 @@ function Navbar({ onAddMessage }) {
     let isMounted = true;
 
     const syncAuthState = async () => {
-      await hydrateAuthSession();
+      const data = await userService.hydrateAuthSession();
       if (isMounted) {
         setIsAuthenticated(readAuthenticatedState());
+        setIsAdmin((data?.user?.role || '').toLowerCase() === 'admin');
       }
     };
 
@@ -44,13 +47,8 @@ function Navbar({ onAddMessage }) {
     const handleHidden = () => {
       setFormData({ email: '', password: '' });
 
-      if (loginButtonRef.current && !redirectAfterLoginRef.current) {
+      if (loginButtonRef.current) {
         loginButtonRef.current.focus();
-      }
-
-      if (redirectAfterLoginRef.current) {
-        redirectAfterLoginRef.current = false;
-        navigate('/');
       }
     };
 
@@ -59,6 +57,23 @@ function Navbar({ onAddMessage }) {
       element.removeEventListener('hidden.bs.modal', handleHidden);
     };
   }, [navigate]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (!adminMenuRef.current) {
+        return;
+      }
+
+      if (!adminMenuRef.current.contains(event.target)) {
+        setIsAdminMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('click', handleClickOutside);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+    };
+  }, []);
 
   const getNavClassName = ({ isActive }) => `nav-link px-2${isActive ? ' link-dark' : ''}`;
 
@@ -106,9 +121,12 @@ function Navbar({ onAddMessage }) {
     setIsSubmitting(true);
 
     try {
-      const loginResult = await loginUser(formData);
+      const loginResult = await userService.login(formData);
+
+      const hydratedSession = await userService.hydrateAuthSession();
 
       setIsAuthenticated(true);
+      setIsAdmin((hydratedSession?.user?.role || '').toLowerCase() === 'admin');
       onAddMessage?.({
         type: 'success',
         title: 'Login successful',
@@ -116,7 +134,6 @@ function Navbar({ onAddMessage }) {
       });
 
       const modal = bootstrap.Modal.getOrCreateInstance(loginModalRef.current);
-      redirectAfterLoginRef.current = true;
       modal.hide();
     } catch (err) {
       onAddMessage?.({
@@ -133,8 +150,10 @@ function Navbar({ onAddMessage }) {
     setIsLoggingOut(true);
 
     try {
-      await logoutUser();
+      await userService.logout();
       setIsAuthenticated(false);
+      setIsAdmin(false);
+      setIsAdminMenuOpen(false);
       onAddMessage?.({
         type: 'success',
         title: 'Logout successful',
@@ -167,6 +186,42 @@ function Navbar({ onAddMessage }) {
             )}
             {isAuthenticated && (
               <li className="nav-item"><NavLink className={getNavClassName} to="/updateprofile">Update Profile</NavLink></li>
+            )}
+            {isAuthenticated && isAdmin && (
+              <li className="nav-item dropdown" ref={adminMenuRef}>
+                <button
+                  type="button"
+                  className={`btn btn-link nav-link px-2 dropdown-toggle${isAdminMenuOpen ? ' show' : ''}`}
+                  aria-expanded={isAdminMenuOpen}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setIsAdminMenuOpen((prev) => !prev);
+                  }}
+                >
+                  Admin
+                </button>
+                <ul className={`dropdown-menu dropdown-menu-end${isAdminMenuOpen ? ' show' : ''}`}>
+                  <li>
+                    <NavLink
+                      className="dropdown-item"
+                      to="/admin/users"
+                      onClick={() => setIsAdminMenuOpen(false)}
+                    >
+                      User Management
+                    </NavLink>
+                  </li>
+                  <li>
+                    <NavLink
+                      className="dropdown-item"
+                      to="/admin/reviews"
+                      onClick={() => setIsAdminMenuOpen(false)}
+                    >
+                      Review Moderation
+                    </NavLink>
+                  </li>
+                </ul>
+              </li>
             )}
             <li className="nav-item"><NavLink className={getNavClassName} to="/carpark">Carpark APIs</NavLink></li>
             {!isAuthenticated && (

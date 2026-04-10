@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Messages from './components/Messages';
@@ -14,6 +14,7 @@ import UserList from './pages/UserList';
 import AdminReviewList from './pages/AdminReviewList';
 import AuthPanel from './pages/AuthPanel';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
+import userService from './services/userService';
 
 function EditUserPage() {
   const navigate = useNavigate();
@@ -26,6 +27,70 @@ function EditUserPage() {
       onCancel={() => navigate('/admin/users')}
     />
   );
+}
+
+function AdminRoute({ children, onAddMessage }) {
+  const [isLoading, setIsLoading] = useState(true);
+  const [isAuthorized, setIsAuthorized] = useState(false);
+  const hasNotifiedRef = useRef(false);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const checkAccess = async () => {
+      try {
+        const session = await userService.hydrateAuthSession();
+        const role = (session?.user?.role || '').toLowerCase();
+
+        if (isMounted) {
+          setIsAuthorized(role === 'admin');
+        }
+      } catch {
+        if (isMounted) {
+          setIsAuthorized(false);
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    checkAccess();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isLoading || isAuthorized || hasNotifiedRef.current) {
+      return;
+    }
+
+    onAddMessage?.({
+      type: 'danger',
+      title: 'Access denied',
+      content: 'You are not authorized to access admin pages.',
+    });
+    hasNotifiedRef.current = true;
+  }, [isLoading, isAuthorized, onAddMessage]);
+
+  if (isLoading) {
+    return (
+      <div className="container py-5 text-center">
+        <div className="spinner-border text-primary" role="status">
+          <span className="visually-hidden">Loading...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthorized) {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
 }
 
 function App() {
@@ -64,10 +129,10 @@ function App() {
           <Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
           <Route path="/carpark" element={<CarparkPanel />} />
           <Route path="/auth" element={<AuthPanel />} />
-          <Route path="/admin/users" element={<UserList />} />
-          <Route path="/admin/users/create" element={<UserForm onSuccess={() => window.history.back()} onCancel={() => window.history.back()} />} />
-          <Route path="/admin/users/edit/:id" element={<EditUserPage />} />
-          <Route path="/admin/reviews" element={<AdminReviewList />} />
+          <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><UserList /></AdminRoute>} />
+          <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><UserForm onSuccess={() => window.history.back()} onCancel={() => window.history.back()} /></AdminRoute>} />
+          <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage /></AdminRoute>} />
+          <Route path="/admin/reviews" element={<AdminRoute onAddMessage={addMessage}><AdminReviewList /></AdminRoute>} />
           <Route path="*" element={<HomePage />} />
         </Routes>
       </main>

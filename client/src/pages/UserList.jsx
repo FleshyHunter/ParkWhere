@@ -15,7 +15,7 @@ function UserList() {
     try {
       setLoading(true);
       const data = await userService.getAllUsers();
-      setUsers(data || []);
+      setUsers(data?.users || []);
       setError(null);
     } catch (err) {
       setError(err.message);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { requestPasswordReset } from '../api/userApi';
+import userService from '../services/userService';
 
 function ForgotPasswordPage({ onAddMessage }) {
   const [email, setEmail] = useState('');
@@ -11,7 +11,7 @@ function ForgotPasswordPage({ onAddMessage }) {
     setIsSubmitting(true);
 
     try {
-      const result = await requestPasswordReset({ email });
+      const result = await userService.forgetPassword(email);
       const content = result?.resetToken
         ? `Use this reset URL: /resetpassword/<user-id>/${result.resetToken}`
         : 'Password reset instructions were sent if this email exists in our system.';

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { resetPassword, validateResetPasswordLink } from '../api/userApi';
+import userService from '../services/userService';
 
 function ResetPasswordPage({ onAddMessage }) {
   const navigate = useNavigate();
@@ -25,7 +25,7 @@ function ResetPasswordPage({ onAddMessage }) {
       setIsLinkValid(false);
 
       try {
-        await validateResetPasswordLink({ userId: id, token });
+        await userService.validateResetLink(id, token);
         if (!isCancelled) {
           setIsLinkValid(true);
         }
@@ -127,12 +127,7 @@ function ResetPasswordPage({ onAddMessage }) {
 
     setIsSubmitting(true);
     try {
-      await resetPassword({
-        userId: id,
-        token,
-        newPassword: formData.password,
-        confirmPassword: formData.confirmPassword,
-      });
+      await userService.resetPassword(id, token, formData.password, formData.confirmPassword);
       onAddMessage?.({
         type: 'success',
         title: 'Password reset successful',

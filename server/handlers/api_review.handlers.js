@@ -112,15 +112,15 @@ const listReviewsForCarparkHandlerJSON = async (req, res) => {
 
 const createReviewHandlerJSON = async (req, res) => {
     try {
-        if (!req.authUser) {
+        if (!req.user) {
             return res.status(401).json({ errors: ['Unauthorized'] });
         }
-        const userId = req.authUser._id.toString();
+        const userId = req.user._id.toString();
         if (!mongoose.Types.ObjectId.isValid(userId)) {
             return res.status(400).json({ errors: ['Invalid user id.'] });
         }
 
-        const user = await User.findOne({ _id: req.authUser._id, deleted: null });
+        const user = await User.findOne({ _id: req.user._id, deleted: null });
         if (!user) {
             return res.status(401).json({ errors: ['Unauthorized'] });
         }
@@ -161,10 +161,10 @@ const createReviewHandlerJSON = async (req, res) => {
 
 const updateReviewHandlerJSON = async (req, res) => {
     try {
-        if (!req.authUser) {
+        if (!req.user) {
             return res.status(401).json({ errors: ['Unauthorized'] });
         }
-        const userId = req.authUser._id.toString();
+        const userId = req.user._id.toString();
 
         const { id } = req.params;
         if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -212,10 +212,10 @@ const updateReviewHandlerJSON = async (req, res) => {
 
 const deleteReviewHandlerJSON = async (req, res) => {
     try {
-        if (!req.authUser) {
+        if (!req.user) {
             return res.status(401).json({ errors: ['Unauthorized'] });
         }
-        const userId = req.authUser._id.toString();
+        const userId = req.user._id.toString();
 
         const { id } = req.params;
         if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -242,10 +242,10 @@ const deleteReviewHandlerJSON = async (req, res) => {
 
 const listMyReviewsHandlerJSON = async (req, res) => {
     try {
-        if (!req.authUser) {
+        if (!req.user) {
             return res.status(401).json({ errors: ['Unauthorized'] });
         }
-        const userId = req.authUser._id.toString();
+        const userId = req.user._id.toString();
         if (!mongoose.Types.ObjectId.isValid(userId)) {
             return res.status(400).json({ errors: ['Invalid user id.'] });
         }

@@ -43,8 +43,22 @@ async function ensureApiUserAuthenticated(req, res, next) {
             return res.status(401).json({ message: 'Unauthorized' });
         }
 
-        req.authUser = user;
+        req.user = user;
         return next();
+    } catch (error) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+}
+
+async function ensureApiAdminAuthenticated(req, res, next) {
+    try {
+        await ensureApiUserAuthenticated(req, res, () => {
+            if (!req.user || req.user.role !== 'admin') {
+                return res.status(403).json({ message: 'Forbidden' });
+            }
+
+            return next();
+        });
     } catch (error) {
         return res.status(401).json({ message: 'Unauthorized' });
     }
@@ -52,4 +66,5 @@ async function ensureApiUserAuthenticated(req, res, next) {
 
 module.exports = {
     ensureApiUserAuthenticated,
+    ensureApiAdminAuthenticated,
 };
