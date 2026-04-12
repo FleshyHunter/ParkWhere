@@ -14,6 +14,7 @@ import UserList from './pages/UserList';
 import AdminReviewList from './pages/AdminReviewList';
 import AuthPanel from './pages/AuthPanel';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
+import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
 
 function EditUserPage() {
@@ -127,6 +128,7 @@ function App() {
           <Route path="/updateprofile" element={<UpdateProfilePage onAddMessage={addMessage} />} />
           <Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
           <Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
+          <Route path="/verifyemail/:id/:token" element={<VerifyEmailRouteHandler onAddMessage={addMessage} />} />
           <Route path="/carpark" element={<CarparkPanel />} />
           <Route path="/auth" element={<AuthPanel />} />
           <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><UserList /></AdminRoute>} />

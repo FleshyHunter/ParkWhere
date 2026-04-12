@@ -11,7 +11,11 @@ const {
     createUserHandlerJSON,
     updateUserHandlerJSON,
     changeEmailHandlerJSON,
+    verifyEmailHandlerJSON,
+    resendVerifyEmailHandlerJSON,
 } = require('../handlers/api_user.handlers');
+router.get('/verifyemail/:id/:token', verifyEmailHandlerJSON);
+router.post('/resendverifyemail', ensureApiUserAuthenticated, resendVerifyEmailHandlerJSON);
 
 router.post('/login', loginHandlerJSON);
 router.get('/', ensureApiUserAuthenticated, getUserDetailsHandlerJSON);
