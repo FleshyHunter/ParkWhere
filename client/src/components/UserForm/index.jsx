@@ -89,7 +89,15 @@ function UserForm({ userId, onSuccess, onCancel }) {
             ? result.messages
             : ['User updated successfully.'];
 
-        setMessages({ errors: [], infos });
+        // setMessages({ errors: [], infos });
+
+        if (onSuccess) {
+          onSuccess({
+            type: 'success',
+            title: 'User updated',
+            content: infos.join(' '),
+          });
+        }
 
         // Refresh sidebar info
         const refreshed = await userService.getUserById(userId);
