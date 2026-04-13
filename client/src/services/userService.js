@@ -247,6 +247,14 @@ const userService = {
     });
     return result.data;
   },
+
+  getCarparkListings: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/listings`,
+      method: 'GET',
+    });
+    return result.data;
+  },
 };
 
 export default userService;

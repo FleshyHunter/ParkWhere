@@ -193,6 +193,7 @@ function Navbar({ onAddMessage }) {
         <div className="collapse navbar-collapse" id="navbarNav">
           <ul className="navbar-nav ms-auto">
             <li className="nav-item"><NavLink className={getNavClassName} to="/">Home</NavLink></li>
+            <li className="nav-item"><NavLink className={getNavClassName} to="/carparks">Carparks</NavLink></li>
             {!isAuthenticated && (
               <li className="nav-item"><NavLink className={getNavClassName} to="/createuser">Create User</NavLink></li>
             )}
@@ -235,7 +236,7 @@ function Navbar({ onAddMessage }) {
                 </ul>
               </li>
             )}
-            <li className="nav-item"><NavLink className={getNavClassName} to="/carpark">Carpark APIs</NavLink></li>
+            <li className="nav-item"><NavLink className={getNavClassName} to="/carpark">API Explorer</NavLink></li>
             {!isAuthenticated && (
               <li className="nav-item">
                 <button type="button" className="btn btn-link nav-link px-2" onClick={openLoginModal} ref={loginButtonRef}>Login</button>

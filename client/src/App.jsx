@@ -4,6 +4,8 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Messages from './components/Messages';
 import CarparkPanel from './pages/CarparkPanel';
+import CarparkDetailsPage from './pages/CarparkDetailsPage';
+import CarparksListingPage from './pages/CarparksListingPage';
 import CreateUserPage from './pages/CreateUserPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
@@ -138,6 +140,8 @@ function App() {
       <main className="flex-grow-1">
         <Routes>
           <Route path="/" element={<HomePage />} />
+          <Route path="/carparks" element={<CarparksListingPage />} />
+          <Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
           <Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
           <Route path="/forgetpassword" element={<ForgotPasswordPage onAddMessage={addMessage} />} />
           <Route path="/updateprofile" element={<UpdateProfilePage onAddMessage={addMessage} />} />
