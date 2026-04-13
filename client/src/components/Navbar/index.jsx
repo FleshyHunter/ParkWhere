@@ -200,7 +200,7 @@ function Navbar({ onAddMessage }) {
               <li className="nav-item"><NavLink className={getNavClassName} to="/updateprofile">Update Profile</NavLink></li>
             )}
             {isAuthenticated && isAdmin && (
-              <li className="nav-item dropdown" ref={adminMenuRef}>
+              <li className="nav-item dropdown" ref={adminMenuRef} style={{zIndex: 1030}}>
                 <button
                   type="button"
                   className={`btn btn-link nav-link px-2 dropdown-toggle${isAdminMenuOpen ? ' show' : ''}`}
