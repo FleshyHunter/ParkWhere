@@ -9,8 +9,8 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import UpdateProfilePage from './pages/UpdateProfilePage';
-import UserForm from './pages/UserForm';
-import UserList from './pages/UserList';
+import UserForm from './components/UserForm';
+import UserList from './components/UserList';
 import AdminReviewList from './pages/AdminReviewList';
 import AuthPanel from './pages/AuthPanel';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
@@ -24,6 +24,17 @@ function EditUserPage() {
   return (
     <UserForm
       userId={id}
+      onSuccess={() => navigate('/admin/users')}
+      onCancel={() => navigate('/admin/users')}
+    />
+  );
+}
+
+function CreateUserAdminPage() {
+  const navigate = useNavigate();
+
+  return (
+    <UserForm
       onSuccess={() => navigate('/admin/users')}
       onCancel={() => navigate('/admin/users')}
     />
@@ -132,7 +143,7 @@ function App() {
           <Route path="/carpark" element={<CarparkPanel />} />
           <Route path="/auth" element={<AuthPanel />} />
           <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><UserList /></AdminRoute>} />
-          <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><UserForm onSuccess={() => window.history.back()} onCancel={() => window.history.back()} /></AdminRoute>} />
+          <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage /></AdminRoute>} />
           <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage /></AdminRoute>} />
           <Route path="/admin/reviews" element={<AdminRoute onAddMessage={addMessage}><AdminReviewList /></AdminRoute>} />
           <Route path="*" element={<HomePage />} />
