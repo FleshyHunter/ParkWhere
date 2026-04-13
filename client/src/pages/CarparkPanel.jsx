@@ -5,6 +5,30 @@ import ReviewList from '../components/Reviews/ReviewList';
 import ReviewForm from '../components/Reviews/ReviewForm';
 import authTokenStore from '../services/authTokenStore';
 
+function getAllColumns(items) {
+  const keys = new Set();
+  items.forEach((item) => {
+    Object.keys(item || {}).forEach((key) => keys.add(key));
+  });
+  return Array.from(keys);
+}
+
+function renderCellValue(value) {
+  if (value === null || value === undefined || value === '') {
+    return 'N/A';
+  }
+
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+
+  return String(value);
+}
+
 function CarparkPanel() {
   const [ltaData, setLtaData] = useState({ lastUpdated: null, items: [] });
   const [hdbData, setHdbData] = useState({ lastUpdated: null, items: [] });
@@ -117,6 +141,11 @@ function CarparkPanel() {
       return ppCode.includes(q) || name.includes(q);
     });
   }, [uraDbData.items, query]);
+
+  const ltaColumns = useMemo(() => getAllColumns(ltaData.items), [ltaData.items]);
+  const hdbColumns = useMemo(() => getAllColumns(hdbData.items), [hdbData.items]);
+  const ratesColumns = useMemo(() => getAllColumns(ratesData.items), [ratesData.items]);
+  const uraDbColumns = useMemo(() => getAllColumns(uraDbData.items), [uraDbData.items]);
 
   const loadLta = async () => {
     setLoading(true);
@@ -285,12 +314,9 @@ function CarparkPanel() {
             <table className="table table-striped table-hover mb-0 align-middle">
               <thead className="table-light">
                 <tr>
-                  <th>Carpark</th>
-                  <th>Area</th>
-                  <th>Lots Available</th>
-                  <th>Total Lots</th>
-                  <th>Lat</th>
-                  <th>Lng</th>
+                  {ltaColumns.map((column) => (
+                    <th key={column}>{column}</th>
+                  ))}
                   <th>Reviews</th>
                 </tr>
               </thead>
@@ -300,12 +326,9 @@ function CarparkPanel() {
                   const carparkName = item.Development || item.Area || carparkId;
                   return (
                     <tr key={`${carparkId || idx}-${idx}`}>
-                      <td>{carparkId || 'N/A'}</td>
-                      <td>{item.Area || 'N/A'}</td>
-                      <td>{item.AvailableLots ?? 'N/A'}</td>
-                      <td>{item.LotType ? `${item.LotType}` : item.TotalLots ?? 'N/A'}</td>
-                      <td>{item.Latitude ?? 'N/A'}</td>
-                      <td>{item.Longitude ?? 'N/A'}</td>
+                      {ltaColumns.map((column) => (
+                        <td key={`${column}-${carparkId || idx}`}>{renderCellValue(item[column])}</td>
+                      ))}
                       <td>
                         <button
                           className="btn btn-sm btn-outline-primary"
@@ -320,7 +343,7 @@ function CarparkPanel() {
                 })}
                 {filteredLta.length === 0 && (
                   <tr>
-                    <td colSpan="7" className="text-center text-muted py-4">No LTA records found.</td>
+                    <td colSpan={Math.max(1, ltaColumns.length + 1)} className="text-center text-muted py-4">No LTA records found.</td>
                   </tr>
                 )}
               </tbody>
@@ -341,30 +364,22 @@ function CarparkPanel() {
             <table className="table table-striped table-hover mb-0 align-middle">
               <thead className="table-light">
                 <tr>
-                  <th>Car Park No</th>
-                  <th>Address</th>
-                  <th>Type</th>
-                  <th>Parking System</th>
-                  <th>X Coord</th>
-                  <th>Y Coord</th>
-                  <th>Decks</th>
+                  {hdbColumns.map((column) => (
+                    <th key={column}>{column}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {filteredHdb.map((item, idx) => (
                   <tr key={`${item.car_park_no || idx}-${idx}`}>
-                    <td>{item.car_park_no || 'N/A'}</td>
-                    <td>{item.address || 'N/A'}</td>
-                    <td>{item.car_park_type || 'N/A'}</td>
-                    <td>{item.type_of_parking_system || 'N/A'}</td>
-                    <td>{item.x_coord ?? 'N/A'}</td>
-                    <td>{item.y_coord ?? 'N/A'}</td>
-                    <td>{item.car_park_decks ?? 'N/A'}</td>
+                    {hdbColumns.map((column) => (
+                      <td key={`${column}-${item.car_park_no || idx}`}>{renderCellValue(item[column])}</td>
+                    ))}
                   </tr>
                 ))}
                 {filteredHdb.length === 0 && (
                   <tr>
-                    <td colSpan="7" className="text-center text-muted py-4">No HDB records found.</td>
+                    <td colSpan={Math.max(1, hdbColumns.length)} className="text-center text-muted py-4">No HDB records found.</td>
                   </tr>
                 )}
               </tbody>
@@ -385,28 +400,22 @@ function CarparkPanel() {
             <table className="table table-striped table-hover mb-0 align-middle">
               <thead className="table-light">
                 <tr>
-                  <th>Carpark</th>
-                  <th>Category</th>
-                  <th>Weekdays Rate 1</th>
-                  <th>Weekdays Rate 2</th>
-                  <th>Saturday Rate</th>
-                  <th>Sunday/PH Rate</th>
+                  {ratesColumns.map((column) => (
+                    <th key={column}>{column}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {filteredRates.map((item, idx) => (
                   <tr key={`${item.carpark || idx}-${idx}`}>
-                    <td>{item.carpark || 'N/A'}</td>
-                    <td>{item.category || 'N/A'}</td>
-                    <td>{item.weekdays_rate_1 || 'N/A'}</td>
-                    <td>{item.weekdays_rate_2 || 'N/A'}</td>
-                    <td>{item.saturday_rate || 'N/A'}</td>
-                    <td>{item.sunday_publicholiday_rate || 'N/A'}</td>
+                    {ratesColumns.map((column) => (
+                      <td key={`${column}-${item.carpark || idx}`}>{renderCellValue(item[column])}</td>
+                    ))}
                   </tr>
                 ))}
                 {filteredRates.length === 0 && (
                   <tr>
-                    <td colSpan="6" className="text-center text-muted py-4">No rate records found.</td>
+                    <td colSpan={Math.max(1, ratesColumns.length)} className="text-center text-muted py-4">No rate records found.</td>
                   </tr>
                 )}
               </tbody>
@@ -427,26 +436,18 @@ function CarparkPanel() {
             <table className="table table-striped table-hover mb-0 align-middle">
               <thead className="table-light">
                 <tr>
-                  <th>PP Code</th>
-                  <th>Development</th>
-                  <th>Car Lots</th>
-                  <th>Heavy Vehicle</th>
-                  <th>Motorcycle</th>
-                  <th>Latitude</th>
-                  <th>Longitude</th>
+                  {uraDbColumns.map((column) => (
+                    <th key={column}>{column}</th>
+                  ))}
                   <th>Reviews</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredUraDb.map((item, idx) => (
                   <tr key={`${item.ppCode || idx}-${idx}`}>
-                    <td>{item.ppCode || 'N/A'}</td>
-                    <td>{item.development || 'N/A'}</td>
-                    <td>{item.noCar ?? 'N/A'}</td>
-                    <td>{item.noHeavyVehicle ?? 'N/A'}</td>
-                    <td>{item.noMotorcycle ?? 'N/A'}</td>
-                    <td>{item.latitude ?? 'N/A'}</td>
-                    <td>{item.longitude ?? 'N/A'}</td>
+                    {uraDbColumns.map((column) => (
+                      <td key={`${column}-${item.ppCode || idx}`}>{renderCellValue(item[column])}</td>
+                    ))}
                     <td>
                       <button
                         className="btn btn-sm btn-outline-primary"
@@ -460,7 +461,7 @@ function CarparkPanel() {
                 ))}
                 {filteredUraDb.length === 0 && (
                   <tr>
-                    <td colSpan="8" className="text-center text-muted py-4">No URA DB records found.</td>
+                    <td colSpan={Math.max(1, uraDbColumns.length + 1)} className="text-center text-muted py-4">No URA DB records found.</td>
                   </tr>
                 )}
               </tbody>
