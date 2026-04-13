@@ -102,6 +102,44 @@ const verifyChangeEmailToken = (user, token) => {
     return { verificationStatus, pendingEmail };
 };
 
+// Secret includes email + status so token auto-invalidates once status changes to Activated
+const buildVerifyEmailSecret = (user) => {
+    return process.env.JWT_SECRET + user._id + user.email + String(user.status || '');
+};
+
+const generateVerifyEmailToken = (user) => {
+    const secret = buildVerifyEmailSecret(user);
+    const payload = {
+        id: user._id,
+        email: user.email,
+    };
+
+    return jwt.sign(payload, secret, { expiresIn: '1d' });
+};
+
+const verifyVerifyEmailToken = (user, token) => {
+    if (!user || !user._id || !user.email) {
+        return false;
+    }
+
+    const secret = buildVerifyEmailSecret(user);
+
+    try {
+        const payload = jwt.verify(token, secret);
+        return String(payload?.id || '') === String(user._id)
+            && String(payload?.email || '').toLowerCase() === String(user.email).toLowerCase();
+    } catch (tokenError) {
+        switch (tokenError.name) {
+            case 'TokenExpiredError':
+            case 'JsonWebTokenError':
+            case 'NotBeforeError':
+            default:
+                console.error(tokenError);
+        }
+        return false;
+    }
+};
+
 module.exports = {
     generateAuthToken,
     verifyAuthToken,
@@ -109,4 +147,6 @@ module.exports = {
     verifyResetToken,
     generateChangeEmailToken,
     verifyChangeEmailToken,
+    generateVerifyEmailToken,
+    verifyVerifyEmailToken,
 };

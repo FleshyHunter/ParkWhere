@@ -1,24 +1,3 @@
-  verifyEmail: async ({ userId, token }) => {
-    if (!userId || !token) {
-      throw new Error('Verification link is missing required user id or token. Please request a new link.');
-    }
-    const encodedUserId = encodeURIComponent(userId);
-    const encodedToken = encodeURIComponent(token);
-    const result = await httpService.request({
-      url: `${API_BASE_URL}/api/user/verifyemail/${encodedUserId}/${encodedToken}`,
-      method: 'GET',
-    });
-    return result.data;
-  },
-
-  resendVerifyEmail: async () => {
-    const result = await httpService.request({
-      url: `${API_BASE_URL}/api/user/resendverifyemail`,
-      method: 'POST',
-      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
-    });
-    return result.data;
-  },
 import authTokenStore from './authTokenStore';
 import httpService from './httpService';
 
@@ -211,6 +190,28 @@ const userService = {
       headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
     });
 
+    return result.data;
+  },
+
+  verifyEmail: async ({ userId, token }) => {
+    if (!userId || !token) {
+      throw new Error('Verification link is missing required user id or token. Please request a new link.');
+    }
+    const encodedUserId = encodeURIComponent(userId);
+    const encodedToken = encodeURIComponent(token);
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/verifyemail/${encodedUserId}/${encodedToken}`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  resendVerifyEmail: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/resendverifyemail`,
+      method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
     return result.data;
   },
 
