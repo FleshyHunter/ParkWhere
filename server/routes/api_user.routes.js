@@ -10,6 +10,8 @@ const {
     resetPasswordPOSTHandlerJSON,
     createUserHandlerJSON,
     updateUserHandlerJSON,
+    verifyEmailHandlerJSON,
+    resendVerifyEmailHandlerJSON,
     changeEmailHandlerJSON,
 } = require('../handlers/api_user.handlers');
 
@@ -21,6 +23,8 @@ router.post('/forgetpassword', forgetPasswordHandlerJSON);
 router.get('/resetpassword/:id/:token', resetPasswordGETHandlerJSON);
 router.post('/resetpassword/:id/:token', resetPasswordPOSTHandlerJSON);
 router.get('/changeemail/:id/:token', changeEmailHandlerJSON);
+router.get('/verifyemail/:id/:token', verifyEmailHandlerJSON);
+router.post('/resendverifyemail', ensureApiUserAuthenticated, resendVerifyEmailHandlerJSON);
 router.post('/', createUserHandlerJSON);
 router.patch('/', ensureApiUserAuthenticated, updateUserHandlerJSON);
 router.patch('/:id', ensureApiUserAuthenticated, updateUserHandlerJSON);

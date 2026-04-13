@@ -9,11 +9,12 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import UpdateProfilePage from './pages/UpdateProfilePage';
-import UserForm from './pages/UserForm';
-import UserList from './pages/UserList';
+import UserForm from './components/UserForm';
+import UserList from './components/UserList';
 import AdminReviewList from './pages/AdminReviewList';
 import AuthPanel from './pages/AuthPanel';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
+import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
 
 function EditUserPage() {
@@ -23,6 +24,17 @@ function EditUserPage() {
   return (
     <UserForm
       userId={id}
+      onSuccess={() => navigate('/admin/users')}
+      onCancel={() => navigate('/admin/users')}
+    />
+  );
+}
+
+function CreateUserAdminPage() {
+  const navigate = useNavigate();
+
+  return (
+    <UserForm
       onSuccess={() => navigate('/admin/users')}
       onCancel={() => navigate('/admin/users')}
     />
@@ -127,10 +139,11 @@ function App() {
           <Route path="/updateprofile" element={<UpdateProfilePage onAddMessage={addMessage} />} />
           <Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
           <Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
+          <Route path="/verifyemail/:id/:token" element={<VerifyEmailRouteHandler onAddMessage={addMessage} />} />
           <Route path="/carpark" element={<CarparkPanel />} />
           <Route path="/auth" element={<AuthPanel />} />
           <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><UserList /></AdminRoute>} />
-          <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><UserForm onSuccess={() => window.history.back()} onCancel={() => window.history.back()} /></AdminRoute>} />
+          <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage /></AdminRoute>} />
           <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage /></AdminRoute>} />
           <Route path="/admin/reviews" element={<AdminRoute onAddMessage={addMessage}><AdminReviewList /></AdminRoute>} />
           <Route path="*" element={<HomePage />} />

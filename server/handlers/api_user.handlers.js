@@ -8,11 +8,14 @@ const {
     verifyResetToken,
     generateChangeEmailToken,
     verifyChangeEmailToken,
+    generateVerifyEmailToken,
+    verifyVerifyEmailToken,
 } = require('../middleware/token');
 const {
     buildAccountCreationEmail,
     buildResetPasswordEmail,
     buildChangeEmailEmail,
+    buildVerifyEmailEmail,
 } = require('../middleware/emailBuilder');
 const sendEmail = require('../middleware/sendEmail');
 
@@ -191,7 +194,7 @@ const createUserHandlerJSON = async (req, res) => {
             name: typeof name === 'string' ? name.trim() : name,
             email: typeof email === 'string' ? email.toLowerCase() : email,
             role: 'user',
-            status: 'Activated',
+            status: 'Unverified',
             password,
             confirmPassword,
         };
@@ -217,10 +220,14 @@ const createUserHandlerJSON = async (req, res) => {
             status: userData.status,
         });
 
+        const verifyEmailToken = generateVerifyEmailToken(user);
+        const verifyUrl = `${process.env.FRONT_END_URL}/verifyemail/${user._id}/${verifyEmailToken}`;
+
         const accountCreationEmail = buildAccountCreationEmail({
             name: user.name,
             email: user.email,
             loginUrl: `${process.env.FRONT_END_URL}`,
+            verifyUrl
         });
         void sendEmail(user.email, 'Carpark-Kaki - Account Creation', accountCreationEmail);
 
@@ -298,36 +305,93 @@ const updateUserHandlerJSON = async (req, res) => {
         }
 
         if (email !== undefined && user.email !== userData.email) {
+            // Initiate email change with verification — send link to the new email
             updates.pendingEmail = userData.email;
-            const token = generateChangeEmailToken({ _id: user._id, pendingEmail: userData.email });
-            const changeEmailUrl = `${process.env.FRONT_END_URL}/changeemail/${user._id}/${token}`;
-
+            const token = generateChangeEmailToken({ ...user.toObject(), pendingEmail: userData.email });
             const changeEmailEmail = buildChangeEmailEmail({
                 oldEmail: user.email,
-                updateUrl: changeEmailUrl,
+                updateUrl: `${process.env.FRONT_END_URL}/changeemail/${user._id}/${token}`
             });
             void sendEmail(userData.email, 'Carpark-Kaki - Update Email', changeEmailEmail);
-
-            Object.assign(user, updates);
-            await user.save();
-
-            return res.status(200).json({
-                messages: ['Change email link has been generated for the new email address.'],
-                user: buildUserResponse(user),
-            });
+            messages.push('Update email link sent to new email.');
         }
 
-        if (Object.keys(updates).length === 0) {
+        if (Object.keys(updates).length === 0 && messages.length === 0) {
             return res.status(200).json({ messages: ['No modifications made.'], user: buildUserResponse(user) });
         }
 
         Object.assign(user, updates);
         await user.save();
-        messages.push('User updated successfully.');
+
+        if (!messages.includes('Update email link sent to new email.')) {
+            messages.push('User updated successfully.');
+        }
 
         return res.status(200).json({ messages, user: buildUserResponse(user) });
     } catch (error) {
         return res.status(500).json({ message: error.message });
+    }
+};
+
+const verifyEmailHandlerJSON = async (req, res) => {
+    try {
+        const { id, token } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ errors: ['Verify Email Link is invalid or has expired.'] });
+        }
+
+        const user = await User.findById(id);
+        if (!user) {
+            return res.status(404).json({ errors: ['Verify Email Link is invalid or has expired.'] });
+        }
+
+        const verificationStatus = verifyVerifyEmailToken(user, token);
+        if (!verificationStatus) {
+            return res.status(400).json({ errors: ['Verify Email Link is invalid or has expired.'] });
+        }
+
+        if (String(user.status || '') === 'Activated') {
+            return res.status(200).json({ messages: ['Email is already verified.'] });
+        }
+
+        user.status = 'Activated';
+        await user.save();
+
+        return res.status(200).json({ messages: ['Email has been verified successfully.'] });
+    } catch (error) {
+        return res.status(500).json({ messages: [error.message] });
+    }
+};
+
+const resendVerifyEmailHandlerJSON = async (req, res) => {
+    try {
+        if (!req.user) {
+            return res.status(401).json({ message: 'Unauthorized' });
+        }
+
+        const user = await User.findById(req.user._id);
+        if (!user) {
+            return res.status(404).json({ message: 'User not found.' });
+        }
+
+        if (String(user.status || '') === 'Activated') {
+            return res.status(400).json({ errors: ['Account is already verified.'] });
+        }
+
+        const verifyEmailToken = generateVerifyEmailToken(user);
+        const verifyUrl = `${process.env.FRONT_END_URL}/verifyemail/${user._id}/${verifyEmailToken}`;
+        const verifyEmailEmail = buildVerifyEmailEmail({
+            name: user.name,
+            verifyUrl
+        });
+        void sendEmail(user.email, 'Carpark-Kaki - Verify Email', verifyEmailEmail);
+
+        return res.status(200).json({
+            messages: ['Verification email has been sent to your email address.']
+        });
+    } catch (error) {
+        return res.status(500).json({ messages: [error.message] });
     }
 };
 
@@ -355,7 +419,7 @@ const changeEmailHandlerJSON = async (req, res) => {
 
         return res.status(200).json({ messages: ['Email has been updated successfully.'] });
     } catch (error) {
-        return res.status(500).json({ message: error.message });
+        return res.status(500).json({ messages: [error.message] });
     }
 };
 
@@ -368,5 +432,7 @@ module.exports = {
     resetPasswordPOSTHandlerJSON,
     createUserHandlerJSON,
     updateUserHandlerJSON,
+    verifyEmailHandlerJSON,
+    resendVerifyEmailHandlerJSON,
     changeEmailHandlerJSON,
 };

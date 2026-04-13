@@ -193,6 +193,28 @@ const userService = {
     return result.data;
   },
 
+  verifyEmail: async ({ userId, token }) => {
+    if (!userId || !token) {
+      throw new Error('Verification link is missing required user id or token. Please request a new link.');
+    }
+    const encodedUserId = encodeURIComponent(userId);
+    const encodedToken = encodeURIComponent(token);
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/verifyemail/${encodedUserId}/${encodedToken}`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  resendVerifyEmail: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/resendverifyemail`,
+      method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
   // Carpark APIs
   getLTALiveCarparkAvailability: async () => {
     const result = await httpService.request({
@@ -202,7 +224,23 @@ const userService = {
     return result.data;
   },
 
-  getURAParkingPlaces: async () => {
+  getHDBCarparkInformation: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/HDBCarparkInformation`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  getCarparkRates: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/CarparkRates`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  getURAParkingPlacesDB: async () => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/carpark/URAParkingPlaces`,
       method: 'GET',

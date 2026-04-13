@@ -27,7 +27,7 @@ function validateRole(role) {
 
 function validateStatus(status) {
     const errors = [];
-    const validStatuses = ['Activated', 'Deactivated'];
+    const validStatuses = ['Activated', 'Unverified', 'Deactivated'];
 
     if (status !== undefined && !validStatuses.includes(status)) {
         errors.push('Please select a valid status.');

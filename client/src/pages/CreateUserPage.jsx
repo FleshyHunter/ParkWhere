@@ -27,8 +27,8 @@ function CreateUserPage({ onAddMessage }) {
         type: 'success',
         title: 'Account created',
         content: result?.user?.email
-          ? `User ${result.user.email} has been created successfully.`
-          : 'User has been created successfully.',
+          ? `User ${result.user.email} has been created successfully. Please click on the link sent to your email to verify your account.`
+          : 'User has been created successfully. Please check your email to verify your account.',
       });
       setFormData(initialFormData);
     } catch (err) {
