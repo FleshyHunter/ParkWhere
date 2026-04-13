@@ -17,14 +17,18 @@ import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
 
-function EditUserPage() {
+function EditUserPage({ onAddMessage }) {
   const navigate = useNavigate();
   const { id } = useParams();
 
   return (
     <UserForm
       userId={id}
-      onSuccess={() => navigate('/admin/users')}
+      onSuccess={(message) => {
+        if (message) {
+          onAddMessage?.(message);
+        }
+      }}
       onCancel={() => navigate('/admin/users')}
     />
   );
@@ -144,7 +148,7 @@ function App() {
           <Route path="/auth" element={<AuthPanel />} />
           <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><UserList /></AdminRoute>} />
           <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage /></AdminRoute>} />
-          <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage /></AdminRoute>} />
+          <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />
           <Route path="/admin/reviews" element={<AdminRoute onAddMessage={addMessage}><AdminReviewList /></AdminRoute>} />
           <Route path="*" element={<HomePage />} />
         </Routes>
