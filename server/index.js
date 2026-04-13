@@ -29,10 +29,17 @@ const app = express();
 const port = 3000;
 
 const connectDB = require('./config/db');
-const { ensureMockAdminAccount } = require('./models/createInitialData');
+const { ensureMockAdminAccount, ensureCarparkCsvData, ensureURAParkingPlacesData } = require('./models/createInitialData');
 
 connectDB()
     .then(() => ensureMockAdminAccount())
+    .then(() => ensureCarparkCsvData())
+    .then(() => ensureURAParkingPlacesData())
+    .then(() => {
+        app.listen(port, () => {
+            console.log(`Example app listening at http://localhost:${port}`);
+        });
+    })
     .catch((error) => {
         console.error('Failed to initialize seed data:', error.message);
         process.exit(1);
@@ -77,7 +84,3 @@ app.use('/api/admin/user', apiAdminUserRoutes);
 app.use('/api/carpark', apiCarparkRoutes);
 app.use('/api/review', apiReviewRoutes);
 app.use('/api/admin/review', apiAdminReviewRoutes);
-
-app.listen(port, () => { 
-    console.log(`Example app listening at http://localhost:${port}`); 
-}); 

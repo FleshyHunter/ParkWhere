@@ -224,7 +224,23 @@ const userService = {
     return result.data;
   },
 
-  getURAParkingPlaces: async () => {
+  getHDBCarparkInformation: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/HDBCarparkInformation`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  getCarparkRates: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/CarparkRates`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  getURAParkingPlacesDB: async () => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/carpark/URAParkingPlaces`,
       method: 'GET',

@@ -185,7 +185,7 @@ function Navbar({ onAddMessage }) {
 
   return (
     <>
-      <nav className="navbar navbar-expand-lg sticky-top py-4">
+      <nav className="navbar navbar-expand-lg py-4">
         <NavLink className="navbar-brand fw-bold" to="/">Carpark-Kaki</NavLink>
         <button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
           <span className="navbar-toggler-icon"></span>
