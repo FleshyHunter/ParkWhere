@@ -18,34 +18,96 @@ function normalizeAgency(value) {
     return String(value || '').trim().toUpperCase();
 }
 
+function normalizeLotType(value) {
+    const normalized = normalizeAgency(value);
+    return ['C', 'Y', 'H'].includes(normalized) ? normalized : null;
+}
+
 function toNumberOrNull(value) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : null;
+}
+
+function computeLotStatus(availableLots, totalLots) {
+    if (availableLots == null && totalLots == null) {
+        return 'none';
+    }
+    if (availableLots == null && totalLots != null) {
+        return 'static_only';
+    }
+    if (availableLots != null && totalLots == null) {
+        return 'live_only';
+    }
+    return 'live';
 }
 
 function buildAvailabilityMap(items, agency) {
     return items.reduce((map, item) => {
         const itemAgency = normalizeAgency(item?.Agency);
         const itemCode = normalizeCarparkCode(item?.CarParkID);
-        const itemLotType = normalizeAgency(item?.LotType);
+        const itemLotType = normalizeLotType(item?.LotType);
 
-        if (!itemCode || itemAgency !== agency || (itemLotType && itemLotType !== 'C')) {
+        if (!itemCode || itemAgency !== agency || !itemLotType) {
             return map;
         }
 
-        map.set(itemCode, {
+        const existing = map.get(itemCode) || {
             code: itemCode,
-            area: item?.Area || null,
-            development: item?.Development || null,
-            availableLots: toNumberOrNull(item?.AvailableLots),
-            totalLots: toNumberOrNull(item?.TotalLots),
+            area: null,
+            development: null,
             agency: itemAgency,
-            latitude: toNumberOrNull(item?.Latitude),
-            longitude: toNumberOrNull(item?.Longitude)
-        });
+            latitude: null,
+            longitude: null,
+            lotsByType: {
+                C: { availableLots: null, totalLots: null },
+                Y: { availableLots: null, totalLots: null },
+                H: { availableLots: null, totalLots: null }
+            }
+        };
+
+        if (!existing.area && item?.Area) existing.area = item.Area;
+        if (!existing.development && item?.Development) existing.development = item.Development;
+        if (existing.latitude == null) existing.latitude = toNumberOrNull(item?.Latitude);
+        if (existing.longitude == null) existing.longitude = toNumberOrNull(item?.Longitude);
+
+        existing.lotsByType[itemLotType] = {
+            availableLots: toNumberOrNull(item?.AvailableLots),
+            totalLots: toNumberOrNull(item?.TotalLots)
+        };
+
+        map.set(itemCode, existing);
 
         return map;
     }, new Map());
+}
+
+function extractLotMetrics(live, fallbackTotals = {}) {
+    const availableCarLots = live?.lotsByType?.C?.availableLots ?? null;
+    const availableMotorcycleLots = live?.lotsByType?.Y?.availableLots ?? null;
+    const availableHeavyCarLots = live?.lotsByType?.H?.availableLots ?? null;
+
+    const totalCarLots = live?.lotsByType?.C?.totalLots ?? fallbackTotals.totalCarLots ?? null;
+    const totalMotorcycleLots = live?.lotsByType?.Y?.totalLots ?? fallbackTotals.totalMotorcycleLots ?? null;
+    const totalHeavyCarLots = live?.lotsByType?.H?.totalLots ?? fallbackTotals.totalHeavyCarLots ?? null;
+
+    const carStatus = computeLotStatus(availableCarLots, totalCarLots);
+    const motorcycleStatus = computeLotStatus(availableMotorcycleLots, totalMotorcycleLots);
+    const heavyCarStatus = computeLotStatus(availableHeavyCarLots, totalHeavyCarLots);
+
+    return {
+        availableCarLots,
+        totalCarLots,
+        availableMotorcycleLots,
+        totalMotorcycleLots,
+        availableHeavyCarLots,
+        totalHeavyCarLots,
+        availabilityStatus: carStatus,
+        lotAvailabilityStatus: {
+            car: carStatus,
+            motorcycle: motorcycleStatus,
+            heavy: heavyCarStatus
+        }
+    };
 }
 
 function buildCombinedCarparkListing({ hdbItems, uraItems, ltaItems, lastUpdated }) {
@@ -55,6 +117,7 @@ function buildCombinedCarparkListing({ hdbItems, uraItems, ltaItems, lastUpdated
     const hdbListings = hdbItems.map((item) => {
         const code = normalizeCarparkCode(item?.car_park_no);
         const live = hdbAvailabilityMap.get(code) || null;
+        const lotMetrics = extractLotMetrics(live);
 
         return {
             source: 'HDB',
@@ -63,11 +126,12 @@ function buildCombinedCarparkListing({ hdbItems, uraItems, ltaItems, lastUpdated
             subtitle: item?.car_park_type || null,
             address: item?.address || null,
             area: live?.area || null,
-            availableLots: live?.availableLots ?? null,
-            totalLots: live?.totalLots ?? null,
+            availableLots: lotMetrics.availableCarLots,
+            totalLots: lotMetrics.totalCarLots,
             liveDataAvailable: Boolean(live),
             latitude: live?.latitude ?? null,
             longitude: live?.longitude ?? null,
+            ...lotMetrics,
             attributes: {
                 shortTermParking: item?.short_term_parking || null,
                 freeParking: item?.free_parking || null,
@@ -82,6 +146,11 @@ function buildCombinedCarparkListing({ hdbItems, uraItems, ltaItems, lastUpdated
     const uraListings = uraItems.map((item) => {
         const code = normalizeCarparkCode(item?.ppCode);
         const live = uraAvailabilityMap.get(code) || null;
+        const lotMetrics = extractLotMetrics(live, {
+            totalCarLots: toNumberOrNull(item?.noCar),
+            totalMotorcycleLots: toNumberOrNull(item?.noMotorcycle),
+            totalHeavyCarLots: toNumberOrNull(item?.noHeavyVehicle)
+        });
 
         return {
             source: 'URA',
@@ -90,11 +159,12 @@ function buildCombinedCarparkListing({ hdbItems, uraItems, ltaItems, lastUpdated
             subtitle: live?.area || null,
             address: null,
             area: live?.area || null,
-            availableLots: live?.availableLots ?? null,
-            totalLots: live?.totalLots ?? toNumberOrNull(item?.noCar),
+            availableLots: lotMetrics.availableCarLots,
+            totalLots: lotMetrics.totalCarLots,
             liveDataAvailable: Boolean(live),
             latitude: live?.latitude ?? toNumberOrNull(item?.latitude),
             longitude: live?.longitude ?? toNumberOrNull(item?.longitude),
+            ...lotMetrics,
             attributes: {
                 development: item?.development || null,
                 heavyVehicleLots: item?.noHeavyVehicle ?? null,

@@ -17,29 +17,80 @@ function formatLastUpdated(value) {
   return timestamp.toLocaleString();
 }
 
-function formatLots(availableLots, totalLots, liveDataAvailable) {
-  if (!liveDataAvailable) {
-    return 'Live data unavailable';
+function formatAvailableLotValue(availableLots, totalLots) {
+  if (availableLots != null) {
+    return String(availableLots);
   }
 
-  if (availableLots == null && totalLots == null) {
-    return 'Not reported';
+  if (totalLots != null) {
+    return 'Not available';
   }
 
-  if (availableLots == null) {
-    return `Total ${totalLots}`;
+  return 'N/A';
+}
+
+function formatTotalLotValue(totalLots, availableLots) {
+  if (totalLots != null) {
+    return String(totalLots);
   }
 
-  if (totalLots == null) {
-    return `${availableLots} available`;
+  if (availableLots != null) {
+    return 'Unknown';
   }
 
-  return `${availableLots} / ${totalLots}`;
+  return 'N/A';
+}
+
+function formatLots(availableLots, totalLots) {
+  const availableText = formatAvailableLotValue(availableLots, totalLots);
+  const totalText = formatTotalLotValue(totalLots, availableLots);
+  return `${availableText} / ${totalText}`;
+}
+
+function matchesSearchQuery(item, normalizedQuery) {
+  if (!normalizedQuery) {
+    return true;
+  }
+
+  const haystack = [item.code, item.title, item.subtitle, item.address, item.area, item.source]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  return haystack.includes(normalizedQuery);
+}
+
+function getAreaValue(item) {
+  const value = item?.area || item?.subtitle;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function getShortTermParkingValue(item) {
+  const value = item?.attributes?.shortTermParking;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function getNightParkingValue(item) {
+  const value = item?.attributes?.nightParking;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function getUniqueSortedValues(values) {
+  return Array.from(
+    new Set(
+      values.filter((value) => typeof value === 'string' && value.trim() !== ''),
+    ),
+  ).sort((left, right) => left.localeCompare(right));
 }
 
 function availabilityBadgeClass(item) {
-  if (!item.liveDataAvailable) {
+  const status = item?.availabilityStatus || 'none';
+  if (status === 'none' || status === 'static_only') {
     return 'text-bg-secondary';
+  }
+
+  if (status === 'live_only') {
+    return 'text-bg-warning';
   }
 
   if (item.availableLots === 0) {
@@ -58,7 +109,11 @@ function CarparksListingPage() {
   const [query, setQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [liveOnly, setLiveOnly] = useState(false);
+  const [areaFilter, setAreaFilter] = useState('ALL');
+  const [shortTermFilter, setShortTermFilter] = useState('ALL');
+  const [nightParkingFilter, setNightParkingFilter] = useState('ALL');
   const [page, setPage] = useState(1);
+  const [pageSearchInput, setPageSearchInput] = useState('1');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -86,31 +141,72 @@ function CarparksListingPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [query, sourceFilter, liveOnly]);
+  }, [areaFilter, liveOnly, nightParkingFilter, query, shortTermFilter, sourceFilter]);
 
-  const filteredItems = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = query.trim().toLowerCase();
 
-    return data.items
+  const baseFilteredItems = useMemo(
+    () => data.items.filter((item) => {
+      if (sourceFilter !== 'ALL' && item.source !== sourceFilter) {
+        return false;
+      }
+
+      if (liveOnly && !item.liveDataAvailable) {
+        return false;
+      }
+
+      return matchesSearchQuery(item, normalizedQuery);
+    }),
+    [data.items, liveOnly, normalizedQuery, sourceFilter],
+  );
+
+  const areaOptions = useMemo(
+    () => getUniqueSortedValues(baseFilteredItems.map((item) => getAreaValue(item))),
+    [baseFilteredItems],
+  );
+  const shortTermOptions = useMemo(
+    () => getUniqueSortedValues(baseFilteredItems.map((item) => getShortTermParkingValue(item))),
+    [baseFilteredItems],
+  );
+  const nightParkingOptions = useMemo(
+    () => getUniqueSortedValues(baseFilteredItems.map((item) => getNightParkingValue(item))),
+    [baseFilteredItems],
+  );
+
+  useEffect(() => {
+    if (areaFilter !== 'ALL' && !areaOptions.includes(areaFilter)) {
+      setAreaFilter('ALL');
+    }
+  }, [areaFilter, areaOptions]);
+
+  useEffect(() => {
+    if (shortTermFilter !== 'ALL' && !shortTermOptions.includes(shortTermFilter)) {
+      setShortTermFilter('ALL');
+    }
+  }, [shortTermFilter, shortTermOptions]);
+
+  useEffect(() => {
+    if (nightParkingFilter !== 'ALL' && !nightParkingOptions.includes(nightParkingFilter)) {
+      setNightParkingFilter('ALL');
+    }
+  }, [nightParkingFilter, nightParkingOptions]);
+
+  const filteredItems = useMemo(
+    () => baseFilteredItems
       .filter((item) => {
-        if (sourceFilter !== 'ALL' && item.source !== sourceFilter) {
+        if (areaFilter !== 'ALL' && getAreaValue(item) !== areaFilter) {
           return false;
         }
 
-        if (liveOnly && !item.liveDataAvailable) {
+        if (shortTermFilter !== 'ALL' && getShortTermParkingValue(item) !== shortTermFilter) {
           return false;
         }
 
-        if (!normalizedQuery) {
-          return true;
+        if (nightParkingFilter !== 'ALL' && getNightParkingValue(item) !== nightParkingFilter) {
+          return false;
         }
 
-        const haystack = [item.code, item.title, item.subtitle, item.address, item.area, item.source]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-
-        return haystack.includes(normalizedQuery);
+        return true;
       })
       .sort((left, right) => {
         if (left.liveDataAvailable !== right.liveDataAvailable) {
@@ -124,12 +220,27 @@ function CarparksListingPage() {
         }
 
         return String(left.title || '').localeCompare(String(right.title || ''));
-      });
-  }, [data.items, liveOnly, query, sourceFilter]);
+      }),
+    [areaFilter, baseFilteredItems, nightParkingFilter, shortTermFilter],
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const paginatedItems = filteredItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => {
+    setPageSearchInput(String(currentPage));
+  }, [currentPage]);
+
+  const handlePageSearchSubmit = (event) => {
+    event.preventDefault();
+    const parsed = Number.parseInt(pageSearchInput, 10);
+    if (!Number.isFinite(parsed)) {
+      return;
+    }
+
+    setPage(Math.max(1, Math.min(totalPages, parsed)));
+  };
 
   return (
     <section className="py-4">
@@ -213,6 +324,52 @@ function CarparksListingPage() {
         </div>
       </div>
 
+      <div className="card shadow-sm mb-4">
+        <div className="card-body">
+          <div className="row g-3 align-items-end">
+            <div className="col-12 col-lg-4">
+              <label className="form-label">Area</label>
+              <select
+                className="form-select"
+                value={areaFilter}
+                onChange={(event) => setAreaFilter(event.target.value)}
+              >
+                <option value="ALL">All areas</option>
+                {areaOptions.map((area) => (
+                  <option key={area} value={area}>{area}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-12 col-md-6 col-lg-4">
+              <label className="form-label">Short-term</label>
+              <select
+                className="form-select"
+                value={shortTermFilter}
+                onChange={(event) => setShortTermFilter(event.target.value)}
+              >
+                <option value="ALL">All short-term options</option>
+                {shortTermOptions.map((value) => (
+                  <option key={value} value={value}>{value}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-12 col-md-6 col-lg-4">
+              <label className="form-label">Night parking</label>
+              <select
+                className="form-select"
+                value={nightParkingFilter}
+                onChange={(event) => setNightParkingFilter(event.target.value)}
+              >
+                <option value="ALL">All night parking options</option>
+                {nightParkingOptions.map((value) => (
+                  <option key={value} value={value}>{value}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {error && (
         <div className="alert alert-danger" role="alert">
           <strong>Error:</strong> {error}
@@ -259,7 +416,7 @@ function CarparksListingPage() {
                       <td>{item.area || item.subtitle || 'Not reported'}</td>
                       <td>
                         <span className={`badge ${availabilityBadgeClass(item)}`}>
-                          {formatLots(item.availableLots, item.totalLots, item.liveDataAvailable)}
+                          {formatLots(item.availableLots, item.totalLots)}
                         </span>
                       </td>
                       <td>
@@ -301,26 +458,42 @@ function CarparksListingPage() {
           <p className="text-muted mb-0">
             Showing {(currentPage - 1) * PAGE_SIZE + 1} to {Math.min(currentPage * PAGE_SIZE, filteredItems.length)} of {filteredItems.length} carparks
           </p>
-          <div className="btn-group" role="group" aria-label="Pagination">
-            <button
-              type="button"
-              className="btn btn-outline-secondary"
-              onClick={() => setPage((value) => Math.max(1, value - 1))}
-              disabled={currentPage === 1}
-            >
-              Previous
-            </button>
-            <button type="button" className="btn btn-outline-secondary" disabled>
-              Page {currentPage} of {totalPages}
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline-secondary"
-              onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
-              disabled={currentPage === totalPages}
-            >
-              Next
-            </button>
+          <div className="d-flex flex-column flex-sm-row align-items-center gap-2">
+            <form className="d-flex align-items-center gap-2" onSubmit={handlePageSearchSubmit}>
+              <label className="small text-muted mb-0" htmlFor="page-search-input">Go to page</label>
+              <input
+                id="page-search-input"
+                type="number"
+                className="form-control form-control-sm"
+                style={{ width: '92px' }}
+                min={1}
+                max={totalPages}
+                value={pageSearchInput}
+                onChange={(event) => setPageSearchInput(event.target.value)}
+              />
+              <button type="submit" className="btn btn-sm btn-outline-secondary">Go</button>
+            </form>
+            <div className="btn-group" role="group" aria-label="Pagination">
+              <button
+                type="button"
+                className="btn btn-outline-secondary"
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                disabled={currentPage === 1}
+              >
+                Previous
+              </button>
+              <button type="button" className="btn btn-outline-secondary" disabled>
+                Page {currentPage} of {totalPages}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-secondary"
+                onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+                disabled={currentPage === totalPages}
+              >
+                Next
+              </button>
+            </div>
           </div>
         </div>
       )}

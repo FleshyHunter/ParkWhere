@@ -46,6 +46,7 @@ function CarparkPanel() {
   const [reviewsError, setReviewsError] = useState('');
   const [editingReview, setEditingReview] = useState(null);
   const currentUserId = authTokenStore.getAuthUserId();
+  const hasAuthSession = authTokenStore.hasAuthSession();
 
   const loadReviews = useCallback(async (target) => {
     if (!target) return;
@@ -490,7 +491,7 @@ function CarparkPanel() {
                   <div className="alert alert-danger py-2" role="alert">{reviewsError}</div>
                 )}
 
-                {currentUserId ? (
+                {hasAuthSession ? (
                   <ReviewForm
                     carparkId={reviewsTarget.carparkId}
                     carparkSource={reviewsTarget.carparkSource}

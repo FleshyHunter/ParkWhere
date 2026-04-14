@@ -1,6 +1,11 @@
-import { Link, useParams } from 'react-router-dom';
-import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import * as bootstrap from 'bootstrap';
 import userService from '../services/userService';
+import reviewService from '../services/reviewService';
+import ReviewList from '../components/Reviews/ReviewList';
+import ReviewForm from '../components/Reviews/ReviewForm';
+import authTokenStore from '../services/authTokenStore';
 
 function formatLastUpdated(value) {
   if (!value) {
@@ -22,6 +27,26 @@ function formatValue(value) {
   return String(value);
 }
 
+function formatAvailableLotValue(availableLots, totalLots) {
+  if (availableLots !== null && availableLots !== undefined) {
+    return String(availableLots);
+  }
+  if (totalLots !== null && totalLots !== undefined) {
+    return 'Not available';
+  }
+  return 'N/A';
+}
+
+function formatTotalLotValue(totalLots, availableLots) {
+  if (totalLots !== null && totalLots !== undefined) {
+    return String(totalLots);
+  }
+  if (availableLots !== null && availableLots !== undefined) {
+    return 'Unknown';
+  }
+  return 'N/A';
+}
+
 function toValidCoordinate(value) {
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) {
@@ -40,8 +65,13 @@ function createOsmEmbedUrl(latitude, longitude) {
   return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${encodeURIComponent(`${latitude},${longitude}`)}`;
 }
 
+function toReviewSource(source) {
+  return String(source || '').toUpperCase() === 'URA' ? 'URA' : 'LTA';
+}
+
 function CarparkDetailsPage() {
   const { source = '', code = '' } = useParams();
+  const navigate = useNavigate();
   const normalizedSource = decodeURIComponent(source).toUpperCase();
   const normalizedCode = decodeURIComponent(code).toUpperCase();
 
@@ -49,6 +79,13 @@ function CarparkDetailsPage() {
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
   const [item, setItem] = useState(null);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewsError, setReviewsError] = useState('');
+  const [reviewsData, setReviewsData] = useState(null);
+  const [editingReview, setEditingReview] = useState(null);
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const currentUserId = authTokenStore.getAuthUserId();
+  const [hasAuthSession, setHasAuthSession] = useState(() => authTokenStore.hasAuthSession());
 
   useEffect(() => {
     let isMounted = true;
@@ -94,6 +131,81 @@ function CarparkDetailsPage() {
       isMounted = false;
     };
   }, [normalizedCode, normalizedSource]);
+
+  const loadReviews = useCallback(async () => {
+    if (!item?.code) {
+      setReviewsData(null);
+      setReviewsError('');
+      return;
+    }
+
+    setReviewsLoading(true);
+    setReviewsError('');
+    try {
+      const data = await reviewService.listForCarpark({
+        carparkId: item.code,
+        carparkSource: toReviewSource(item.source),
+        carparkName: item.title || item.code,
+      });
+      setReviewsData(data);
+    } catch (err) {
+      setReviewsError(err instanceof Error ? err.message : 'Unable to load reviews.');
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [item?.code, item?.source, item?.title]);
+
+  useEffect(() => {
+    setEditingReview(null);
+    setShowReviewForm(false);
+    loadReviews();
+  }, [loadReviews]);
+
+  const handleReviewSaved = async () => {
+    setEditingReview(null);
+    setShowReviewForm(false);
+    await loadReviews();
+  };
+
+  const handleReviewDelete = async (review) => {
+    if (!window.confirm('Delete your review?')) {
+      return;
+    }
+
+    try {
+      await reviewService.remove(review._id);
+      await loadReviews();
+    } catch (err) {
+      setReviewsError(err instanceof Error ? err.message : 'Unable to delete review.');
+    }
+  };
+
+  const syncAuthSession = useCallback(() => {
+    setHasAuthSession(authTokenStore.hasAuthSession());
+  }, []);
+
+  useEffect(() => {
+    const handleFocus = () => syncAuthSession();
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [syncAuthSession]);
+
+  const handleRequireLogin = () => {
+    const loginModalElement = document.getElementById('LoginModal');
+    if (loginModalElement) {
+      const modal = bootstrap.Modal.getOrCreateInstance(loginModalElement);
+      const handleHidden = () => {
+        syncAuthSession();
+        loginModalElement.removeEventListener('hidden.bs.modal', handleHidden);
+      };
+      loginModalElement.addEventListener('hidden.bs.modal', handleHidden);
+      modal.show();
+      return;
+    }
+    navigate('/auth');
+  };
 
   const attributeEntries = useMemo(() => {
     if (!item?.attributes || typeof item.attributes !== 'object') {
@@ -171,20 +283,28 @@ function CarparkDetailsPage() {
                     <div>{formatValue(item.area || item.subtitle)}</div>
                   </div>
                   <div className="col-12 col-md-6">
-                    <div className="text-muted small">Available Lots</div>
-                    <div>{formatValue(item.availableLots)}</div>
+                    <div className="text-muted small">Available Car Lots</div>
+                    <div>{formatAvailableLotValue(item.availableCarLots ?? item.availableLots, item.totalCarLots ?? item.totalLots)}</div>
                   </div>
                   <div className="col-12 col-md-6">
-                    <div className="text-muted small">Total Lots</div>
-                    <div>{formatValue(item.totalLots)}</div>
+                    <div className="text-muted small">Total Car Lots</div>
+                    <div>{formatTotalLotValue(item.totalCarLots ?? item.totalLots, item.availableCarLots ?? item.availableLots)}</div>
                   </div>
                   <div className="col-12 col-md-6">
-                    <div className="text-muted small">Latitude</div>
-                    <div>{formatValue(item.latitude)}</div>
+                    <div className="text-muted small">Available Motorcycle Lots</div>
+                    <div>{formatAvailableLotValue(item.availableMotorcycleLots, item.totalMotorcycleLots)}</div>
                   </div>
                   <div className="col-12 col-md-6">
-                    <div className="text-muted small">Longitude</div>
-                    <div>{formatValue(item.longitude)}</div>
+                    <div className="text-muted small">Total Motorcycle Lots</div>
+                    <div>{formatTotalLotValue(item.totalMotorcycleLots, item.availableMotorcycleLots)}</div>
+                  </div>
+                  <div className="col-12 col-md-6">
+                    <div className="text-muted small">Available Heavy Car Lots</div>
+                    <div>{formatAvailableLotValue(item.availableHeavyCarLots, item.totalHeavyCarLots)}</div>
+                  </div>
+                  <div className="col-12 col-md-6">
+                    <div className="text-muted small">Total Heavy Car Lots</div>
+                    <div>{formatTotalLotValue(item.totalHeavyCarLots, item.availableHeavyCarLots)}</div>
                   </div>
                 </div>
               </div>
@@ -243,8 +363,93 @@ function CarparkDetailsPage() {
               </div>
             </div>
           </div>
+
+          <div className="col-12">
+            <div className="card shadow-sm">
+              <div className="card-body">
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <h2 className="h5 mb-0">Reviews</h2>
+                  <div className="d-flex align-items-center gap-2">
+                    <span className="badge text-bg-light border">{toReviewSource(item.source)}</span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => {
+                        if (!authTokenStore.hasAuthSession()) {
+                          handleRequireLogin();
+                          return;
+                        }
+                        syncAuthSession();
+                        setEditingReview(null);
+                        setShowReviewForm((prev) => !prev);
+                      }}
+                    >
+                      <i className="bi bi-plus-circle me-1"></i>
+                      {hasAuthSession && showReviewForm ? 'Close Form' : 'Add Review'}
+                    </button>
+                  </div>
+                </div>
+
+                {reviewsError && (
+                  <div className="alert alert-danger py-2" role="alert">
+                    <strong>Error:</strong> {reviewsError}
+                  </div>
+                )}
+
+                {hasAuthSession && showReviewForm && (
+                  <ReviewForm
+                    carparkId={item.code}
+                    carparkSource={toReviewSource(item.source)}
+                    carparkName={item.title || item.code}
+                    editingReview={editingReview}
+                    onSaved={handleReviewSaved}
+                    onCancel={() => {
+                      setEditingReview(null);
+                      setShowReviewForm(false);
+                    }}
+                  />
+                )}
+
+                {reviewsLoading ? (
+                  <div className="text-center py-4">
+                    <div className="spinner-border text-primary" role="status">
+                      <span className="visually-hidden">Loading...</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className="border rounded p-3"
+                    style={{ maxHeight: '560px', overflowY: 'auto' }}
+                  >
+                    <ReviewList
+                      appReviews={reviewsData?.appReviews || []}
+                      googleReviews={reviewsData?.googleReviews || []}
+                      appAverageRating={reviewsData?.appAverageRating || null}
+                      googlePlace={reviewsData?.googlePlace || null}
+                      currentUserId={currentUserId}
+                      onEdit={(review) => {
+                        setEditingReview(review);
+                        setShowReviewForm(true);
+                      }}
+                      onDelete={handleReviewDelete}
+                      onAddReview={() => {
+                        if (!authTokenStore.hasAuthSession()) {
+                          handleRequireLogin();
+                          return;
+                        }
+                        syncAuthSession();
+                        setEditingReview(null);
+                        setShowReviewForm(true);
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
+
     </section>
   );
 }
