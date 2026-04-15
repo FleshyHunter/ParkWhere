@@ -150,8 +150,8 @@ function App() {
           <Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
           <Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
           <Route path="/verifyemail/:id/:token" element={<VerifyEmailRouteHandler onAddMessage={addMessage} />} />
-          <Route path="/carpark" element={<CarparkAPIsList />} />
-          <Route path="/auth" element={<AuthAPIsList />} />
+          <Route path="/carpark" element={<CarparkAPIsList onAddMessage={addMessage} />} />
+          <Route path="/auth" element={<AuthAPIsList onAddMessage={addMessage} />} />
           <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><AdminUserList /></AdminRoute>} />
           <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage onAddMessage={addMessage} /></AdminRoute>} />
           <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />
