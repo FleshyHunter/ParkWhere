@@ -11,8 +11,8 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import UpdateProfilePage from './pages/UpdateProfilePage';
-import UserForm from './components/UserForm';
-import UserList from './components/UserList';
+import AdminUserForm from './pages/AdminUserForm';
+import AdminUserList from './pages/AdminUserList';
 import AdminReviewList from './pages/AdminReviewList';
 import AuthPanel from './pages/AuthPanel';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
@@ -24,8 +24,9 @@ function EditUserPage({ onAddMessage }) {
   const { id } = useParams();
 
   return (
-    <UserForm
+    <AdminUserForm
       userId={id}
+      onAddMessage={onAddMessage}
       onSuccess={(message) => {
         if (message) {
           onAddMessage?.(message);
@@ -36,11 +37,12 @@ function EditUserPage({ onAddMessage }) {
   );
 }
 
-function CreateUserAdminPage() {
+function CreateUserAdminPage({ onAddMessage }) {
   const navigate = useNavigate();
 
   return (
-    <UserForm
+    <AdminUserForm
+      onAddMessage={onAddMessage}
       onSuccess={() => navigate('/admin/users')}
       onCancel={() => navigate('/admin/users')}
     />
@@ -150,8 +152,8 @@ function App() {
           <Route path="/verifyemail/:id/:token" element={<VerifyEmailRouteHandler onAddMessage={addMessage} />} />
           <Route path="/carpark" element={<CarparkPanel />} />
           <Route path="/auth" element={<AuthPanel />} />
-          <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><UserList /></AdminRoute>} />
-          <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage /></AdminRoute>} />
+          <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><AdminUserList /></AdminRoute>} />
+          <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage onAddMessage={addMessage} /></AdminRoute>} />
           <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />
           <Route path="/admin/reviews" element={<AdminRoute onAddMessage={addMessage}><AdminReviewList /></AdminRoute>} />
           <Route path="*" element={<HomePage />} />

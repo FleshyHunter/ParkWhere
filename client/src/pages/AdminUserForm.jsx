@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import userService from '../../services/userService';
+import authTokenStore from '../services/authTokenStore';
+import userService from '../services/userService';
 
 const ACCOUNT_STATUS_META = {
   Activated: {
@@ -30,15 +31,21 @@ const EMPTY_FORM = {
   status: 'Activated',
 };
 
-function UserForm({ userId, onSuccess, onCancel }) {
+function UserForm({ userId, onSuccess, onCancel, onAddMessage }) {
   const navigate = useNavigate();
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [userRecord, setUserRecord] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [messages, setMessages] = useState({ errors: [], infos: [] });
 
   const isEditMode = Boolean(userId);
+  const currentUserId = authTokenStore.getAuthUserId();
+  const isEditingOwnAccount = isEditMode && currentUserId && String(userId) === String(currentUserId);
+
+  const showErrorMessage = (error, title = 'Error') => {
+    const content = error?.message || 'Something went wrong. Please try again.';
+    onAddMessage?.({ type: 'danger', title, content });
+  };
 
   useEffect(() => {
     if (userId) {
@@ -57,9 +64,8 @@ function UserForm({ userId, onSuccess, onCancel }) {
         role: user.role || 'user',
         status: user.status || 'Activated',
       });
-      setMessages({ errors: [], infos: [] });
     } catch (err) {
-      setMessages({ errors: [err.message], infos: [] });
+      showErrorMessage(err, 'Load failed');
     } finally {
       setIsLoading(false);
     }
@@ -73,16 +79,20 @@ function UserForm({ userId, onSuccess, onCancel }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
-    setMessages({ errors: [], infos: [] });
 
     try {
       if (isEditMode) {
-        const result = await userService.updateUser(userId, {
+        const payload = {
           name: formData.name,
           email: formData.email,
-          role: formData.role,
-          status: formData.status,
-        });
+        };
+
+        if (!isEditingOwnAccount) {
+          payload.role = formData.role;
+          payload.status = formData.status;
+        }
+
+        const result = await userService.updateUser(userId, payload);
 
         const infos =
           Array.isArray(result?.messages) && result.messages.length > 0
@@ -103,22 +113,26 @@ function UserForm({ userId, onSuccess, onCancel }) {
         const refreshed = await userService.getUserById(userId);
         setUserRecord(refreshed);
       } else {
-        await userService.createUser({
+        const result = await userService.createUser({
           name: formData.name,
           email: formData.email,
           role: formData.role,
           status: formData.status,
         });
 
-        setMessages({ errors: [], infos: ['User created successfully! A welcome email with login credentials has been sent.'] });
-        setFormData(EMPTY_FORM);
-      }
+        const createdEmail = result?.user?.email || formData.email.trim();
 
-      if (onSuccess) {
-        setTimeout(() => onSuccess(), 1800);
+        onAddMessage?.({
+          type: 'success',
+          title: 'User created',
+          content: `User created successfully. A welcome email with login credentials has been sent to ${createdEmail}.`,
+        });
+
+        onSuccess?.();
+        return;
       }
     } catch (err) {
-      setMessages({ errors: [err.message], infos: [] });
+      showErrorMessage(err, isEditMode ? 'Update failed' : 'Create failed');
     } finally {
       setIsSubmitting(false);
     }
@@ -130,7 +144,6 @@ function UserForm({ userId, onSuccess, onCancel }) {
     } else {
       setFormData(EMPTY_FORM);
     }
-    setMessages({ errors: [], infos: [] });
   };
 
   const handleBack = () => {
@@ -187,27 +200,6 @@ function UserForm({ userId, onSuccess, onCancel }) {
           <div className="row g-4">
             {/* ── Left column: form cards ────────────────────────────────────── */}
             <div className="col-lg-9">
-
-              {/* Error alert */}
-              {messages.errors.length > 0 && (
-                <div className="alert alert-danger alert-dismissible fade show" role="alert">
-                  <i className="bi bi-exclamation-triangle-fill me-2"></i>
-                  <strong>Error:</strong>
-                  <ul className="mb-0 mt-1">
-                    {messages.errors.map((e, i) => <li key={i}>{e}</li>)}
-                  </ul>
-                  <button type="button" className="btn-close" onClick={() => setMessages((m) => ({ ...m, errors: [] }))}></button>
-                </div>
-              )}
-
-              {/* Success / info alert */}
-              {messages.infos.length > 0 && (
-                <div className="alert alert-success alert-dismissible fade show" role="alert">
-                  <i className="bi bi-check-circle-fill me-2"></i>
-                  {messages.infos.map((msg, i) => <span key={i}>{msg} </span>)}
-                  <button type="button" className="btn-close" onClick={() => setMessages((m) => ({ ...m, infos: [] }))}></button>
-                </div>
-              )}
 
               {/* Personal Information */}
               <div className="card border-0 shadow-sm mb-4">
@@ -283,12 +275,17 @@ function UserForm({ userId, onSuccess, onCancel }) {
                         className="form-select"
                         value={formData.role}
                         onChange={handleChange}
+                        disabled={isEditingOwnAccount}
                         required
                       >
                         <option value="user">User</option>
                         <option value="admin">Admin</option>
                       </select>
-                      <small className="text-muted">Controls access level in the system</small>
+                      <small className="text-muted">
+                        {isEditingOwnAccount
+                          ? 'You cannot change your own role from the admin panel.'
+                          : 'Controls access level in the system'}
+                      </small>
                     </div>
 
                     <div className="col-12 col-md-6">
@@ -302,17 +299,31 @@ function UserForm({ userId, onSuccess, onCancel }) {
                         className="form-select"
                         value={formData.status}
                         onChange={handleChange}
+                        disabled={isEditingOwnAccount}
                         required
                       >
                         <option value="Activated">Activated</option>
                         <option value="Unverified">Unverified</option>
                         <option value="Deactivated">Deactivated</option>
                       </select>
-                      <small className="text-muted">Controls whether user can log in</small>
+                      <small className="text-muted">
+                        {isEditingOwnAccount
+                          ? 'You cannot change your own account status from the admin panel.'
+                          : 'Controls whether user can log in'}
+                      </small>
                     </div>
                   </div>
                 </div>
               </div>
+
+              {isEditingOwnAccount && (
+                <div className="alert alert-warning d-flex align-items-start" role="alert">
+                  <i className="bi bi-shield-lock-fill me-2 mt-1"></i>
+                  <div>
+                    <strong>Self-protection enabled.</strong> Your role and account status are locked while editing your own account.
+                  </div>
+                </div>
+              )}
 
               {/* Password note (edit mode only) */}
               {isEditMode && (
