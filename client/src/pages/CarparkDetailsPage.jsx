@@ -6,6 +6,7 @@ import reviewService from '../services/reviewService';
 import ReviewList from '../components/Reviews/ReviewList';
 import ReviewForm from '../components/Reviews/ReviewForm';
 import authTokenStore from '../services/authTokenStore';
+import PageHeader from '../components/PageHeader';
 
 function formatLastUpdated(value) {
   if (!value) {
@@ -235,13 +236,12 @@ function CarparkDetailsPage() {
 
   return (
     <section className="py-4">
-      <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-        <div>
-          <h1 className="mb-1">Carpark Details</h1>
-          <p className="text-muted mb-0">Detailed profile for {normalizedSource} carpark {normalizedCode}.</p>
-        </div>
-        <Link className="btn btn-outline-secondary" to="/carparks">Back to listings</Link>
-      </div>
+      <PageHeader
+        title="Carpark Details"
+        subtitle={`Detailed profile for ${normalizedSource} carpark ${normalizedCode}.`}
+        actions={<Link className="btn btn-outline-secondary" to="/carparks">Back to listings</Link>}
+        className="mb-4"
+      />
 
       {error && (
         <div className="alert alert-danger" role="alert">

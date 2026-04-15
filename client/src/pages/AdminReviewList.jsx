@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import reviewService from '../services/reviewService';
+import PageHeader from '../components/PageHeader';
 
 function AdminReviewList() {
   const [reviews, setReviews] = useState([]);
@@ -46,15 +47,16 @@ function AdminReviewList() {
 
   return (
     <div className="container py-4">
-      <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4">
-        <div>
-          <h1 className="mb-1">Reviews Moderation</h1>
-          <p className="text-muted mb-0">Total reviews: {reviews.length}</p>
-        </div>
-        <button className="btn btn-outline-primary" onClick={fetchReviews}>
-          <i className="bi bi-arrow-clockwise me-2"></i>Refresh
-        </button>
-      </div>
+      <PageHeader
+        title="Reviews Moderation"
+        subtitle={`Total reviews: ${reviews.length}`}
+        actions={(
+          <button className="btn btn-outline-primary" onClick={fetchReviews}>
+            <i className="bi bi-arrow-clockwise me-2"></i>Refresh
+          </button>
+        )}
+        className="mb-4"
+      />
 
       {error && (
         <div className="alert alert-danger d-flex align-items-center" role="alert">

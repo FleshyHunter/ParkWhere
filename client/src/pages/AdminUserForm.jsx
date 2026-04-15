@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import authTokenStore from '../services/authTokenStore';
 import userService from '../services/userService';
+import PageHeader from '../components/PageHeader';
 
 const ACCOUNT_STATUS_META = {
   Activated: {
@@ -185,16 +186,16 @@ function UserForm({ userId, onSuccess, onCancel, onAddMessage }) {
   return (
     <main className="py-4">
       <div className="container">
-        {/* ── Page Header ── */}
-        <div className="d-flex justify-content-between align-items-center mb-4">
-          <h1 className="mb-0">
-            <i className={`bi ${isEditMode ? 'bi-pencil-square' : 'bi-person-plus-fill'} me-2`}></i>
-            {isEditMode ? 'Edit User' : 'Create New User'}
-          </h1>
-          <button className="btn btn-outline-secondary" onClick={handleBack}>
-            <i className="bi bi-arrow-left me-1"></i>Back to Users
-          </button>
-        </div>
+        <PageHeader
+          title={isEditMode ? 'Edit User' : 'Create New User'}
+          subtitle={isEditMode ? 'Manage user name, email address, role and status.' : 'Create a new user.'}
+          actions={(
+            <button className="btn btn-outline-secondary" onClick={handleBack}>
+              <i className="bi bi-arrow-left me-1"></i>Back to Users
+            </button>
+          )}
+          className="mb-4"
+        />
 
         <form onSubmit={handleSubmit} noValidate>
           <div className="row g-4">

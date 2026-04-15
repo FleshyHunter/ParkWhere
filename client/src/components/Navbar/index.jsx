@@ -236,7 +236,8 @@ function Navbar({ onAddMessage }) {
                 </ul>
               </li>
             )}
-            <li className="nav-item"><NavLink className={getNavClassName} to="/carpark">API Explorer</NavLink></li>
+            <li className="nav-item"><NavLink className={getNavClassName} to="/carpark">Carpark API Explorer</NavLink></li>
+            <li className="nav-item"><NavLink className={getNavClassName} to="/auth">Auth API Explorer</NavLink></li>
             {!isAuthenticated && (
               <li className="nav-item">
                 <button type="button" className="btn btn-link nav-link px-2" onClick={openLoginModal} ref={loginButtonRef}>Login</button>

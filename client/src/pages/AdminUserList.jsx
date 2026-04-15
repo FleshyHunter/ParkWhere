@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import userService from '../services/userService';
+import PageHeader from '../components/PageHeader';
 
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 200;
@@ -211,12 +212,17 @@ function AdminUserList() {
 
   return (
     <div className="container py-4">
-      <div className="mb-4 text-end">
-        <button className="btn btn-primary" onClick={() => navigate('/admin/users/create')}>
-          <i className="bi bi-plus-circle me-2"></i>
-          Create User
-        </button>
-      </div>
+      <PageHeader
+        title="User Management"
+        subtitle={`Total users: ${stats.total}`}
+        actions={(
+          <button className="btn btn-primary" onClick={() => navigate('/admin/users/create')}>
+            <i className="bi bi-plus-circle me-2"></i>
+            Create User
+          </button>
+        )}
+        className="mb-4"
+      />
 
       <div className="row g-3 mb-4">
         <div className="col-md-3">

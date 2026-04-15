@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-do
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Messages from './components/Messages';
-import CarparkPanel from './pages/CarparkPanel';
+import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
 import CarparksListingPage from './pages/CarparksListingPage';
 import CreateUserPage from './pages/CreateUserPage';
@@ -14,7 +14,7 @@ import UpdateProfilePage from './pages/UpdateProfilePage';
 import AdminUserForm from './pages/AdminUserForm';
 import AdminUserList from './pages/AdminUserList';
 import AdminReviewList from './pages/AdminReviewList';
-import AuthPanel from './pages/AuthPanel';
+import AuthAPIsList from './pages/AuthAPIsList';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
@@ -150,8 +150,8 @@ function App() {
           <Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
           <Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
           <Route path="/verifyemail/:id/:token" element={<VerifyEmailRouteHandler onAddMessage={addMessage} />} />
-          <Route path="/carpark" element={<CarparkPanel />} />
-          <Route path="/auth" element={<AuthPanel />} />
+          <Route path="/carpark" element={<CarparkAPIsList />} />
+          <Route path="/auth" element={<AuthAPIsList />} />
           <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><AdminUserList /></AdminRoute>} />
           <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage onAddMessage={addMessage} /></AdminRoute>} />
           <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />

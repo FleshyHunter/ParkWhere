@@ -4,6 +4,7 @@ import reviewService from '../services/reviewService';
 import ReviewList from '../components/Reviews/ReviewList';
 import ReviewForm from '../components/Reviews/ReviewForm';
 import authTokenStore from '../services/authTokenStore';
+import PageHeader from '../components/PageHeader';
 
 function getAllColumns(items) {
   const keys = new Set();
@@ -29,7 +30,7 @@ function renderCellValue(value) {
   return String(value);
 }
 
-function CarparkPanel() {
+function CarparkAPIsList() {
   const [ltaData, setLtaData] = useState({ lastUpdated: null, items: [] });
   const [hdbData, setHdbData] = useState({ lastUpdated: null, items: [] });
   const [ratesData, setRatesData] = useState({ lastUpdated: null, items: [] });
@@ -218,82 +219,37 @@ function CarparkPanel() {
 
   return (
     <div className="container py-4">
-      <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-        <div>
-          <h1 className="mb-1">Carpark APIs</h1>
-          <p className="text-muted mb-0">Query live and static carpark datasets from server cache and database.</p>
-        </div>
-        <div className="d-flex flex-wrap gap-2">
-          <button className="btn btn-primary" onClick={loadLta} disabled={loading}>
-            <i className="bi bi-lightning-charge-fill me-2"></i>
-            Load LTA Live
-          </button>
-          <button className="btn btn-outline-secondary" onClick={loadHdb} disabled={loading}>
-            <i className="bi bi-database me-2"></i>
-            Load HDB Data
-          </button>
-          <button className="btn btn-outline-secondary" onClick={loadRates} disabled={loading}>
-            <i className="bi bi-currency-dollar me-2"></i>
-            Load Rates Data
-          </button>
-          <button className="btn btn-outline-secondary" onClick={loadUraDb} disabled={loading}>
-            <i className="bi bi-database me-2"></i>
-            Load URA Data
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Carpark APIs"
+        subtitle="Query live and static carpark datasets from server cache and database."
+        actions={(
+          <>
+            <button className="btn btn-primary" onClick={loadLta} disabled={loading}>
+              <i className="bi bi-lightning-charge-fill me-2"></i>
+              Load LTA Live
+            </button>
+            <button className="btn btn-outline-secondary" onClick={loadHdb} disabled={loading}>
+              <i className="bi bi-database me-2"></i>
+              Load HDB Data
+            </button>
+            <button className="btn btn-outline-secondary" onClick={loadRates} disabled={loading}>
+              <i className="bi bi-currency-dollar me-2"></i>
+              Load Rates Data
+            </button>
+            <button className="btn btn-outline-secondary" onClick={loadUraDb} disabled={loading}>
+              <i className="bi bi-database me-2"></i>
+              Load URA Data
+            </button>
+          </>
+        )}
+        className="mb-4"
+      />
 
       {error && (
         <div className="alert alert-danger" role="alert">
           <strong>Error:</strong> {error}
         </div>
       )}
-
-      <div className="card shadow-sm mb-4">
-        <div className="card-body">
-          <div className="row g-3 align-items-end">
-            <div className="col-12 col-lg-6">
-              <label className="form-label">Search</label>
-              <input
-                className="form-control"
-                placeholder="Search by area / code / name"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            <div className="col-12 col-lg-6 d-flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={`btn ${active === 'lta' ? 'btn-dark' : 'btn-outline-dark'}`}
-                onClick={() => setActive('lta')}
-              >
-                LTA ({ltaData.items.length})
-              </button>
-              <button
-                type="button"
-                className={`btn ${active === 'hdb' ? 'btn-dark' : 'btn-outline-dark'}`}
-                onClick={() => setActive('hdb')}
-              >
-                HDB ({hdbData.items.length})
-              </button>
-              <button
-                type="button"
-                className={`btn ${active === 'rates' ? 'btn-dark' : 'btn-outline-dark'}`}
-                onClick={() => setActive('rates')}
-              >
-                Rates ({ratesData.items.length})
-              </button>
-              <button
-                type="button"
-                className={`btn ${active === 'uradb' ? 'btn-dark' : 'btn-outline-dark'}`}
-                onClick={() => setActive('uradb')}
-              >
-                URA DB ({uraDbData.items.length})
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
 
       {loading && (
         <div className="text-center py-5">
@@ -538,4 +494,4 @@ function CarparkPanel() {
   );
 }
 
-export default CarparkPanel;
+export default CarparkAPIsList;

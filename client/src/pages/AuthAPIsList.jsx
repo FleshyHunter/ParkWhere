@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import userService from '../services/userService';
+import PageHeader from '../components/PageHeader';
 
-function AuthPanel() {
+function AuthAPIsList() {
   const [loginData, setLoginData] = useState({ email: '', password: '' });
   const [registerData, setRegisterData] = useState({ name: '', email: '', password: '', confirmPassword: '' });
   const [forgetEmail, setForgetEmail] = useState('');
@@ -90,12 +91,10 @@ function AuthPanel() {
 
   return (
     <div className="container py-4">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h1 className="mb-0">
-          <i className="bi bi-shield-lock-fill me-2"></i>
-          Auth API Playground
-        </h1>
-      </div>
+      <PageHeader
+        title="Auth APIs"
+        className="mb-4"
+      />
 
       {status.message && (
         <div className={`alert alert-${status.type}`} role="alert">
@@ -174,4 +173,4 @@ function AuthPanel() {
   );
 }
 
-export default AuthPanel;
+export default AuthAPIsList;
