@@ -58,7 +58,17 @@ function Navbar({ onAddMessage }) {
       setFormData({ email: '', password: '' });
 
       if (loginButtonRef.current) {
-        loginButtonRef.current.focus();
+        const previousScrollX = window.scrollX;
+        const previousScrollY = window.scrollY;
+
+        try {
+          loginButtonRef.current.focus({ preventScroll: true });
+        } catch {
+          loginButtonRef.current.focus();
+          if (window.scrollX !== previousScrollX || window.scrollY !== previousScrollY) {
+            window.scrollTo(previousScrollX, previousScrollY);
+          }
+        }
       }
     };
 
@@ -259,7 +269,7 @@ function Navbar({ onAddMessage }) {
           <div className="modal-dialog modal-dialog-centered">
             <div className="modal-content">
               <div className="modal-header">
-                <h1 className="modal-title fs-5" id="LoginModalLabel">Login</h1>
+                <h1 className="modal-title fs-5" id="LoginModalLabel">Login To Add A Review</h1>
                 <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
               </div>
               <div className="modal-body">

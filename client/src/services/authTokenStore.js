@@ -15,7 +15,7 @@ const readStoredValue = (storageKey) => {
 
   return storedValue.trim();
 };
-
+// test
 const writeStoredValue = (storageKey, value) => {
   if (!canUseStorage()) {
     return;

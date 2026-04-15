@@ -1,9 +1,10 @@
-import { Link } from 'react-router-dom';
-import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import userService from '../services/userService';
 import PageHeader from '../components/PageHeader';
 
 const PAGE_SIZE = 24;
+const LOT_TYPE_OPTIONS = ['car', 'motorcycle', 'heavy'];
 
 function formatLastUpdated(value) {
   if (!value) {
@@ -16,36 +17,6 @@ function formatLastUpdated(value) {
   }
 
   return timestamp.toLocaleString();
-}
-
-function formatAvailableLotValue(availableLots, totalLots) {
-  if (availableLots != null) {
-    return String(availableLots);
-  }
-
-  if (totalLots != null) {
-    return 'Not available';
-  }
-
-  return 'N/A';
-}
-
-function formatTotalLotValue(totalLots, availableLots) {
-  if (totalLots != null) {
-    return String(totalLots);
-  }
-
-  if (availableLots != null) {
-    return 'Unknown';
-  }
-
-  return 'N/A';
-}
-
-function formatLots(availableLots, totalLots) {
-  const availableText = formatAvailableLotValue(availableLots, totalLots);
-  const totalText = formatTotalLotValue(totalLots, availableLots);
-  return `${availableText} / ${totalText}`;
 }
 
 function matchesSearchQuery(item, normalizedQuery) {
@@ -84,8 +55,47 @@ function getUniqueSortedValues(values) {
   ).sort((left, right) => left.localeCompare(right));
 }
 
-function availabilityBadgeClass(item) {
-  const status = item?.availabilityStatus || 'none';
+function getAvailableLotsByType(item, lotType) {
+  if (lotType === 'motorcycle') {
+    return item?.availableMotorcycleLots ?? null;
+  }
+
+  if (lotType === 'heavy') {
+    return item?.availableHeavyCarLots ?? null;
+  }
+
+  return item?.availableCarLots ?? item?.availableLots ?? null;
+}
+
+function getAvailabilityStatusByType(item, lotType) {
+  if (lotType === 'motorcycle') {
+    return item?.lotAvailabilityStatus?.motorcycle || 'none';
+  }
+
+  if (lotType === 'heavy') {
+    return item?.lotAvailabilityStatus?.heavy || 'none';
+  }
+
+  return item?.availabilityStatus || item?.lotAvailabilityStatus?.car || 'none';
+}
+
+function formatAvailableLotsForList(item, lotType) {
+  const availableLots = getAvailableLotsByType(item, lotType);
+  if (availableLots == null) {
+    return '-';
+  }
+
+  return String(availableLots);
+}
+
+function availabilityBadgeClass(item, lotType) {
+  const status = getAvailabilityStatusByType(item, lotType);
+  const selectedAvailableLots = getAvailableLotsByType(item, lotType);
+
+  if (typeof selectedAvailableLots === 'number' && selectedAvailableLots > 20) {
+    return 'text-bg-success';
+  }
+
   if (status === 'none' || status === 'static_only') {
     return 'text-bg-secondary';
   }
@@ -94,11 +104,11 @@ function availabilityBadgeClass(item) {
     return 'text-bg-warning';
   }
 
-  if (item.availableLots === 0) {
+  if (selectedAvailableLots === 0) {
     return 'text-bg-danger';
   }
 
-  if ((item.availableLots || 0) <= 20) {
+  if ((selectedAvailableLots || 0) <= 20) {
     return 'text-bg-warning';
   }
 
@@ -106,15 +116,35 @@ function availabilityBadgeClass(item) {
 }
 
 function CarparksListingPage() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const previousFiltersRef = useRef(null);
+  const initialStateFromQuery = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    const parsedPage = Number.parseInt(params.get('page') || '', 10);
+    const parsedSource = params.get('source');
+    const parsedLotType = params.get('lotType');
+    return {
+      query: params.get('q') || '',
+      sourceFilter: parsedSource === 'HDB' || parsedSource === 'URA' ? parsedSource : 'ALL',
+      liveOnly: params.get('live') === '1',
+      areaFilter: params.get('area') || 'ALL',
+      shortTermFilter: params.get('shortTerm') || 'ALL',
+      nightParkingFilter: params.get('nightParking') || 'ALL',
+      lotType: LOT_TYPE_OPTIONS.includes(parsedLotType) ? parsedLotType : 'car',
+      page: Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1,
+    };
+  }, [location.search]);
   const [data, setData] = useState({ lastUpdated: null, summary: null, items: [] });
-  const [query, setQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState('ALL');
-  const [liveOnly, setLiveOnly] = useState(false);
-  const [areaFilter, setAreaFilter] = useState('ALL');
-  const [shortTermFilter, setShortTermFilter] = useState('ALL');
-  const [nightParkingFilter, setNightParkingFilter] = useState('ALL');
-  const [page, setPage] = useState(1);
-  const [pageSearchInput, setPageSearchInput] = useState('1');
+  const [query, setQuery] = useState(() => initialStateFromQuery.query);
+  const [sourceFilter, setSourceFilter] = useState(() => initialStateFromQuery.sourceFilter);
+  const [liveOnly, setLiveOnly] = useState(() => initialStateFromQuery.liveOnly);
+  const [areaFilter, setAreaFilter] = useState(() => initialStateFromQuery.areaFilter);
+  const [shortTermFilter, setShortTermFilter] = useState(() => initialStateFromQuery.shortTermFilter);
+  const [nightParkingFilter, setNightParkingFilter] = useState(() => initialStateFromQuery.nightParkingFilter);
+  const [lotType, setLotType] = useState(() => initialStateFromQuery.lotType);
+  const [page, setPage] = useState(() => initialStateFromQuery.page);
+  const [pageSearchInput, setPageSearchInput] = useState(() => String(initialStateFromQuery.page));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -141,7 +171,31 @@ function CarparksListingPage() {
   }, []);
 
   useEffect(() => {
-    setPage(1);
+    const nextFilters = {
+      query,
+      sourceFilter,
+      liveOnly,
+      areaFilter,
+      shortTermFilter,
+      nightParkingFilter,
+    };
+    const previousFilters = previousFiltersRef.current;
+    previousFiltersRef.current = nextFilters;
+
+    if (!previousFilters) {
+      return;
+    }
+
+    const hasFilterChanged = previousFilters.query !== nextFilters.query
+      || previousFilters.sourceFilter !== nextFilters.sourceFilter
+      || previousFilters.liveOnly !== nextFilters.liveOnly
+      || previousFilters.areaFilter !== nextFilters.areaFilter
+      || previousFilters.shortTermFilter !== nextFilters.shortTermFilter
+      || previousFilters.nightParkingFilter !== nextFilters.nightParkingFilter;
+
+    if (hasFilterChanged) {
+      setPage(1);
+    }
   }, [areaFilter, liveOnly, nightParkingFilter, query, shortTermFilter, sourceFilter]);
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -214,20 +268,74 @@ function CarparksListingPage() {
           return Number(right.liveDataAvailable) - Number(left.liveDataAvailable);
         }
 
-        const rightAvailable = right.availableLots ?? -1;
-        const leftAvailable = left.availableLots ?? -1;
+        const rightAvailable = getAvailableLotsByType(right, lotType) ?? -1;
+        const leftAvailable = getAvailableLotsByType(left, lotType) ?? -1;
         if (rightAvailable !== leftAvailable) {
           return rightAvailable - leftAvailable;
         }
 
         return String(left.title || '').localeCompare(String(right.title || ''));
       }),
-    [areaFilter, baseFilteredItems, nightParkingFilter, shortTermFilter],
+    [areaFilter, baseFilteredItems, lotType, nightParkingFilter, shortTermFilter],
   );
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const paginatedItems = filteredItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => {
+    const nextSearchParams = new URLSearchParams(location.search);
+    const queryValue = query.trim();
+    if (queryValue) nextSearchParams.set('q', queryValue);
+    else nextSearchParams.delete('q');
+
+    if (sourceFilter !== 'ALL') nextSearchParams.set('source', sourceFilter);
+    else nextSearchParams.delete('source');
+
+    if (liveOnly) nextSearchParams.set('live', '1');
+    else nextSearchParams.delete('live');
+
+    if (areaFilter !== 'ALL') nextSearchParams.set('area', areaFilter);
+    else nextSearchParams.delete('area');
+
+    if (shortTermFilter !== 'ALL') nextSearchParams.set('shortTerm', shortTermFilter);
+    else nextSearchParams.delete('shortTerm');
+
+    if (nightParkingFilter !== 'ALL') nextSearchParams.set('nightParking', nightParkingFilter);
+    else nextSearchParams.delete('nightParking');
+
+    if (lotType !== 'car') nextSearchParams.set('lotType', lotType);
+    else nextSearchParams.delete('lotType');
+
+    if (page > 1) nextSearchParams.set('page', String(page));
+    else nextSearchParams.delete('page');
+
+    const nextSearch = nextSearchParams.toString();
+    const currentSearch = location.search.startsWith('?') ? location.search.slice(1) : location.search;
+    if (nextSearch === currentSearch) {
+      return;
+    }
+
+    navigate(
+      {
+        pathname: location.pathname,
+        search: nextSearch ? `?${nextSearch}` : '',
+      },
+      { replace: true },
+    );
+  }, [
+    areaFilter,
+    liveOnly,
+    location.pathname,
+    location.search,
+    navigate,
+    nightParkingFilter,
+    page,
+    query,
+    shortTermFilter,
+    sourceFilter,
+    lotType,
+  ]);
 
   useEffect(() => {
     setPageSearchInput(String(currentPage));
@@ -329,7 +437,7 @@ function CarparksListingPage() {
       <div className="card shadow-sm mb-4">
         <div className="card-body">
           <div className="row g-3 align-items-end">
-            <div className="col-12 col-lg-4">
+            <div className="col-12 col-md-6 col-lg-3">
               <label className="form-label">Area</label>
               <select
                 className="form-select"
@@ -342,7 +450,7 @@ function CarparksListingPage() {
                 ))}
               </select>
             </div>
-            <div className="col-12 col-md-6 col-lg-4">
+            <div className="col-12 col-md-6 col-lg-3">
               <label className="form-label">Short-term</label>
               <select
                 className="form-select"
@@ -355,7 +463,7 @@ function CarparksListingPage() {
                 ))}
               </select>
             </div>
-            <div className="col-12 col-md-6 col-lg-4">
+            <div className="col-12 col-md-6 col-lg-3">
               <label className="form-label">Night parking</label>
               <select
                 className="form-select"
@@ -366,6 +474,18 @@ function CarparksListingPage() {
                 {nightParkingOptions.map((value) => (
                   <option key={value} value={value}>{value}</option>
                 ))}
+              </select>
+            </div>
+            <div className="col-12 col-md-6 col-lg-3">
+              <label className="form-label">Lot Type</label>
+              <select
+                className="form-select"
+                value={lotType}
+                onChange={(event) => setLotType(event.target.value)}
+              >
+                <option value="car">Car</option>
+                <option value="motorcycle">Motorcycle</option>
+                <option value="heavy">Heavy Vehicle</option>
               </select>
             </div>
           </div>
@@ -407,8 +527,6 @@ function CarparksListingPage() {
                     <tr key={`${item.source}-${item.code}`}>
                       <td>
                         <div className="fw-semibold">{item.title}</div>
-                        <div className="text-muted small">{item.code}</div>
-                        {item.address && <div className="text-muted small">{item.address}</div>}
                       </td>
                       <td>
                         <span className={`badge ${item.source === 'HDB' ? 'text-bg-primary' : 'text-bg-dark'}`}>
@@ -417,8 +535,8 @@ function CarparksListingPage() {
                       </td>
                       <td>{item.area || item.subtitle || 'Not reported'}</td>
                       <td>
-                        <span className={`badge ${availabilityBadgeClass(item)}`}>
-                          {formatLots(item.availableLots, item.totalLots)}
+                        <span className={`badge ${availabilityBadgeClass(item, lotType)}`}>
+                          {formatAvailableLotsForList(item, lotType)}
                         </span>
                       </td>
                       <td>
@@ -440,6 +558,7 @@ function CarparksListingPage() {
                             <Link
                               className="btn btn-sm btn-outline-primary"
                               to={`/carparks/${encodeURIComponent(item.source)}/${encodeURIComponent(item.code)}`}
+                              state={{ fromCarparksSearch: location.search }}
                             >
                               View details
                             </Link>

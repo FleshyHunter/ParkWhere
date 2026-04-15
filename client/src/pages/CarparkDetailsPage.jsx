@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import userService from '../services/userService';
@@ -72,6 +72,7 @@ function toReviewSource(source) {
 
 function CarparkDetailsPage() {
   const { source = '', code = '' } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const normalizedSource = decodeURIComponent(source).toUpperCase();
   const normalizedCode = decodeURIComponent(code).toUpperCase();
@@ -214,13 +215,19 @@ function CarparkDetailsPage() {
     }
 
     return Object.entries(item.attributes)
-      .filter(([, value]) => value !== null && value !== undefined && value !== '')
+      .filter(([key, value]) => {
+        if (normalizedSource === 'URA' && key === 'sourceUpdatedAt') {
+          return false;
+        }
+
+        return value !== null && value !== undefined && value !== '';
+      })
       .map(([key, value]) => ({
         key,
         label: key.replace(/([A-Z])/g, ' $1').replace(/^./, (char) => char.toUpperCase()),
         value,
       }));
-  }, [item]);
+  }, [item, normalizedSource]);
 
   const latitude = toValidCoordinate(item?.latitude);
   const longitude = toValidCoordinate(item?.longitude);
@@ -233,13 +240,33 @@ function CarparkDetailsPage() {
     ? `https://www.openstreetmap.org/?mlat=${encodeURIComponent(String(latitude))}&mlon=${encodeURIComponent(String(longitude))}#map=18/${encodeURIComponent(String(latitude))}/${encodeURIComponent(String(longitude))}`
     : null;
   const openStreetMapEmbedUrl = hasCoordinates ? createOsmEmbedUrl(latitude, longitude) : null;
+  const backToListingsSearch = typeof location.state?.fromCarparksSearch === 'string'
+    ? location.state.fromCarparksSearch
+    : '';
+  const areaValue = item?.area || item?.subtitle || null;
+  const hasArea = areaValue != null && String(areaValue).trim() !== '' && String(areaValue).trim().toUpperCase() !== 'N/A';
+  const shouldShowLotType = (availableLots, totalLots) => {
+    if (availableLots != null) {
+      return true;
+    }
+    return totalLots != null && Number(totalLots) !== 0;
+  };
+  const availableCarLots = item?.availableCarLots ?? item?.availableLots ?? null;
+  const totalCarLots = item?.totalCarLots ?? item?.totalLots ?? null;
+  const hasCarLots = shouldShowLotType(availableCarLots, totalCarLots);
+  const availableMotorcycleLots = item?.availableMotorcycleLots ?? null;
+  const totalMotorcycleLots = item?.totalMotorcycleLots ?? null;
+  const hasMotorcycleLots = shouldShowLotType(availableMotorcycleLots, totalMotorcycleLots);
+  const availableHeavyCarLots = item?.availableHeavyCarLots ?? null;
+  const totalHeavyCarLots = item?.totalHeavyCarLots ?? null;
+  const hasHeavyCarLots = shouldShowLotType(availableHeavyCarLots, totalHeavyCarLots);
 
   return (
     <section className="py-4">
       <PageHeader
         title="Carpark Details"
         subtitle={`Detailed profile for ${normalizedSource} carpark ${normalizedCode}.`}
-        actions={<Link className="btn btn-outline-secondary" to="/carparks">Back to listings</Link>}
+        actions={<Link className="btn btn-outline-secondary" to={`/carparks${backToListingsSearch}`}>Back to listings</Link>}
         className="mb-4"
       />
 
@@ -274,38 +301,54 @@ function CarparkDetailsPage() {
                 <h2 className="h4 mb-1">{item.title || normalizedCode}</h2>
                 <p className="text-muted mb-3">{item.code}</p>
                 <div className="row g-3">
-                  <div className="col-12 col-md-6">
-                    <div className="text-muted small">Address</div>
-                    <div>{formatValue(item.address)}</div>
-                  </div>
-                  <div className="col-12 col-md-6">
-                    <div className="text-muted small">Area</div>
-                    <div>{formatValue(item.area || item.subtitle)}</div>
-                  </div>
-                  <div className="col-12 col-md-6">
-                    <div className="text-muted small">Available Car Lots</div>
-                    <div>{formatAvailableLotValue(item.availableCarLots ?? item.availableLots, item.totalCarLots ?? item.totalLots)}</div>
-                  </div>
-                  <div className="col-12 col-md-6">
-                    <div className="text-muted small">Total Car Lots</div>
-                    <div>{formatTotalLotValue(item.totalCarLots ?? item.totalLots, item.availableCarLots ?? item.availableLots)}</div>
-                  </div>
-                  <div className="col-12 col-md-6">
-                    <div className="text-muted small">Available Motorcycle Lots</div>
-                    <div>{formatAvailableLotValue(item.availableMotorcycleLots, item.totalMotorcycleLots)}</div>
-                  </div>
-                  <div className="col-12 col-md-6">
-                    <div className="text-muted small">Total Motorcycle Lots</div>
-                    <div>{formatTotalLotValue(item.totalMotorcycleLots, item.availableMotorcycleLots)}</div>
-                  </div>
-                  <div className="col-12 col-md-6">
-                    <div className="text-muted small">Available Heavy Car Lots</div>
-                    <div>{formatAvailableLotValue(item.availableHeavyCarLots, item.totalHeavyCarLots)}</div>
-                  </div>
-                  <div className="col-12 col-md-6">
-                    <div className="text-muted small">Total Heavy Car Lots</div>
-                    <div>{formatTotalLotValue(item.totalHeavyCarLots, item.availableHeavyCarLots)}</div>
-                  </div>
+                  {hasArea && (
+                    <div className="col-12">
+                      <div className="text-muted small">Area</div>
+                      <div>{formatValue(areaValue)}</div>
+                    </div>
+                  )}
+                  {hasCarLots && (
+                    <div className="col-12">
+                      <div className="row g-3">
+                        <div className="col-12 col-md-6">
+                          <div className="text-muted small">Available Car Lots</div>
+                          <div>{formatAvailableLotValue(availableCarLots, totalCarLots)}</div>
+                        </div>
+                        <div className="col-12 col-md-6">
+                          <div className="text-muted small">Total Car Lots</div>
+                          <div>{formatTotalLotValue(totalCarLots, availableCarLots)}</div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {hasMotorcycleLots && (
+                    <div className="col-12">
+                      <div className="row g-3">
+                        <div className="col-12 col-md-6">
+                          <div className="text-muted small">Available Motorcycle Lots</div>
+                          <div>{formatAvailableLotValue(availableMotorcycleLots, totalMotorcycleLots)}</div>
+                        </div>
+                        <div className="col-12 col-md-6">
+                          <div className="text-muted small">Total Motorcycle Lots</div>
+                          <div>{formatTotalLotValue(totalMotorcycleLots, availableMotorcycleLots)}</div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {hasHeavyCarLots && (
+                    <div className="col-12">
+                      <div className="row g-3">
+                        <div className="col-12 col-md-6">
+                          <div className="text-muted small">Available Heavy Car Lots</div>
+                          <div>{formatAvailableLotValue(availableHeavyCarLots, totalHeavyCarLots)}</div>
+                        </div>
+                        <div className="col-12 col-md-6">
+                          <div className="text-muted small">Total Heavy Car Lots</div>
+                          <div>{formatTotalLotValue(totalHeavyCarLots, availableHeavyCarLots)}</div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -370,7 +413,7 @@ function CarparkDetailsPage() {
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <h2 className="h5 mb-0">Reviews</h2>
                   <div className="d-flex align-items-center gap-2">
-                    <span className="badge text-bg-light border">{toReviewSource(item.source)}</span>
+                    
                     <button
                       type="button"
                       className="btn btn-sm btn-primary"
