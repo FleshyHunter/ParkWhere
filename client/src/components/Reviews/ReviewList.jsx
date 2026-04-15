@@ -59,6 +59,7 @@ function ReviewList({
   currentUserId = null,
   onEdit,
   onDelete,
+  onAddReview,
 }) {
   const combined = [
     ...appReviews.map((r) => ({ ...r, source: 'app' })),
@@ -96,6 +97,12 @@ function ReviewList({
         <div className="text-center py-4 text-muted">
           <i className="bi bi-chat-dots display-6"></i>
           <p className="mt-2 mb-0">No reviews yet. Be the first to leave one!</p>
+          {onAddReview && (
+            <button type="button" className="btn btn-sm btn-primary mt-3" onClick={onAddReview}>
+              <i className="bi bi-plus-circle me-1"></i>
+              Add Review
+            </button>
+          )}
         </div>
       ) : (
         combined.map((r, idx) => (
