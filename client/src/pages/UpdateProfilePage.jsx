@@ -1,384 +1,388 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import BrowserTitle from '../components/BrowserTitle';
 import userService from '../services/userService';
 import authTokenStore from '../services/authTokenStore';
 import PageHeader from '../components/PageHeader';
 
 const initialFormData = {
-  name: '',
-  email: '',
-  password: '',
-  confirmPassword: '',
+	name: '',
+	email: '',
+	password: '',
+	confirmPassword: '',
 };
 
 function UpdateProfilePage({ onAddMessage }) {
-  const navigate = useNavigate();
-  const [formData, setFormData] = useState(initialFormData);
-  const [userProfile, setUserProfile] = useState(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSendingVerification, setIsSendingVerification] = useState(false);
+	const navigate = useNavigate();
+	const [formData, setFormData] = useState(initialFormData);
+	const [userProfile, setUserProfile] = useState(null);
+	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [isSendingVerification, setIsSendingVerification] = useState(false);
 
-  useEffect(() => {
-    let isActive = true;
+	useEffect(() => {
+		let isActive = true;
 
-    const loadUserProfile = async () => {
-      try {
-        let profileResult = null;
+		const loadUserProfile = async () => {
+			try {
+				let profileResult = null;
 
-        if (!authTokenStore.hasAuthSession()) {
-          profileResult = await userService.hydrateAuthSession();
-        }
+				if (!authTokenStore.hasAuthSession()) {
+					profileResult = await userService.hydrateAuthSession();
+				}
 
-        if (!isActive) {
-          return;
-        }
+				if (!isActive) {
+					return;
+				}
 
-        if (!authTokenStore.hasAuthSession()) {
-          onAddMessage?.({
-            type: 'warning',
-            title: 'Not logged in',
-            content: 'Please login to access your profile.',
-          });
-          navigate('/', { replace: true });
-          return;
-        }
+				if (!authTokenStore.hasAuthSession()) {
+					onAddMessage?.({
+						type: 'warning',
+						title: 'Not logged in',
+						content: 'Please login to access your profile.',
+					});
+					navigate('/', { replace: true });
+					return;
+				}
 
-        const result = profileResult || (await userService.getProfile());
-        if (!isActive) {
-          return;
-        }
+				const result = profileResult || (await userService.getProfile());
+				if (!isActive) {
+					return;
+				}
 
-        setUserProfile(result?.user || null);
-        setFormData((prev) => ({
-          ...prev,
-          name: result?.user?.name || '',
-          email: result?.user?.email || '',
-        }));
-      } catch (err) {
-        if (!isActive) {
-          return;
-        }
+				setUserProfile(result?.user || null);
+				setFormData((prev) => ({
+					...prev,
+					name: result?.user?.name || '',
+					email: result?.user?.email || '',
+				}));
+			} catch (err) {
+				if (!isActive) {
+					return;
+				}
 
-        if (err instanceof Error && err.message === 'Unauthorized') {
-          onAddMessage?.({
-            type: 'warning',
-            title: 'Session expired',
-            content: 'Please login again to access your profile.',
-          });
-          navigate('/', { replace: true });
-          return;
-        }
+				if (err instanceof Error && err.message === 'Unauthorized') {
+					onAddMessage?.({
+						type: 'warning',
+						title: 'Session expired',
+						content: 'Please login again to access your profile.',
+					});
+					navigate('/', { replace: true });
+					return;
+				}
 
-        onAddMessage?.({
-          type: 'danger',
-          title: 'Unable to load profile',
-          content: err instanceof Error ? err.message : 'Unable to retrieve your profile details right now.',
-        });
-      }
-    };
+				onAddMessage?.({
+					type: 'danger',
+					title: 'Unable to load profile',
+					content: err instanceof Error ? err.message : 'Unable to retrieve your profile details right now.',
+				});
+			}
+		};
 
-    loadUserProfile();
+		loadUserProfile();
 
-    return () => {
-      isActive = false;
-    };
-  }, [navigate, onAddMessage]);
+		return () => {
+			isActive = false;
+		};
+	}, [navigate, onAddMessage]);
 
-  const handleChange = (event) => {
-    const { name, value } = event.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
+	const handleChange = (event) => {
+		const { name, value } = event.target;
+		setFormData((prev) => ({ ...prev, [name]: value }));
+	};
 
-  const handleSendVerificationEmail = async () => {
-    setIsSendingVerification(true);
-    try {
-      const result = await userService.resendVerifyEmail();
-      const successContent =
-        Array.isArray(result?.messages) && result.messages.length > 0
-          ? result.messages.join(' ')
-          : result?.message || 'Verification email has been sent.';
+	const handleSendVerificationEmail = async () => {
+		setIsSendingVerification(true);
+		try {
+			const result = await userService.resendVerifyEmail();
+			const successContent =
+				Array.isArray(result?.messages) && result.messages.length > 0
+					? result.messages.join(' ')
+					: result?.message || 'Verification email has been sent.';
 
-      onAddMessage?.({
-        type: 'success',
-        title: 'Verification email sent',
-        content: successContent,
-      });
-    } catch (err) {
-      onAddMessage?.({
-        type: 'danger',
-        title: 'Unable to send verification email',
-        content: err instanceof Error ? err.message : 'Unable to send verification email right now.',
-      });
-    } finally {
-      setIsSendingVerification(false);
-    }
-  };
+			onAddMessage?.({
+				type: 'success',
+				title: 'Verification email sent',
+				content: successContent,
+			});
+		} catch (err) {
+			onAddMessage?.({
+				type: 'danger',
+				title: 'Unable to send verification email',
+				content: err instanceof Error ? err.message : 'Unable to send verification email right now.',
+			});
+		} finally {
+			setIsSendingVerification(false);
+		}
+	};
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setIsSubmitting(true);
+	const handleSubmit = async (event) => {
+		event.preventDefault();
+		setIsSubmitting(true);
 
-    try {
-      const result = await userService.updateProfile(formData);
-      const successContent =
-        Array.isArray(result?.messages) && result.messages.length > 0
-          ? result.messages.join(' ')
-          : result?.message || 'Profile updated successfully.';
+		try {
+			const result = await userService.updateProfile(formData);
+			const successContent =
+				Array.isArray(result?.messages) && result.messages.length > 0
+					? result.messages.join(' ')
+					: result?.message || 'Profile updated successfully.';
 
-      onAddMessage?.({
-        type: 'success',
-        title: 'Profile updated',
-        content: successContent,
-      });
+			onAddMessage?.({
+				type: 'success',
+				title: 'Profile updated',
+				content: successContent,
+			});
 
-      setFormData((prev) => ({
-        ...prev,
-        password: '',
-        confirmPassword: '',
-      }));
+			setFormData((prev) => ({
+				...prev,
+				password: '',
+				confirmPassword: '',
+			}));
 
-      // Refresh the displayed profile data
-      const refreshed = await userService.getProfile();
-      setUserProfile(refreshed?.user || null);
-    } catch (err) {
-      if (err instanceof Error && err.message === 'Unauthorized') {
-        onAddMessage?.({
-          type: 'warning',
-          title: 'Session expired',
-          content: 'Please login again to update your profile.',
-        });
-        navigate('/', { replace: true });
-        return;
-      }
+			// Refresh the displayed profile data
+			const refreshed = await userService.getProfile();
+			setUserProfile(refreshed?.user || null);
+		} catch (err) {
+			if (err instanceof Error && err.message === 'Unauthorized') {
+				onAddMessage?.({
+					type: 'warning',
+					title: 'Session expired',
+					content: 'Please login again to update your profile.',
+				});
+				navigate('/', { replace: true });
+				return;
+			}
 
-      onAddMessage?.({
-        type: 'danger',
-        title: 'Update profile failed',
-        content: err instanceof Error ? err.message : 'Unable to update profile right now.',
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+			onAddMessage?.({
+				type: 'danger',
+				title: 'Update profile failed',
+				content: err instanceof Error ? err.message : 'Unable to update profile right now.',
+			});
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
 
-  const formattedCreatedDate = userProfile?.createdAt
-    ? new Intl.DateTimeFormat('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(new Date(userProfile.createdAt))
-    : 'N/A';
+	const formattedCreatedDate = userProfile?.createdAt
+		? new Intl.DateTimeFormat('en-GB', {
+			day: '2-digit',
+			month: 'short',
+			year: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit',
+		}).format(new Date(userProfile.createdAt))
+		: 'N/A';
 
-  const displayUserId = userProfile?._id || userProfile?.id || 'N/A';
-  const normalizedAccountStatus = userProfile?.status || 'Activated';
-  const isUnverified = normalizedAccountStatus === 'Unverified';
+	const displayUserId = userProfile?._id || userProfile?.id || 'N/A';
+	const normalizedAccountStatus = userProfile?.status || 'Activated';
+	const isUnverified = normalizedAccountStatus === 'Unverified';
 
-  const accountStatusMeta = {
-    Activated: {
-      icon: 'bi-check-circle-fill',
-      iconClass: 'text-success',
-      badgeClass: 'bg-success',
-      label: 'Activated',
-    },
-    Unverified: {
-      icon: 'bi-exclamation-circle-fill',
-      iconClass: 'text-warning',
-      badgeClass: 'bg-warning text-dark',
-      label: 'Unverified',
-    },
-    Deactivated: {
-      icon: 'bi-x-circle-fill',
-      iconClass: 'text-danger',
-      badgeClass: 'bg-danger',
-      label: 'Deactivated',
-    },
-  };
-  const resolvedAccountStatus = accountStatusMeta[normalizedAccountStatus] || accountStatusMeta.Activated;
+	const accountStatusMeta = {
+		Activated: {
+			icon: 'bi-check-circle-fill',
+			iconClass: 'text-success',
+			badgeClass: 'bg-success',
+			label: 'Activated',
+		},
+		Unverified: {
+			icon: 'bi-exclamation-circle-fill',
+			iconClass: 'text-warning',
+			badgeClass: 'bg-warning text-dark',
+			label: 'Unverified',
+		},
+		Deactivated: {
+			icon: 'bi-x-circle-fill',
+			iconClass: 'text-danger',
+			badgeClass: 'bg-danger',
+			label: 'Deactivated',
+		},
+	};
+	const resolvedAccountStatus = accountStatusMeta[normalizedAccountStatus] || accountStatusMeta.Activated;
 
-  return (
-    <main className="py-4">
-      <div className="container">
-        <PageHeader
-          title="Profile"
-          subtitle="Manage your name, email address and password."
-          className="mb-4"
-        />
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="row g-4">
-            <div className="col-lg-9">
-              <div className="card border-0 shadow-sm mb-4">
-                <div className="card-header">
-                  <h5 className="mb-0">
-                    <i className="bi bi-person-circle me-2"></i>Personal Information
-                  </h5>
-                </div>
-                <div className="card-body">
-                  <div className="form-group mb-3">
-                    <label className="form-label" htmlFor="update-profile-name">
-                      <i className="bi bi-person me-1 text-primary"></i>Full Name
-                    </label>
-                    <input
-                      id="update-profile-name"
-                      type="text"
-                      name="name"
-                      className="form-control"
-                      placeholder="Enter full name"
-                      value={formData.name}
-                      onChange={handleChange}
-                      required
-                    />
-                    <small className="text-muted">Your display name in the system</small>
-                  </div>
+	return (
+		<>
+			<BrowserTitle title="Profile" />
+			<main className="py-4">
+				<div className="container">
+					<PageHeader
+						title="Profile"
+						subtitle="Manage your name, email address and password."
+						className="mb-4"
+					/>
+					<form onSubmit={handleSubmit} noValidate>
+						<div className="row g-4">
+							<div className="col-lg-9">
+								<div className="card border-0 shadow-sm mb-4">
+									<div className="card-header">
+										<h5 className="mb-0">
+											<i className="bi bi-person-circle me-2"></i>Personal Information
+										</h5>
+									</div>
+									<div className="card-body">
+										<div className="form-group mb-3">
+											<label className="form-label" htmlFor="update-profile-name">
+												<i className="bi bi-person me-1 text-primary"></i>Full Name
+											</label>
+											<input
+												id="update-profile-name"
+												type="text"
+												name="name"
+												className="form-control"
+												placeholder="Enter full name"
+												value={formData.name}
+												onChange={handleChange}
+												required
+											/>
+											<small className="text-muted">Your display name in the system</small>
+										</div>
 
-                  <div className="form-group mb-0">
-                    <label className="form-label" htmlFor="update-profile-email">
-                      <i className="bi bi-envelope me-1 text-primary"></i>Email Address
-                    </label>
-                    <input
-                      id="update-profile-email"
-                      type="email"
-                      name="email"
-                      className="form-control"
-                      placeholder="Enter email address"
-                      value={formData.email}
-                      onChange={handleChange}
-                      required
-                    />
-                    <small className="text-muted">Used for login and notifications. Changing email requires verification.</small>
-                  </div>
-                </div>
-              </div>
+										<div className="form-group mb-0">
+											<label className="form-label" htmlFor="update-profile-email">
+												<i className="bi bi-envelope me-1 text-primary"></i>Email Address
+											</label>
+											<input
+												id="update-profile-email"
+												type="email"
+												name="email"
+												className="form-control"
+												placeholder="Enter email address"
+												value={formData.email}
+												onChange={handleChange}
+												required
+											/>
+											<small className="text-muted">Used for login and notifications. Changing email requires verification.</small>
+										</div>
+									</div>
+								</div>
 
-              <div className="card border-0 shadow-sm mb-4">
-                <div className="card-header">
-                  <h5 className="mb-0">
-                    <i className="bi bi-shield-lock me-2"></i>Change Password
-                  </h5>
-                </div>
-                <div className="card-body">
-                  <div className="row g-4">
-                    <div className="col-12 col-md-6">
-                      <label className="form-label" htmlFor="update-profile-password">
-                        <i className="bi bi-key me-1 text-primary"></i>New Password
-                      </label>
-                      <input
-                        id="update-profile-password"
-                        type="password"
-                        name="password"
-                        className="form-control"
-                        placeholder="Enter new password"
-                        value={formData.password}
-                        onChange={handleChange}
-                      />
-                      <small className="text-muted">Leave blank to keep current password</small>
-                    </div>
-                    <div className="col-12 col-md-6">
-                      <label className="form-label" htmlFor="update-profile-confirm-password">
-                        <i className="bi bi-key-fill me-1 text-primary"></i>Confirm Password
-                      </label>
-                      <input
-                        id="update-profile-confirm-password"
-                        type="password"
-                        name="confirmPassword"
-                        className="form-control"
-                        placeholder="Confirm new password"
-                        value={formData.confirmPassword}
-                        onChange={handleChange}
-                      />
-                      <small className="text-muted">Re-enter password to confirm</small>
-                    </div>
-                  </div>
+								<div className="card border-0 shadow-sm mb-4">
+									<div className="card-header">
+										<h5 className="mb-0">
+											<i className="bi bi-shield-lock me-2"></i>Change Password
+										</h5>
+									</div>
+									<div className="card-body">
+										<div className="row g-4">
+											<div className="col-12 col-md-6">
+												<label className="form-label" htmlFor="update-profile-password">
+													<i className="bi bi-key me-1 text-primary"></i>New Password
+												</label>
+												<input
+													id="update-profile-password"
+													type="password"
+													name="password"
+													className="form-control"
+													placeholder="Enter new password"
+													value={formData.password}
+													onChange={handleChange}
+												/>
+												<small className="text-muted">Leave blank to keep current password</small>
+											</div>
+											<div className="col-12 col-md-6">
+												<label className="form-label" htmlFor="update-profile-confirm-password">
+													<i className="bi bi-key-fill me-1 text-primary"></i>Confirm Password
+												</label>
+												<input
+													id="update-profile-confirm-password"
+													type="password"
+													name="confirmPassword"
+													className="form-control"
+													placeholder="Confirm new password"
+													value={formData.confirmPassword}
+													onChange={handleChange}
+												/>
+												<small className="text-muted">Re-enter password to confirm</small>
+											</div>
+										</div>
 
-                  <div className="alert alert-info mt-3 py-2 small mb-0">
-                    <i className="bi bi-info-circle me-1"></i>
-                    Leave password fields blank if you do not want to change your password.
-                  </div>
-                </div>
-              </div>
+										<div className="alert alert-info mt-3 py-2 small mb-0">
+											<i className="bi bi-info-circle me-1"></i>
+											Leave password fields blank if you do not want to change your password.
+										</div>
+									</div>
+								</div>
 
-              <div className="card border-0 shadow-sm mb-4">
-                <div className="card-body">
-                  <div className="d-flex justify-content-between align-items-center">
-                    <button
-                      type="button"
-                      className="btn btn-outline-secondary"
-                      onClick={() => navigate(-1)}
-                    >
-                      <i className="bi bi-arrow-left me-1"></i>Back
-                    </button>
-                    <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
-                      <i className="bi bi-save me-2"></i>
-                      {isSubmitting ? 'Updating...' : 'Save Changes'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
+								<div className="card border-0 shadow-sm mb-4">
+									<div className="card-body">
+										<div className="d-flex justify-content-between align-items-center">
+											<button
+												type="button"
+												className="btn btn-outline-secondary"
+												onClick={() => navigate(-1)}
+											>
+												<i className="bi bi-arrow-left me-1"></i>Back
+											</button>
+											<button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+												<i className="bi bi-save me-2"></i>
+												{isSubmitting ? 'Updating...' : 'Save Changes'}
+											</button>
+										</div>
+									</div>
+								</div>
+							</div>
 
-            <div className="col-lg-3">
-              <div className="card border-0 shadow-sm sticky-top" style={{ top: '20px' }}>
-                <div className="card-header bg-white">
-                  <h6 className="mb-0">
-                    <i className="bi bi-info-circle me-2"></i>Account Information
-                  </h6>
-                </div>
-                <div className="card-body">
-                  <div className="mb-3">
-                    <h6 className="text-muted small mb-2">USER ID</h6>
-                    <code className="small">{displayUserId}</code>
-                  </div>
+							<div className="col-lg-3">
+								<div className="card border-0 shadow-sm sticky-top" style={{ top: '20px' }}>
+									<div className="card-header bg-white">
+										<h6 className="mb-0">
+											<i className="bi bi-info-circle me-2"></i>Account Information
+										</h6>
+									</div>
+									<div className="card-body">
+										<div className="mb-3">
+											<h6 className="text-muted small mb-2">USER ID</h6>
+											<code className="small">{displayUserId}</code>
+										</div>
 
-                  <div className="mb-3">
-                    <h6 className="text-muted small mb-2">CREATED DATE</h6>
-                    <p className="mb-0 small">{formattedCreatedDate}</p>
-                  </div>
+										<div className="mb-3">
+											<h6 className="text-muted small mb-2">CREATED DATE</h6>
+											<p className="mb-0 small">{formattedCreatedDate}</p>
+										</div>
 
-                  <div className="mb-3">
-                    <h6 className="text-muted small mb-2">ACCOUNT STATUS</h6>
-                    <div className="text-center py-2">
-                      <i
-                        className={`bi ${resolvedAccountStatus.icon} ${resolvedAccountStatus.iconClass}`}
-                        style={{ fontSize: '2rem' }}
-                      ></i>
-                      <p className="mb-0 small mt-2">
-                        <span className={`badge ${resolvedAccountStatus.badgeClass}`}>
-                          {resolvedAccountStatus.label}
-                        </span>
-                      </p>
-                      {isUnverified && (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-warning mt-2"
-                          onClick={handleSendVerificationEmail}
-                          disabled={isSendingVerification}
-                        >
-                          <i className="bi bi-envelope-check me-1"></i>
-                          {isSendingVerification ? 'Sending...' : 'Send Verification Email'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
+										<div className="mb-3">
+											<h6 className="text-muted small mb-2">ACCOUNT STATUS</h6>
+											<div className="text-center py-2">
+												<i
+													className={`bi ${resolvedAccountStatus.icon} ${resolvedAccountStatus.iconClass}`}
+													style={{ fontSize: '2rem' }}
+												></i>
+												<p className="mb-0 small mt-2">
+													<span className={`badge ${resolvedAccountStatus.badgeClass}`}>
+														{resolvedAccountStatus.label}
+													</span>
+												</p>
+												{isUnverified && (
+													<button
+														type="button"
+														className="btn btn-sm btn-warning mt-2"
+														onClick={handleSendVerificationEmail}
+														disabled={isSendingVerification}
+													>
+														<i className="bi bi-envelope-check me-1"></i>
+														{isSendingVerification ? 'Sending...' : 'Send Verification Email'}
+													</button>
+												)}
+											</div>
+										</div>
 
-                  <hr />
+										<hr />
 
-                  <div className="mb-0">
-                    <h6 className="text-muted small mb-2">QUICK INFO</h6>
-                    <ul className="small text-muted ps-3 mb-0">
-                      <li className="mb-2">Email changes require clicking a link sent to the new email</li>
-                      <li className="mb-2">Password updates are applied securely</li>
-                      <li className="mb-0">Contact support if account details look incorrect</li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </form>
-      </div>
-    </main>
-  );
+										<div className="mb-0">
+											<h6 className="text-muted small mb-2">QUICK INFO</h6>
+											<ul className="small text-muted ps-3 mb-0">
+												<li className="mb-2">Email changes require clicking a link sent to the new email</li>
+												<li className="mb-2">Password updates are applied securely</li>
+												<li className="mb-0">Contact support if account details look incorrect</li>
+											</ul>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</form>
+				</div>
+			</main>
+		</>
+	);
 }
 
 export default UpdateProfilePage;
