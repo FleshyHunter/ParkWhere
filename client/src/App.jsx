@@ -6,6 +6,7 @@ import Messages from './components/Messages';
 import CarparkPanel from './pages/CarparkPanel';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
 import CarparksListingPage from './pages/CarparksListingPage';
+import FindCarpark from './pages/FindCarpark';
 import CreateUserPage from './pages/CreateUserPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
@@ -141,6 +142,7 @@ function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/carparks" element={<CarparksListingPage />} />
+          <Route path="/find-carpark" element={<FindCarpark />} />
           <Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
           <Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
           <Route path="/forgetpassword" element={<ForgotPasswordPage onAddMessage={addMessage} />} />

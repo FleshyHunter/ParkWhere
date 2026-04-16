@@ -3,6 +3,7 @@ import * as bootstrap from 'bootstrap';
 import { NavLink, useNavigate } from 'react-router-dom';
 import userService from '../../services/userService';
 import authTokenStore from '../../services/authTokenStore';
+import carparkKaki2Logo from '../../assets/CarparkKaki2.png';
 
 function readAuthenticatedState() {
   return authTokenStore.hasAuthSession();
@@ -186,7 +187,10 @@ function Navbar({ onAddMessage }) {
   return (
     <>
       <nav className="navbar navbar-expand-lg py-4">
-        <NavLink className="navbar-brand fw-bold" to="/">Carpark-Kaki</NavLink>
+        <NavLink className="navbar-brand fw-bold d-inline-flex align-items-center gap-2" to="/">
+          <img src={carparkKaki2Logo} alt="Carpark-Kaki logo" width="34" height="34" className="rounded" />
+          <span>Carpark-Kaki</span>
+        </NavLink>
         <button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
           <span className="navbar-toggler-icon"></span>
         </button>
@@ -194,6 +198,7 @@ function Navbar({ onAddMessage }) {
           <ul className="navbar-nav ms-auto">
             <li className="nav-item"><NavLink className={getNavClassName} to="/">Home</NavLink></li>
             <li className="nav-item"><NavLink className={getNavClassName} to="/carparks">Carparks</NavLink></li>
+            <li className="nav-item"><NavLink className={getNavClassName} to="/find-carpark">Find Carpark</NavLink></li>
             {!isAuthenticated && (
               <li className="nav-item"><NavLink className={getNavClassName} to="/createuser">Create User</NavLink></li>
             )}
