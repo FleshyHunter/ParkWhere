@@ -30,6 +30,8 @@ function buildUserFilter(searchQuery = '', roleFilter = '', statusFilter = '') {
 
     if (normalizedStatus === 'Activated') {
         filter.$and = [{ $or: [{ status: { $exists: false } }, { status: 'Activated' }] }];
+    } else if (normalizedStatus === 'Unverified') {
+        filter.status = 'Unverified';
     } else if (normalizedStatus === 'Deactivated') {
         filter.status = 'Deactivated';
     }
@@ -73,12 +75,11 @@ const getUsersHandlerJSON = async (req, res) => {
         const selectedRole = (req.query.role || '').trim().toLowerCase();
         const selectedStatus = (req.query.status || '').trim();
 
-        const { page, limit, skip } = parsePaginationParams(req.query);
+        const { page, limit } = parsePaginationParams(req.query);
         const listFilter = buildUserFilter(searchQuery, selectedRole, selectedStatus);
 
-        const [totalRecords, users, total, activated, deactivated, newThisMonth] = await Promise.all([
+        const [totalRecords, total, activated, deactivated, newThisMonth] = await Promise.all([
             User.countDocuments(listFilter),
-            User.find(listFilter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
             User.countDocuments({ deleted: null }),
             User.countDocuments({ deleted: null, $or: [{ status: { $exists: false } }, { status: 'Activated' }] }),
             User.countDocuments({ deleted: null, status: 'Deactivated' }),
@@ -92,17 +93,20 @@ const getUsersHandlerJSON = async (req, res) => {
         ]);
 
         const totalPages = Math.max(Math.ceil(totalRecords / limit), 1);
+        const safePage = Math.min(page, totalPages);
+        const skip = (safePage - 1) * limit;
+        const users = await User.find(listFilter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit);
 
         return res.status(200).json({
             users: users.map(sanitizeUser),
             stats: { total, activated, deactivated, newThisMonth },
             pagination: {
-                page,
+                page: safePage,
                 limit,
                 totalPages,
                 totalRecords,
-                hasPrev: page > 1,
-                hasNext: page < totalPages,
+                hasPrev: safePage > 1,
+                hasNext: safePage < totalPages,
             },
             searchQuery,
             selectedRole,
@@ -191,6 +195,7 @@ const updateUserHandlerJSON = async (req, res) => {
     try {
         const { id } = req.params;
         const { name, email, role, status } = req.body;
+        const isSelfEdit = req.user && req.user._id && req.user._id.toString() === id;
 
         if (!mongoose.Types.ObjectId.isValid(id)) {
             return res.status(400).json({ errors: ['Invalid user id.'] });
@@ -244,11 +249,11 @@ const updateUserHandlerJSON = async (req, res) => {
             updates.email = userData.email;
         }
 
-        if (role !== undefined) {
+        if (role !== undefined && !isSelfEdit) {
             updates.role = userData.role;
         }
 
-        if (status !== undefined) {
+        if (status !== undefined && !isSelfEdit) {
             updates.status = userData.status;
         }
 
@@ -277,6 +282,10 @@ const updateUserHandlerJSON = async (req, res) => {
             messages.push('Update email link sent to new email.');
         } else {
             messages.push('User updated successfully.');
+        }
+
+        if (isSelfEdit && (role !== undefined || status !== undefined)) {
+            messages.push('Your own role and account status cannot be changed from the admin panel.');
         }
 
         return res.status(200).json({ messages, user: sanitizeUser(user) });

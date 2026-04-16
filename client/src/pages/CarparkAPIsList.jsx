@@ -6,6 +6,7 @@ import reviewService from '../services/reviewService';
 import ReviewList from '../components/Reviews/ReviewList';
 import ReviewForm from '../components/Reviews/ReviewForm';
 import authTokenStore from '../services/authTokenStore';
+import PageHeader from '../components/PageHeader';
 
 function getAllColumns(items) {
   const keys = new Set();
@@ -31,7 +32,7 @@ function renderCellValue(value) {
   return String(value);
 }
 
-function CarparkPanel() {
+function CarparkAPIsList({ onAddMessage }) {
   const [ltaData, setLtaData] = useState({ lastUpdated: null, items: [] });
   const [hdbData, setHdbData] = useState({ lastUpdated: null, items: [] });
   const [ratesData, setRatesData] = useState({ lastUpdated: null, items: [] });
@@ -51,30 +52,31 @@ function CarparkPanel() {
   const [reviewsTarget, setReviewsTarget] = useState(null); // { carparkId, carparkSource, carparkName }
   const [reviewsData, setReviewsData] = useState(null);
   const [reviewsLoading, setReviewsLoading] = useState(false);
-  const [reviewsError, setReviewsError] = useState('');
   const [editingReview, setEditingReview] = useState(null);
   const currentUserId = authTokenStore.getAuthUserId();
   const hasAuthSession = authTokenStore.hasAuthSession();
 
+  const pushMessage = (type, title, content) => {
+    onAddMessage?.({ type, title, content });
+  };
+
   const loadReviews = useCallback(async (target) => {
     if (!target) return;
     setReviewsLoading(true);
-    setReviewsError('');
     try {
       const data = await reviewService.listForCarpark(target);
       setReviewsData(data);
     } catch (err) {
-      setReviewsError(err.message);
+      pushMessage('danger', 'Unable to load reviews', err instanceof Error ? err.message : 'Unable to load reviews right now.');
     } finally {
       setReviewsLoading(false);
     }
-  }, []);
+  }, [onAddMessage]);
 
   useEffect(() => {
     // Always clear stale state when the target changes (open, close, or switch carpark)
     // so reviews from carpark A never flash while loading carpark B.
     setReviewsData(null);
-    setReviewsError('');
     setEditingReview(null);
 
     if (reviewsTarget) {
@@ -82,7 +84,12 @@ function CarparkPanel() {
     }
   }, [reviewsTarget, loadReviews]);
 
-  const openReviews = (target) => setReviewsTarget(target);
+  const openReviews = (target) => {
+    if (!hasAuthSession) {
+      pushMessage('info', 'Login required', 'Log in to leave a review.');
+    }
+    setReviewsTarget(target);
+  };
   const closeReviews = () => setReviewsTarget(null);
 
   const handleReviewSaved = async () => {
@@ -96,7 +103,7 @@ function CarparkPanel() {
       await reviewService.remove(review._id);
       await loadReviews(reviewsTarget);
     } catch (err) {
-      setReviewsError(err.message);
+      pushMessage('danger', 'Delete review failed', err instanceof Error ? err.message : 'Unable to delete review right now.');
     }
   };
 
@@ -158,7 +165,6 @@ function CarparkPanel() {
 
   const loadLta = async () => {
     setLoading(true);
-    setError('');
     try {
       const data = await userService.getLTALiveCarparkAvailability();
       setLtaData({
@@ -167,7 +173,7 @@ function CarparkPanel() {
       });
       setActive('lta');
     } catch (err) {
-      setError(err.message);
+      pushMessage('danger', 'Load LTA data failed', err instanceof Error ? err.message : 'Unable to load LTA data right now.');
     } finally {
       setLoading(false);
     }
@@ -175,7 +181,6 @@ function CarparkPanel() {
 
   const loadHdb = async () => {
     setLoading(true);
-    setError('');
     try {
       const data = await userService.getHDBCarparkInformation();
       setHdbData({
@@ -184,7 +189,7 @@ function CarparkPanel() {
       });
       setActive('hdb');
     } catch (err) {
-      setError(err.message);
+      pushMessage('danger', 'Load HDB data failed', err instanceof Error ? err.message : 'Unable to load HDB data right now.');
     } finally {
       setLoading(false);
     }
@@ -192,7 +197,6 @@ function CarparkPanel() {
 
   const loadRates = async () => {
     setLoading(true);
-    setError('');
     try {
       const data = await userService.getCarparkRates();
       setRatesData({
@@ -201,7 +205,7 @@ function CarparkPanel() {
       });
       setActive('rates');
     } catch (err) {
-      setError(err.message);
+      pushMessage('danger', 'Load rates failed', err instanceof Error ? err.message : 'Unable to load carpark rates right now.');
     } finally {
       setLoading(false);
     }
@@ -209,7 +213,6 @@ function CarparkPanel() {
 
   const loadUraDb = async () => {
     setLoading(true);
-    setError('');
     try {
       const data = await userService.getURAParkingPlacesDB();
       setUraDbData({
@@ -218,7 +221,7 @@ function CarparkPanel() {
       });
       setActive('uradb');
     } catch (err) {
-      setError(err.message);
+      pushMessage('danger', 'Load URA data failed', err instanceof Error ? err.message : 'Unable to load URA data right now.');
     } finally {
       setLoading(false);
     }
@@ -326,82 +329,31 @@ function CarparkPanel() {
 
   return (
     <div className="container py-4">
-      <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
-        <div>
-          <h1 className="mb-1">Carpark APIs</h1>
-          <p className="text-muted mb-0">Query live and static carpark datasets from server cache and database.</p>
-        </div>
-        <div className="d-flex flex-wrap gap-2">
-          <button className="btn btn-primary" onClick={loadLta} disabled={loading}>
-            <i className="bi bi-lightning-charge-fill me-2"></i>
-            Load LTA Live
-          </button>
-          <button className="btn btn-outline-secondary" onClick={loadHdb} disabled={loading}>
-            <i className="bi bi-database me-2"></i>
-            Load HDB Data
-          </button>
-          <button className="btn btn-outline-secondary" onClick={loadRates} disabled={loading}>
-            <i className="bi bi-currency-dollar me-2"></i>
-            Load Rates Data
-          </button>
-          <button className="btn btn-outline-secondary" onClick={loadUraDb} disabled={loading}>
-            <i className="bi bi-database me-2"></i>
-            Load URA Data
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <div className="alert alert-danger" role="alert">
-          <strong>Error:</strong> {error}
-        </div>
-      )}
-
-      <div className="card shadow-sm mb-4">
-        <div className="card-body">
-          <div className="row g-3 align-items-end">
-            <div className="col-12 col-lg-6">
-              <label className="form-label">Search</label>
-              <input
-                className="form-control"
-                placeholder="Search by area / code / name"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            <div className="col-12 col-lg-6 d-flex flex-wrap gap-2">
-              <button
-                type="button"
-                className={`btn ${active === 'lta' ? 'btn-dark' : 'btn-outline-dark'}`}
-                onClick={() => setActive('lta')}
-              >
-                LTA ({ltaData.items.length})
-              </button>
-              <button
-                type="button"
-                className={`btn ${active === 'hdb' ? 'btn-dark' : 'btn-outline-dark'}`}
-                onClick={() => setActive('hdb')}
-              >
-                HDB ({hdbData.items.length})
-              </button>
-              <button
-                type="button"
-                className={`btn ${active === 'rates' ? 'btn-dark' : 'btn-outline-dark'}`}
-                onClick={() => setActive('rates')}
-              >
-                Rates ({ratesData.items.length})
-              </button>
-              <button
-                type="button"
-                className={`btn ${active === 'uradb' ? 'btn-dark' : 'btn-outline-dark'}`}
-                onClick={() => setActive('uradb')}
-              >
-                URA DB ({uraDbData.items.length})
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="Carpark APIs"
+        subtitle="Query live and static carpark datasets from server cache and database."
+        actions={(
+          <>
+            <button className="btn btn-primary" onClick={loadLta} disabled={loading}>
+              <i className="bi bi-lightning-charge-fill me-2"></i>
+              Load LTA Live
+            </button>
+            <button className="btn btn-outline-secondary" onClick={loadHdb} disabled={loading}>
+              <i className="bi bi-database me-2"></i>
+              Load HDB Data
+            </button>
+            <button className="btn btn-outline-secondary" onClick={loadRates} disabled={loading}>
+              <i className="bi bi-currency-dollar me-2"></i>
+              Load Rates Data
+            </button>
+            <button className="btn btn-outline-secondary" onClick={loadUraDb} disabled={loading}>
+              <i className="bi bi-database me-2"></i>
+              Load URA Data
+            </button>
+          </>
+        )}
+        className="mb-4"
+      />
 
       <div className="card shadow-sm mb-4">
         <div className="card-header bg-white d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2">
@@ -681,10 +633,6 @@ function CarparkPanel() {
                 <button type="button" className="btn-close" onClick={closeReviews}></button>
               </div>
               <div className="modal-body">
-                {reviewsError && (
-                  <div className="alert alert-danger py-2" role="alert">{reviewsError}</div>
-                )}
-
                 {hasAuthSession ? (
                   <ReviewForm
                     carparkId={reviewsTarget.carparkId}
@@ -694,12 +642,7 @@ function CarparkPanel() {
                     onSaved={handleReviewSaved}
                     onCancel={() => setEditingReview(null)}
                   />
-                ) : (
-                  <div className="alert alert-info py-2" role="alert">
-                    <i className="bi bi-info-circle me-2"></i>
-                    Log in to leave a review.
-                  </div>
-                )}
+                ) : null}
 
                 {reviewsLoading ? (
                   <div className="text-center py-4">
@@ -732,4 +675,4 @@ function CarparkPanel() {
   );
 }
 
-export default CarparkPanel;
+export default CarparkAPIsList;

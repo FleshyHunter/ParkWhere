@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import userService from '../services/userService';
 import authTokenStore from '../services/authTokenStore';
+import PageHeader from '../components/PageHeader';
 
 const initialFormData = {
   name: '',
@@ -199,6 +200,11 @@ function UpdateProfilePage({ onAddMessage }) {
   return (
     <main className="py-4">
       <div className="container">
+        <PageHeader
+          title="Profile"
+          subtitle="Manage your name, email address and password."
+          className="mb-4"
+        />
         <form onSubmit={handleSubmit} noValidate>
           <div className="row g-4">
             <div className="col-lg-9">

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
 import userService from '../services/userService';
+import PageHeader from '../components/PageHeader';
 
 const PAGE_SIZE = 24;
 
@@ -244,18 +245,19 @@ function CarparksListingPage() {
 
   return (
     <section className="py-4">
-      <div className="d-flex flex-column flex-lg-row justify-content-between align-items-start align-items-lg-center gap-3 mb-4">
-        <div>
-          <h1 className="mb-1">Carparks Listing</h1>
-          <p className="text-muted mb-0">Browse HDB and URA carparks with their latest lots reported from the live LTA feed.</p>
-        </div>
-        <div className="d-flex flex-wrap gap-2 align-items-center">
-          <span className="badge text-bg-light border">Updated: {formatLastUpdated(data.lastUpdated)}</span>
-          <button type="button" className="btn btn-primary" onClick={loadListings} disabled={loading}>
-            {loading ? 'Refreshing...' : 'Refresh Listings'}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Carparks Listing"
+        subtitle="Browse HDB and URA carparks with their latest lots reported from the live LTA feed."
+        actions={(
+          <>
+            <span className="badge text-bg-light border">Updated: {formatLastUpdated(data.lastUpdated)}</span>
+            <button type="button" className="btn btn-primary" onClick={loadListings} disabled={loading}>
+              {loading ? 'Refreshing...' : 'Refresh Listings'}
+            </button>
+          </>
+        )}
+        className="mb-4"
+      />
 
       <div className="row g-3 mb-4">
         <div className="col-12 col-md-4">

@@ -1,24 +1,25 @@
 import { useState } from 'react';
 import userService from '../services/userService';
+import PageHeader from '../components/PageHeader';
 
-function AuthPanel() {
+function AuthAPIsList({ onAddMessage }) {
   const [loginData, setLoginData] = useState({ email: '', password: '' });
   const [registerData, setRegisterData] = useState({ name: '', email: '', password: '', confirmPassword: '' });
   const [forgetEmail, setForgetEmail] = useState('');
   const [resetData, setResetData] = useState({ id: '', token: '', password: '', confirmPassword: '' });
   const [profile, setProfile] = useState(null);
-  const [status, setStatus] = useState({ type: '', message: '' });
   const [loading, setLoading] = useState(false);
 
-  const setSuccess = (message) => setStatus({ type: 'success', message });
-  const setError = (message) => setStatus({ type: 'danger', message });
+  const pushMessage = (type, title, content) => {
+    onAddMessage?.({ type, title, content });
+  };
 
-  const withLoading = async (action) => {
+  const withLoading = async (action, errorTitle) => {
     setLoading(true);
     try {
       await action();
     } catch (error) {
-      setError(error.message);
+      pushMessage('danger', errorTitle, error instanceof Error ? error.message : 'Something went wrong.');
     } finally {
       setLoading(false);
     }
@@ -28,51 +29,51 @@ function AuthPanel() {
     e.preventDefault();
     await withLoading(async () => {
       const result = await userService.register(registerData);
-      setSuccess(result?.message || 'Account created.');
-    });
+      pushMessage('success', 'Register successful', result?.message || 'Account created.');
+    }, 'Register failed');
   };
 
   const handleLogin = async (e) => {
     e.preventDefault();
     await withLoading(async () => {
       const result = await userService.login(loginData);
-      setSuccess(result?.message || 'Logged in.');
-    });
+      pushMessage('success', 'Login successful', result?.message || 'Logged in.');
+    }, 'Login failed');
   };
 
   const handleFetchProfile = async () => {
     await withLoading(async () => {
       const result = await userService.getProfile();
       setProfile(result?.user || null);
-      setSuccess('Profile fetched.');
-    });
+      pushMessage('success', 'Profile fetched', 'Profile fetched.');
+    }, 'Get profile failed');
   };
 
   const handleLogout = async () => {
     await withLoading(async () => {
       const result = await userService.logout();
       setProfile(null);
-      setSuccess(result?.message || 'Logged out.');
-    });
+      pushMessage('success', 'Logout successful', result?.message || 'Logged out.');
+    }, 'Logout failed');
   };
 
   const handleForgetPassword = async (e) => {
     e.preventDefault();
     await withLoading(async () => {
       const result = await userService.forgetPassword(forgetEmail);
-      setSuccess(result?.message || 'Reset token generated.');
+      pushMessage('success', 'Reset link requested', result?.message || 'Reset token generated.');
 
       if (result?.resetToken) {
         setResetData((prev) => ({ ...prev, token: result.resetToken }));
       }
-    });
+    }, 'Forget password failed');
   };
 
   const handleValidateReset = async () => {
     await withLoading(async () => {
       await userService.validateResetLink(resetData.id, resetData.token);
-      setSuccess('Reset token is valid.');
-    });
+      pushMessage('success', 'Reset link valid', 'Reset token is valid.');
+    }, 'Validate reset link failed');
   };
 
   const handleResetPassword = async (e) => {
@@ -84,24 +85,16 @@ function AuthPanel() {
         resetData.password,
         resetData.confirmPassword
       );
-      setSuccess(result?.messages?.join(' ') || 'Password reset successful.');
-    });
+      pushMessage('success', 'Password reset', result?.messages?.join(' ') || 'Password reset successful.');
+    }, 'Reset password failed');
   };
 
   return (
     <div className="container py-4">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <h1 className="mb-0">
-          <i className="bi bi-shield-lock-fill me-2"></i>
-          Auth API Playground
-        </h1>
-      </div>
-
-      {status.message && (
-        <div className={`alert alert-${status.type}`} role="alert">
-          {status.message}
-        </div>
-      )}
+      <PageHeader
+        title="Auth APIs"
+        className="mb-4"
+      />
 
       <div className="row g-4">
         <div className="col-12 col-lg-6">
@@ -174,4 +167,4 @@ function AuthPanel() {
   );
 }
 
-export default AuthPanel;
+export default AuthAPIsList;
