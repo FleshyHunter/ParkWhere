@@ -32,6 +32,41 @@ function renderCellValue(value) {
   return String(value);
 }
 
+function toFiniteNumber(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function toRadians(value) {
+  return (value * Math.PI) / 180;
+}
+
+function calculateDistanceKm(from, to) {
+  const earthRadiusKm = 6371;
+  const deltaLat = toRadians(to.lat - from.lat);
+  const deltaLng = toRadians(to.lng - from.lng);
+  const fromLat = toRadians(from.lat);
+  const toLat = toRadians(to.lat);
+
+  const a = Math.sin(deltaLat / 2) ** 2
+    + Math.cos(fromLat) * Math.cos(toLat) * Math.sin(deltaLng / 2) ** 2;
+
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return earthRadiusKm * c;
+}
+
+function formatDistance(distanceKm) {
+  if (!Number.isFinite(distanceKm)) {
+    return 'N/A';
+  }
+
+  if (distanceKm < 1) {
+    return `${Math.round(distanceKm * 1000)} m`;
+  }
+
+  return `${distanceKm.toFixed(2)} km`;
+}
+
 function CarparkAPIsList({ onAddMessage }) {
   const [ltaData, setLtaData] = useState({ lastUpdated: null, items: [] });
   const [hdbData, setHdbData] = useState({ lastUpdated: null, items: [] });
@@ -162,6 +197,84 @@ function CarparkAPIsList({ onAddMessage }) {
   const hdbColumns = useMemo(() => getAllColumns(hdbData.items), [hdbData.items]);
   const ratesColumns = useMemo(() => getAllColumns(ratesData.items), [ratesData.items]);
   const uraDbColumns = useMemo(() => getAllColumns(uraDbData.items), [uraDbData.items]);
+
+  const allMapPoints = useMemo(() => {
+    const ltaPointsById = new Map();
+
+    ltaData.items.forEach((item) => {
+      const id = String(item?.CarParkID || item?.carparkNo || '').trim();
+      const lat = toFiniteNumber(item?.Latitude);
+      const lng = toFiniteNumber(item?.Longitude);
+
+      if (!id || lat === null || lng === null) {
+        return;
+      }
+
+      const nextAvailability = toFiniteNumber(item?.AvailableLots);
+      const lotType = String(item?.LotType || '').trim().toUpperCase();
+      const existing = ltaPointsById.get(id);
+
+      if (!existing) {
+        ltaPointsById.set(id, {
+          id,
+          name: String(item?.Development || item?.Area || id),
+          source: 'LTA',
+          lat,
+          lng,
+          availability: nextAvailability,
+          lotType,
+        });
+        return;
+      }
+
+      if (existing.lotType !== 'C' && lotType === 'C') {
+        existing.availability = nextAvailability;
+        existing.lotType = lotType;
+      } else if (existing.availability === null && nextAvailability !== null) {
+        existing.availability = nextAvailability;
+      }
+    });
+
+    const uraPoints = uraDbData.items
+      .map((item) => {
+        const id = String(item?.ppCode || '').trim();
+        const lat = toFiniteNumber(item?.latitude);
+        const lng = toFiniteNumber(item?.longitude);
+
+        if (!id || lat === null || lng === null) {
+          return null;
+        }
+
+        return {
+          id,
+          name: String(item?.development || id),
+          source: 'URA',
+          lat,
+          lng,
+          availability: toFiniteNumber(item?.noCar),
+        };
+      })
+      .filter(Boolean);
+
+    return [
+      ...Array.from(ltaPointsById.values()).map(({ lotType, ...item }) => item),
+      ...uraPoints,
+    ];
+  }, [ltaData.items, uraDbData.items]);
+
+  const nearestCarparks = useMemo(() => {
+    if (!userLocation) {
+      return [];
+    }
+
+    return allMapPoints
+      .map((carpark) => ({
+        ...carpark,
+        distanceKm: calculateDistanceKm(userLocation, carpark),
+      }))
+      .sort((left, right) => left.distanceKm - right.distanceKm)
+      .slice(0, 8);
+  }, [allMapPoints, userLocation]);
 
   const loadLta = async () => {
     setLoading(true);
