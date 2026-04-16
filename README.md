@@ -1,8 +1,8 @@
-# 🚗 Carpark-Kaki
+# 🚗 ParkWhere
 
 **"LTA tells you if it's full. We tell you if it's tight."**
 
-Carpark-Kaki is a community-driven parking app designed for the Singaporean driver. While standard apps focus solely on real-time lot availability, we bridge the gap by providing "driver-intelligence"—crowdsourced reviews on ramp widths, lighting, and those notorious narrow corners.
+ParkWhere is a community-driven parking app designed for the Singaporean driver. While standard apps focus solely on real-time lot availability, we bridge the gap by providing "driver-intelligence"-crowdsourced reviews on ramp widths, lighting, and those notorious narrow corners.
 
 ## Commands
 #### Run server commands

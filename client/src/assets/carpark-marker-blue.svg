@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="64" viewBox="0 0 48 64" role="img" aria-label="Carpark marker blue">
+  <path fill="#2f78b7" d="M24 2c-11.6 0-21 9.4-21 21 0 15.5 16.2 26.7 20.1 38.9.2.7 1.2.7 1.4 0C28.8 49.7 45 38.5 45 23 45 11.4 35.6 2 24 2z"/>
+  <circle cx="24" cy="23" r="12" fill="#ffffff"/>
+  <text x="24" y="29" text-anchor="middle" font-size="20" font-family="Arial, Helvetica, sans-serif" font-weight="700" fill="#2f78b7">P</text>
+</svg>
