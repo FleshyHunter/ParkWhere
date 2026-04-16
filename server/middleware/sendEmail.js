@@ -7,7 +7,7 @@ async function sendEmail(to, subject, text) {
 
     try {
         const info = await transporter.sendMail({
-            from: `"Carpark-Kaki" <${process.env.GMAIL_ADDRESS}>`,
+            from: `"ParkWhere" <${process.env.GMAIL_ADDRESS}>`,
             to,
             subject,
             text,

@@ -124,7 +124,7 @@ const forgetPasswordHandlerJSON = async (req, res) => {
             resetUrl = `${process.env.FRONT_END_URL}/resetpassword/${user._id}/${resetToken}`;
 
             const resetPasswordEmail = buildResetPasswordEmail({ resetUrl });
-            void sendEmail(normalizedEmail, 'Carpark-Kaki - Reset Password', resetPasswordEmail);
+            void sendEmail(normalizedEmail, 'ParkWhere - Reset Password', resetPasswordEmail);
         }
 
         return res.status(200).json({
@@ -229,7 +229,7 @@ const createUserHandlerJSON = async (req, res) => {
             loginUrl: `${process.env.FRONT_END_URL}`,
             verifyUrl
         });
-        void sendEmail(user.email, 'Carpark-Kaki - Account Creation', accountCreationEmail);
+        void sendEmail(user.email, 'ParkWhere - Account Creation', accountCreationEmail);
 
         return res.status(201).json({ user: buildUserResponse(user) });
     } catch (error) {
@@ -312,7 +312,7 @@ const updateUserHandlerJSON = async (req, res) => {
                 oldEmail: user.email,
                 updateUrl: `${process.env.FRONT_END_URL}/changeemail/${user._id}/${token}`
             });
-            void sendEmail(userData.email, 'Carpark-Kaki - Update Email', changeEmailEmail);
+            void sendEmail(userData.email, 'ParkWhere - Update Email', changeEmailEmail);
             messages.push('Update email link sent to new email.');
         }
 
@@ -385,7 +385,7 @@ const resendVerifyEmailHandlerJSON = async (req, res) => {
             name: user.name,
             verifyUrl
         });
-        void sendEmail(user.email, 'Carpark-Kaki - Verify Email', verifyEmailEmail);
+        void sendEmail(user.email, 'ParkWhere - Verify Email', verifyEmailEmail);
 
         return res.status(200).json({
             messages: ['Verification email has been sent to your email address.']
