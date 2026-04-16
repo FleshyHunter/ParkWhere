@@ -9,7 +9,7 @@ function buildAccountCreationEmail({ name, email, password, loginUrl, verifyUrl 
     const lines = [
         `Hello ${name || 'there'},`,
         '',
-        'Welcome to Carpark-Kaki. Your account has been created successfully.',
+        'Welcome to ParkWhere. Your account has been created successfully.',
         '',
         'Account details:',
         `- Email: ${email}`,
@@ -36,7 +36,7 @@ function buildAccountCreationEmail({ name, email, password, loginUrl, verifyUrl 
     lines.push('If you did not expect this account, please contact the administrator immediately.');
     lines.push('');
     lines.push('Best regards,');
-    lines.push('Carpark-Kaki Team');
+    lines.push('ParkWhere Team');
 
     return buildEmailText(lines);
 }
@@ -45,7 +45,7 @@ function buildResetPasswordEmail({ resetUrl }) {
     return buildEmailText([
         'Hello,',
         '',
-        'We received a request to reset your Carpark-Kaki password.',
+        'We received a request to reset your ParkWhere password.',
         '',
         'Use the link below to set a new password:',
         resetUrl,
@@ -53,7 +53,7 @@ function buildResetPasswordEmail({ resetUrl }) {
         'If you did not request this, you can safely ignore this email.',
         '',
         'Best regards,',
-        'Carpark-Kaki Team'
+        'ParkWhere Team'
     ]);
 }
 
@@ -61,7 +61,7 @@ function buildChangeEmailEmail({ oldEmail, updateUrl }) {
     return buildEmailText([
         'Hello,',
         '',
-        `We received a request to update your Carpark-Kaki account of ${oldEmail} to use this email.`,
+        `We received a request to update your ParkWhere account of ${oldEmail} to use this email.`,
         '',
         'Use the link below to update your email to this email:',
         updateUrl,
@@ -69,7 +69,7 @@ function buildChangeEmailEmail({ oldEmail, updateUrl }) {
         'If you did not request this, you can safely ignore this email.',
         '',
         'Best regards,',
-        'Carpark-Kaki Team'
+        'ParkWhere Team'
     ]);
 }
 
@@ -77,13 +77,13 @@ function buildVerifyEmailEmail({ name, verifyUrl }) {
     return buildEmailText([
         `Hello ${name || 'there'},`,
         '',
-        'Please verify your Carpark-Kaki email address using the link below:',
+        'Please verify your ParkWhere email address using the link below:',
         verifyUrl,
         '',
         'If you did not request this, you can safely ignore this email.',
         '',
         'Best regards,',
-        'Carpark-Kaki Team'
+        'ParkWhere Team'
     ]);
 }
 
