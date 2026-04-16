@@ -183,7 +183,7 @@ const createUserHandlerJSON = async (req, res) => {
             password: generatedPassword,
             loginUrl: `${process.env.FRONT_END_URL}/login`,
         });
-        void sendEmail(user.email, 'Carpark-Kaki - Account Creation', accountCreationEmail);
+        void sendEmail(user.email, 'ParkWhere - Account Creation', accountCreationEmail);
 
         return res.status(201).json({ user: sanitizeUser(user) });
     } catch (error) {
@@ -266,7 +266,7 @@ const updateUserHandlerJSON = async (req, res) => {
                 oldEmail: user.email,
                 updateUrl: `${process.env.FRONT_END_URL}/changeemail/${user._id}/${token}`,
             });
-            void sendEmail(userData.email, 'Carpark-Kaki - Update Email', changeEmailEmail);
+            void sendEmail(userData.email, 'ParkWhere - Update Email', changeEmailEmail);
         }
 
         if (Object.keys(updates).length === 0) {

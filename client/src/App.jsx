@@ -6,6 +6,7 @@ import Messages from './components/Messages';
 import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
 import CarparksListingPage from './pages/CarparksListingPage';
+import FindCarpark from './pages/FindCarpark';
 import CreateUserPage from './pages/CreateUserPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
@@ -143,6 +144,7 @@ function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/carparks" element={<CarparksListingPage />} />
+          <Route path="/find-carpark" element={<FindCarpark />} />
           <Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
           <Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
           <Route path="/forgetpassword" element={<ForgotPasswordPage onAddMessage={addMessage} />} />
@@ -150,8 +152,8 @@ function App() {
           <Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
           <Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
           <Route path="/verifyemail/:id/:token" element={<VerifyEmailRouteHandler onAddMessage={addMessage} />} />
-          <Route path="/carpark" element={<CarparkAPIsList onAddMessage={addMessage} />} />
-          <Route path="/auth" element={<AuthAPIsList onAddMessage={addMessage} />} />
+          <Route path="/api/carparks" element={<CarparkAPIsList onAddMessage={addMessage} />} />
+          <Route path="/api/auth" element={<AuthAPIsList onAddMessage={addMessage} />} />
           <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><AdminUserList /></AdminRoute>} />
           <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage onAddMessage={addMessage} /></AdminRoute>} />
           <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />

@@ -1,51 +1,51 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import userService from '../services/userService';
 
 function VerifyEmailRouteHandler({ onAddMessage }) {
   const { id, token } = useParams();
   const navigate = useNavigate();
-  const [status, setStatus] = useState('pending');
-  const [message, setMessage] = useState('');
 
   useEffect(() => {
+    const requestKey = `verify-email-request:${id || 'missing'}:${token || 'missing'}`;
+    const successKey = `verify-email-success:${id || 'missing'}:${token || 'missing'}`;
+
+    if (sessionStorage.getItem(successKey) === '1') {
+      navigate('/', { replace: true });
+      return;
+    }
+
+    if (sessionStorage.getItem(requestKey) === 'in-progress') {
+      return;
+    }
+
     async function verify() {
+      sessionStorage.setItem(requestKey, 'in-progress');
+
       try {
         const result = await userService.verifyEmail({ userId: id, token });
-        setStatus('success');
-        setMessage(result?.messages?.[0] || 'Email verified successfully.');
-        onAddMessage?.({ type: 'success', title: 'Success', content: result?.messages?.[0] });
-        setTimeout(() => navigate('/auth'), 2500);
+        const successMessage = result?.messages?.[0] || 'Email verified successfully.';
+
+        sessionStorage.setItem(successKey, '1');
+        onAddMessage?.({ type: 'success', title: 'Success', content: successMessage });
+        navigate('/', { replace: true });
       } catch (err) {
-        setStatus('error');
-        setMessage(
+        const errorMessage =
           err?.response?.data?.errors?.[0] ||
           err?.response?.data?.messages?.[0] ||
-          'Verification link is invalid or has expired.'
-        );
-        onAddMessage?.({ type: 'danger', title: 'Verification Failed', content: message });
-        setTimeout(() => navigate('/auth'), 3500);
+          'Verification link is invalid or has expired.';
+
+        onAddMessage?.({ type: 'danger', title: 'Verification Failed', content: errorMessage });
+        navigate('/', { replace: true });
+      } finally {
+        sessionStorage.removeItem(requestKey);
       }
     }
-    verify();
-    // eslint-disable-next-line
-  }, [id, token]);
 
-  return (
-    <div className="container py-5 text-center">
-      {status === 'pending' && (
-        <>
-          <div className="spinner-border text-primary" role="status">
-            <span className="visually-hidden">Verifying...</span>
-          </div>
-          <div className="mt-3">Verifying your email...</div>
-        </>
-      )}
-      {status !== 'pending' && (
-        <div className={`alert ${status === 'success' ? 'alert-success' : 'alert-danger'}`}>{message}</div>
-      )}
-    </div>
-  );
+    verify();
+  }, [id, navigate, onAddMessage, token]);
+
+  return null;
 }
 
 export default VerifyEmailRouteHandler;

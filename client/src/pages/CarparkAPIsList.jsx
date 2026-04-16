@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import userService from '../services/userService';
 import reviewService from '../services/reviewService';
 import ReviewList from '../components/Reviews/ReviewList';
@@ -30,6 +32,41 @@ function renderCellValue(value) {
   return String(value);
 }
 
+function toFiniteNumber(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function toRadians(value) {
+  return (value * Math.PI) / 180;
+}
+
+function calculateDistanceKm(from, to) {
+  const earthRadiusKm = 6371;
+  const deltaLat = toRadians(to.lat - from.lat);
+  const deltaLng = toRadians(to.lng - from.lng);
+  const fromLat = toRadians(from.lat);
+  const toLat = toRadians(to.lat);
+
+  const a = Math.sin(deltaLat / 2) ** 2
+    + Math.cos(fromLat) * Math.cos(toLat) * Math.sin(deltaLng / 2) ** 2;
+
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return earthRadiusKm * c;
+}
+
+function formatDistance(distanceKm) {
+  if (!Number.isFinite(distanceKm)) {
+    return 'N/A';
+  }
+
+  if (distanceKm < 1) {
+    return `${Math.round(distanceKm * 1000)} m`;
+  }
+
+  return `${distanceKm.toFixed(2)} km`;
+}
+
 function CarparkAPIsList({ onAddMessage }) {
   const [ltaData, setLtaData] = useState({ lastUpdated: null, items: [] });
   const [hdbData, setHdbData] = useState({ lastUpdated: null, items: [] });
@@ -38,6 +75,13 @@ function CarparkAPIsList({ onAddMessage }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState('lta');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [userLocation, setUserLocation] = useState(null);
+  const [locationError, setLocationError] = useState('');
+  const [isLocating, setIsLocating] = useState(false);
+  const mapContainerRef = useRef(null);
+  const mapRef = useRef(null);
+  const markerLayerRef = useRef(null);
 
   // Reviews modal state
   const [reviewsTarget, setReviewsTarget] = useState(null); // { carparkId, carparkSource, carparkName }
@@ -154,6 +198,84 @@ function CarparkAPIsList({ onAddMessage }) {
   const ratesColumns = useMemo(() => getAllColumns(ratesData.items), [ratesData.items]);
   const uraDbColumns = useMemo(() => getAllColumns(uraDbData.items), [uraDbData.items]);
 
+  const allMapPoints = useMemo(() => {
+    const ltaPointsById = new Map();
+
+    ltaData.items.forEach((item) => {
+      const id = String(item?.CarParkID || item?.carparkNo || '').trim();
+      const lat = toFiniteNumber(item?.Latitude);
+      const lng = toFiniteNumber(item?.Longitude);
+
+      if (!id || lat === null || lng === null) {
+        return;
+      }
+
+      const nextAvailability = toFiniteNumber(item?.AvailableLots);
+      const lotType = String(item?.LotType || '').trim().toUpperCase();
+      const existing = ltaPointsById.get(id);
+
+      if (!existing) {
+        ltaPointsById.set(id, {
+          id,
+          name: String(item?.Development || item?.Area || id),
+          source: 'LTA',
+          lat,
+          lng,
+          availability: nextAvailability,
+          lotType,
+        });
+        return;
+      }
+
+      if (existing.lotType !== 'C' && lotType === 'C') {
+        existing.availability = nextAvailability;
+        existing.lotType = lotType;
+      } else if (existing.availability === null && nextAvailability !== null) {
+        existing.availability = nextAvailability;
+      }
+    });
+
+    const uraPoints = uraDbData.items
+      .map((item) => {
+        const id = String(item?.ppCode || '').trim();
+        const lat = toFiniteNumber(item?.latitude);
+        const lng = toFiniteNumber(item?.longitude);
+
+        if (!id || lat === null || lng === null) {
+          return null;
+        }
+
+        return {
+          id,
+          name: String(item?.development || id),
+          source: 'URA',
+          lat,
+          lng,
+          availability: toFiniteNumber(item?.noCar),
+        };
+      })
+      .filter(Boolean);
+
+    return [
+      ...Array.from(ltaPointsById.values()).map(({ lotType, ...item }) => item),
+      ...uraPoints,
+    ];
+  }, [ltaData.items, uraDbData.items]);
+
+  const nearestCarparks = useMemo(() => {
+    if (!userLocation) {
+      return [];
+    }
+
+    return allMapPoints
+      .map((carpark) => ({
+        ...carpark,
+        distanceKm: calculateDistanceKm(userLocation, carpark),
+      }))
+      .sort((left, right) => left.distanceKm - right.distanceKm)
+      .slice(0, 8);
+  }, [allMapPoints, userLocation]);
+
   const loadLta = async () => {
     setLoading(true);
     try {
@@ -218,6 +340,106 @@ function CarparkAPIsList({ onAddMessage }) {
     }
   };
 
+  const handleLocateUser = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation is not supported by this browser.');
+      return;
+    }
+
+    setIsLocating(true);
+    setLocationError('');
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setUserLocation({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        });
+        setIsLocating(false);
+      },
+      (geoError) => {
+        setLocationError(geoError.message || 'Unable to fetch your location.');
+        setIsLocating(false);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 60000,
+      },
+    );
+  };
+
+  useEffect(() => {
+    if (!mapContainerRef.current || mapRef.current) {
+      return undefined;
+    }
+
+    const map = L.map(mapContainerRef.current, {
+      zoomControl: true,
+    }).setView([1.3521, 103.8198], 11);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+
+    markerLayerRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      markerLayerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mapRef.current || !markerLayerRef.current) {
+      return;
+    }
+
+    const markers = markerLayerRef.current;
+    markers.clearLayers();
+
+    const bounds = [];
+
+    if (userLocation) {
+      L.circleMarker([userLocation.lat, userLocation.lng], {
+        radius: 8,
+        color: '#fd7e14',
+        fillColor: '#fd7e14',
+        fillOpacity: 0.9,
+      })
+        .bindPopup('You are here')
+        .addTo(markers);
+
+      bounds.push([userLocation.lat, userLocation.lng]);
+    }
+
+    nearestCarparks.forEach((carpark) => {
+      const markerColor = carpark.source === 'LTA' ? '#0d6efd' : '#198754';
+
+      L.circleMarker([carpark.lat, carpark.lng], {
+        radius: 7,
+        color: markerColor,
+        fillColor: markerColor,
+        fillOpacity: 0.8,
+      })
+        .bindPopup(
+          `<strong>${carpark.name}</strong><br/>${carpark.source} ${carpark.id}<br/>${formatDistance(carpark.distanceKm)} away`,
+        )
+        .addTo(markers);
+
+      bounds.push([carpark.lat, carpark.lng]);
+    });
+
+    if (bounds.length > 0) {
+      mapRef.current.fitBounds(bounds, {
+        padding: [28, 28],
+        maxZoom: 15,
+      });
+    }
+  }, [nearestCarparks, userLocation]);
+
   return (
     <div className="container py-4">
       <PageHeader
@@ -245,6 +467,92 @@ function CarparkAPIsList({ onAddMessage }) {
         )}
         className="mb-4"
       />
+
+      <div className="card shadow-sm mb-4">
+        <div className="card-header bg-white d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2">
+          <div>
+            <strong>Nearest Carparks Map</strong>
+            <div className="text-muted small">Plots your current location and up to 8 closest carparks with coordinates.</div>
+          </div>
+          <button type="button" className="btn btn-outline-success" onClick={handleLocateUser} disabled={isLocating}>
+            <i className="bi bi-geo-alt-fill me-2"></i>
+            {isLocating ? 'Locating...' : 'Use My Current Location'}
+          </button>
+        </div>
+        <div className="card-body">
+          {locationError && (
+            <div className="alert alert-danger py-2" role="alert">
+              {locationError}
+            </div>
+          )}
+
+          {!userLocation && (
+            <div className="alert alert-info py-2" role="alert">
+              Allow location access to see nearest carparks on the map.
+            </div>
+          )}
+
+          {allMapPoints.length === 0 && (
+            <div className="alert alert-warning py-2" role="alert">
+              Load LTA and/or URA datasets first to populate map coordinates.
+            </div>
+          )}
+
+          <div
+            ref={mapContainerRef}
+            className="border"
+            style={{
+              height: '360px',
+              borderRadius: '12px',
+              overflow: 'hidden',
+            }}
+          />
+
+          {userLocation && nearestCarparks.length > 0 && (
+            <div className="table-responsive mt-3">
+              <table className="table table-sm table-hover align-middle mb-0">
+                <thead className="table-light">
+                  <tr>
+                    <th>#</th>
+                    <th>Carpark</th>
+                    <th>Source</th>
+                    <th>Distance</th>
+                    <th>Lots</th>
+                    <th>Reviews</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {nearestCarparks.map((carpark, index) => (
+                    <tr key={`${carpark.source}-${carpark.id}-${index}`}>
+                      <td>{index + 1}</td>
+                      <td>{carpark.name}</td>
+                      <td>
+                        <span className={`badge ${carpark.source === 'LTA' ? 'text-bg-primary' : 'text-bg-success'}`}>
+                          {carpark.source}
+                        </span>
+                      </td>
+                      <td>{formatDistance(carpark.distanceKm)}</td>
+                      <td>{carpark.availability ?? 'N/A'}</td>
+                      <td>
+                        <button
+                          className="btn btn-sm btn-outline-primary"
+                          onClick={() => openReviews({
+                            carparkId: carpark.id,
+                            carparkSource: carpark.source,
+                            carparkName: carpark.name,
+                          })}
+                        >
+                          <i className="bi bi-chat-dots me-1"></i>Reviews
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
 
       {loading && (
         <div className="text-center py-5">

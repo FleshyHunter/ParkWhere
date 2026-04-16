@@ -3,6 +3,7 @@ import * as bootstrap from 'bootstrap';
 import { NavLink, useNavigate } from 'react-router-dom';
 import userService from '../../services/userService';
 import authTokenStore from '../../services/authTokenStore';
+import parkWhereLogo from '../../assets/ParkWhere.png';
 
 function readAuthenticatedState() {
   return authTokenStore.hasAuthSession();
@@ -196,7 +197,10 @@ function Navbar({ onAddMessage }) {
   return (
     <>
       <nav className="navbar navbar-expand-lg py-4">
-        <NavLink className="navbar-brand fw-bold" to="/">Carpark-Kaki</NavLink>
+        <NavLink className="navbar-brand fw-bold d-inline-flex align-items-center gap-2" to="/">
+          <img src={parkWhereLogo} alt="ParkWhere logo" width="34" height="34" className="rounded" />
+          <span>ParkWhere</span>
+        </NavLink>
         <button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
           <span className="navbar-toggler-icon"></span>
         </button>
@@ -204,6 +208,7 @@ function Navbar({ onAddMessage }) {
           <ul className="navbar-nav ms-auto">
             <li className="nav-item"><NavLink className={getNavClassName} to="/">Home</NavLink></li>
             <li className="nav-item"><NavLink className={getNavClassName} to="/carparks">Carparks</NavLink></li>
+            <li className="nav-item"><NavLink className={getNavClassName} to="/find-carpark">Find Carpark</NavLink></li>
             {!isAuthenticated && (
               <li className="nav-item"><NavLink className={getNavClassName} to="/createuser">Create User</NavLink></li>
             )}
@@ -246,8 +251,8 @@ function Navbar({ onAddMessage }) {
                 </ul>
               </li>
             )}
-            <li className="nav-item"><NavLink className={getNavClassName} to="/carpark">Carpark API Explorer</NavLink></li>
-            <li className="nav-item"><NavLink className={getNavClassName} to="/auth">Auth API Explorer</NavLink></li>
+            <li className="nav-item"><NavLink className={getNavClassName} to="/api/carparks">Carpark API Explorer</NavLink></li>
+            <li className="nav-item"><NavLink className={getNavClassName} to="/api/auth">Auth API Explorer</NavLink></li>
             {!isAuthenticated && (
               <li className="nav-item">
                 <button type="button" className="btn btn-link nav-link px-2" onClick={openLoginModal} ref={loginButtonRef}>Login</button>
