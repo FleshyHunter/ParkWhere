@@ -2,7 +2,7 @@ const AUTH_TOKEN_STORAGE_KEY = 'carpark-auth-token';
 const AUTH_USER_ID_STORAGE_KEY = 'carpark-auth-user';
 
 const canUseStorage = () => typeof window !== 'undefined' && Boolean(window.localStorage);
-
+//test
 const readStoredValue = (storageKey) => {
   if (!canUseStorage()) {
     return null;
@@ -15,7 +15,7 @@ const readStoredValue = (storageKey) => {
 
   return storedValue.trim();
 };
-
+// test
 const writeStoredValue = (storageKey, value) => {
   if (!canUseStorage()) {
     return;

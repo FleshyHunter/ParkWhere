@@ -1,10 +1,17 @@
 import { Link } from 'react-router-dom';
+import parkWhereLogo from '../assets/ParkWhere.png';
 
 function HomePage() {
   return (
     <main className="py-4">
       <div className="bg-primary text-white text-center rounded py-4">
-        <h1 className="display-5 fw-bold">Carpark-Kaki User Portal</h1>
+        <img
+          src={parkWhereLogo}
+          alt="ParkWhere logo"
+          className="img-fluid rounded mb-3"
+          style={{ maxWidth: '140px', height: 'auto' }}
+        />
+        <h1 className="display-5 fw-bold">ParkWhere User Portal</h1>
         <p className="lead mb-0">Manage your account, browse live carpark listings, and access carpark APIs.</p>
       </div>
 
