@@ -17,6 +17,7 @@ function shapeAppReview(reviewDoc, userDoc) {
         rating: r.rating,
         title: r.title || '',
         body: r.body,
+        tags: Array.isArray(r.tags) ? r.tags : [],
         createdAt: r.createdAt,
         updatedAt: r.updatedAt
     };

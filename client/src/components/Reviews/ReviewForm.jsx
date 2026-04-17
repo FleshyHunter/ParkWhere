@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import reviewService from '../../services/reviewService';
 import authTokenStore from '../../services/authTokenStore';
+import { REVIEW_TAGS, MAX_TAGS_PER_REVIEW } from './reviewTags';
 
-const EMPTY_FORM = { rating: 5, title: '', body: '' };
+const EMPTY_FORM = { rating: 5, title: '', body: '', tags: [] };
 
 function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSaved, onCancel }) {
   const [formData, setFormData] = useState(EMPTY_FORM);
@@ -18,6 +19,7 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
         rating: editingReview.rating || 5,
         title: editingReview.title || '',
         body: editingReview.body || '',
+        tags: Array.isArray(editingReview.tags) ? editingReview.tags : [],
       });
     } else {
       setFormData(EMPTY_FORM);
@@ -27,6 +29,19 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: name === 'rating' ? Number(value) : value }));
+  };
+
+  const toggleTag = (tag) => {
+    setFormData((prev) => {
+      const selected = prev.tags.includes(tag);
+      if (selected) {
+        return { ...prev, tags: prev.tags.filter((t) => t !== tag) };
+      }
+      if (prev.tags.length >= MAX_TAGS_PER_REVIEW) {
+        return prev;
+      }
+      return { ...prev, tags: [...prev.tags, tag] };
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -44,6 +59,7 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
           rating: formData.rating,
           title: formData.title,
           body: formData.body,
+          tags: formData.tags,
         });
       } else {
         await reviewService.create({
@@ -53,6 +69,7 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
           rating: formData.rating,
           title: formData.title,
           body: formData.body,
+          tags: formData.tags,
         });
       }
       setFormData(EMPTY_FORM);
@@ -123,6 +140,36 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
             required
           />
           <div className="form-text text-end">{formData.body.length} / 2000</div>
+        </div>
+
+        <div className="mb-3">
+          <div className="d-flex justify-content-between align-items-center mb-2">
+            <label className="form-label mb-0">
+              Tags <span className="text-muted small">(optional)</span>
+            </label>
+            <span className="text-muted small">
+              {formData.tags.length} / {MAX_TAGS_PER_REVIEW} selected
+            </span>
+          </div>
+          <div className="d-flex flex-wrap gap-2">
+            {REVIEW_TAGS.map((tag) => {
+              const selected = formData.tags.includes(tag);
+              const atCap = formData.tags.length >= MAX_TAGS_PER_REVIEW && !selected;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  className={`btn btn-sm ${selected ? 'btn-primary' : 'btn-outline-primary'}`}
+                  onClick={() => toggleTag(tag)}
+                  disabled={loading || !hasAuthSession || atCap}
+                  aria-pressed={selected}
+                >
+                  {selected && <i className="bi bi-check-lg me-1"></i>}
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="d-flex gap-2 justify-content-end">

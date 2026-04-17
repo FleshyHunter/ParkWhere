@@ -1,5 +1,19 @@
 const validator = require('validator');
 
+const REVIEW_TAGS = [
+    'Well-lit',
+    'Tight Parking',
+    'EV Charging',
+    'Family-Friendly',
+    'Sheltered',
+    'Clean',
+    'Spacious',
+    'Affordable',
+    'Killer Kerbs',
+    'Narrow Entrance'
+];
+const MAX_TAGS_PER_REVIEW = 5;
+
 function validateEmail(email) {
     return typeof email === 'string' && validator.isEmail(email);
 }
@@ -64,9 +78,39 @@ function validateUserFields(user) {
     return errors;
 }
 
+function validateTags(tags) {
+    const errors = [];
+
+    if (tags === undefined || tags === null) {
+        return errors;
+    }
+
+    if (!Array.isArray(tags)) {
+        errors.push('Tags must be an array.');
+        return errors;
+    }
+
+    if (tags.length > MAX_TAGS_PER_REVIEW) {
+        errors.push(`You can select at most ${MAX_TAGS_PER_REVIEW} tags.`);
+    }
+
+    const seen = new Set();
+    for (const tag of tags) {
+        if (typeof tag !== 'string' || !REVIEW_TAGS.includes(tag)) {
+            errors.push(`"${tag}" is not a valid tag.`);
+        } else if (seen.has(tag)) {
+            errors.push(`Tag "${tag}" is duplicated.`);
+        } else {
+            seen.add(tag);
+        }
+    }
+
+    return errors;
+}
+
 function validateReviewFields(review) {
     const errors = [];
-    const { carparkId, carparkSource, rating, body, title } = review;
+    const { carparkId, carparkSource, rating, body, title, tags } = review;
 
     if (typeof carparkId !== 'string' || validator.isEmpty((carparkId || '').trim())) {
         errors.push('A carparkId is required.');
@@ -92,6 +136,8 @@ function validateReviewFields(review) {
         errors.push('Review title must be at most 200 characters.');
     }
 
+    errors.push(...validateTags(tags));
+
     return errors;
 }
 
@@ -102,5 +148,8 @@ module.exports = {
     validateStatus,
     validatePassword,
     validateUserFields,
-    validateReviewFields
+    validateReviewFields,
+    validateTags,
+    REVIEW_TAGS,
+    MAX_TAGS_PER_REVIEW
 };
