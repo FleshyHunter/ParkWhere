@@ -1,3 +1,7 @@
+import { useState } from 'react';
+
+const KEYWORD_CHIPS = ['carpark', 'car park', 'parking'];
+
 function StarRating({ value }) {
   const v = Math.round(Number(value) || 0);
   return (
@@ -61,10 +65,23 @@ function ReviewList({
   onDelete,
   onAddReview,
 }) {
+  const [searchTerm, setSearchTerm] = useState('');
+
   const combined = [
     ...appReviews.map((r) => ({ ...r, source: 'app' })),
     ...googleReviews.map((r) => ({ ...r, source: 'google' })),
   ];
+
+  const filtered = searchTerm.trim()
+    ? combined.filter((r) => {
+        const term = searchTerm.toLowerCase();
+        return (
+          (r.body || '').toLowerCase().includes(term) ||
+          (r.title || '').toLowerCase().includes(term) ||
+          (r.userName || r.author || '').toLowerCase().includes(term)
+        );
+      })
+    : combined;
 
   return (
     <div>
@@ -93,19 +110,62 @@ function ReviewList({
         </div>
       </div>
 
-      {combined.length === 0 ? (
-        <div className="text-center py-4 text-muted">
-          <i className="bi bi-chat-dots display-6"></i>
-          <p className="mt-2 mb-0">No reviews yet. Be the first to leave one!</p>
-          {onAddReview && (
-            <button type="button" className="btn btn-sm btn-primary mt-3" onClick={onAddReview}>
-              <i className="bi bi-plus-circle me-1"></i>
-              Add Review
+      <div className="mb-3">
+        <div className="input-group mb-2">
+          <span className="input-group-text">
+            <i className="bi bi-search"></i>
+          </span>
+          <input
+            type="text"
+            className="form-control"
+            placeholder="Search reviews..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              className="btn btn-outline-secondary"
+              onClick={() => setSearchTerm('')}
+            >
+              <i className="bi bi-x-lg"></i>
             </button>
           )}
         </div>
+        <div className="d-flex flex-wrap gap-2">
+          {KEYWORD_CHIPS.map((keyword) => (
+            <button
+              key={keyword}
+              type="button"
+              className={`btn btn-sm ${searchTerm.toLowerCase() === keyword ? 'btn-primary' : 'btn-outline-primary'}`}
+              onClick={() => setSearchTerm(searchTerm.toLowerCase() === keyword ? '' : keyword)}
+            >
+              {keyword}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        combined.length === 0 ? (
+          <div className="text-center py-4 text-muted">
+            <i className="bi bi-chat-dots display-6"></i>
+            <p className="mt-2 mb-0">No reviews yet. Be the first to leave one!</p>
+            {onAddReview && (
+              <button type="button" className="btn btn-sm btn-primary mt-3" onClick={onAddReview}>
+                <i className="bi bi-plus-circle me-1"></i>
+                Add Review
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="text-center py-4 text-muted">
+            <i className="bi bi-search display-6"></i>
+            <p className="mt-2 mb-0">No reviews match your search.</p>
+          </div>
+        )
       ) : (
-        combined.map((r, idx) => (
+        filtered.map((r, idx) => (
           <ReviewItem
             key={r._id || r.externalId || `${r.source}-${idx}`}
             review={r}

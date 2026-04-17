@@ -6,6 +6,8 @@ const User = require('./user.models');
 const HDBCarparkInformation = require('./hdbCarparkInformation.models');
 const CarparkRates = require('./carparkRates.models');
 const URAParkingPlace = require('./uraParkingPlace.models');
+const LTACarpark = require('./ltaCarpark.models');
+const GenericCarpark = require('./genericcarpark.models');
 const fetchURAParkingPlaces = require('../middleware/fetchURAParkingPlaces');
 
 async function ensureMockAdminAccount() {
@@ -70,6 +72,21 @@ function parseNullableNumber(value) {
 
     const parsed = Number(value);
     return Number.isNaN(parsed) ? null : parsed;
+}
+
+function normalizeLTAString(value) {
+    const normalized = String(value || '').trim();
+    return normalized || null;
+}
+
+function normalizeLTACarparkCode(value) {
+    const normalized = normalizeLTAString(value);
+    return normalized ? normalized.toUpperCase() : null;
+}
+
+function normalizeLTAAgency(value) {
+    const normalized = normalizeLTAString(value);
+    return normalized ? normalized.toUpperCase() : null;
 }
 
 async function readCsvRecords(fileName) {
@@ -198,8 +215,120 @@ async function ensureURAParkingPlacesData() {
     console.log(`Inserted ${normalizedItems.length} URA parking place records.`);
 }
 
+async function syncLTACarparkData(items) {
+    if (!Array.isArray(items) || items.length === 0) {
+        return 0;
+    }
+
+    const ltaCarparkRecords = items
+        .filter((item) => normalizeLTAAgency(item?.Agency) === 'LTA' && normalizeLTACarparkCode(item?.CarParkID))
+        .map((item) => ({
+            CarParkID: normalizeLTACarparkCode(item?.CarParkID),
+            Area: normalizeLTAString(item?.Area),
+            Development: normalizeLTAString(item?.Development),
+            Agency: normalizeLTAAgency(item?.Agency),
+            Latitude: parseNullableNumber(item?.Latitude),
+            Longitude: parseNullableNumber(item?.Longitude)
+        }));
+
+    if (ltaCarparkRecords.length === 0) {
+        return 0;
+    }
+
+    await LTACarpark.bulkWrite(
+        ltaCarparkRecords.map((record) => ({
+            updateOne: {
+                filter: { CarParkID: record.CarParkID },
+                update: { $set: record },
+                upsert: true
+            }
+        })),
+        { ordered: false }
+    );
+
+    return ltaCarparkRecords.length;
+}
+
+async function cleanupGenericCarparkNullLinks() {
+    await GenericCarpark.updateMany(
+        { $and: [{ hdbCarparkInformationId: null }, { hdbCarparkInformationId: { $exists: true } }] },
+        { $unset: { hdbCarparkInformationId: 1 } }
+    );
+    await GenericCarpark.updateMany(
+        { $and: [{ uraParkingPlaceId: null }, { uraParkingPlaceId: { $exists: true } }] },
+        { $unset: { uraParkingPlaceId: 1 } }
+    );
+    await GenericCarpark.updateMany(
+        { $and: [{ ltaCarparkId: null }, { ltaCarparkId: { $exists: true } }] },
+        { $unset: { ltaCarparkId: 1 } }
+    );
+}
+
+async function syncGenericCarparkData(options = {}) {
+    const requestedSources = Array.isArray(options.sources) && options.sources.length > 0
+        ? new Set(options.sources)
+        : new Set(['HDB', 'URA', 'LTA']);
+
+    await cleanupGenericCarparkNullLinks();
+
+    const sourceConfigs = {
+        HDB: {
+            model: HDBCarparkInformation,
+            field: 'hdbCarparkInformationId'
+        },
+        URA: {
+            model: URAParkingPlace,
+            field: 'uraParkingPlaceId'
+        },
+        LTA: {
+            model: LTACarpark,
+            field: 'ltaCarparkId'
+        }
+    };
+
+    let syncedCount = 0;
+
+    for (const source of requestedSources) {
+        const config = sourceConfigs[source];
+
+        if (!config) {
+            continue;
+        }
+
+        const items = await config.model.find({}, { _id: 1 }).lean();
+        const ids = items.map((item) => item._id).filter(Boolean);
+
+        if (ids.length > 0) {
+            await GenericCarpark.bulkWrite(
+                ids.map((id) => ({
+                    updateOne: {
+                        filter: { [config.field]: id },
+                        update: { $set: { [config.field]: id } },
+                        upsert: true
+                    }
+                })),
+                { ordered: false }
+            );
+        }
+
+        if (ids.length > 0) {
+            await GenericCarpark.deleteMany({
+                [config.field]: { $exists: true, $nin: ids }
+            });
+        } else {
+            await GenericCarpark.deleteMany({ [config.field]: { $exists: true } });
+        }
+
+        syncedCount += ids.length;
+    }
+
+    return syncedCount;
+}
+
 module.exports = {
     ensureMockAdminAccount,
     ensureCarparkCsvData,
     ensureURAParkingPlacesData,
+    syncLTACarparkData,
+    syncGenericCarparkData,
 };
