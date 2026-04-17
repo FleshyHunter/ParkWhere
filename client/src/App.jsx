@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { HelmetProvider } from 'react-helmet-async';
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -21,149 +22,151 @@ import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
 
 function EditUserPage({ onAddMessage }) {
-  const navigate = useNavigate();
-  const { id } = useParams();
+	const navigate = useNavigate();
+	const { id } = useParams();
 
-  return (
-    <AdminUserForm
-      userId={id}
-      onAddMessage={onAddMessage}
-      onSuccess={(message) => {
-        if (message) {
-          onAddMessage?.(message);
-        }
-      }}
-      onCancel={() => navigate('/admin/users')}
-    />
-  );
+	return (
+		<AdminUserForm
+			userId={id}
+			onAddMessage={onAddMessage}
+			onSuccess={(message) => {
+				if (message) {
+					onAddMessage?.(message);
+				}
+			}}
+			onCancel={() => navigate('/admin/users')}
+		/>
+	);
 }
 
 function CreateUserAdminPage({ onAddMessage }) {
-  const navigate = useNavigate();
+	const navigate = useNavigate();
 
-  return (
-    <AdminUserForm
-      onAddMessage={onAddMessage}
-      onSuccess={() => navigate('/admin/users')}
-      onCancel={() => navigate('/admin/users')}
-    />
-  );
+	return (
+		<AdminUserForm
+			onAddMessage={onAddMessage}
+			onSuccess={() => navigate('/admin/users')}
+			onCancel={() => navigate('/admin/users')}
+		/>
+	);
 }
 
 function AdminRoute({ children, onAddMessage }) {
-  const [isLoading, setIsLoading] = useState(true);
-  const [isAuthorized, setIsAuthorized] = useState(false);
-  const hasNotifiedRef = useRef(false);
+	const [isLoading, setIsLoading] = useState(true);
+	const [isAuthorized, setIsAuthorized] = useState(false);
+	const hasNotifiedRef = useRef(false);
 
-  useEffect(() => {
-    let isMounted = true;
+	useEffect(() => {
+		let isMounted = true;
 
-    const checkAccess = async () => {
-      try {
-        const session = await userService.hydrateAuthSession();
-        const role = (session?.user?.role || '').toLowerCase();
+		const checkAccess = async () => {
+			try {
+				const session = await userService.hydrateAuthSession();
+				const role = (session?.user?.role || '').toLowerCase();
 
-        if (isMounted) {
-          setIsAuthorized(role === 'admin');
-        }
-      } catch {
-        if (isMounted) {
-          setIsAuthorized(false);
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    };
+				if (isMounted) {
+					setIsAuthorized(role === 'admin');
+				}
+			} catch {
+				if (isMounted) {
+					setIsAuthorized(false);
+				}
+			} finally {
+				if (isMounted) {
+					setIsLoading(false);
+				}
+			}
+		};
 
-    checkAccess();
+		checkAccess();
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+		return () => {
+			isMounted = false;
+		};
+	}, []);
 
-  useEffect(() => {
-    if (isLoading || isAuthorized || hasNotifiedRef.current) {
-      return;
-    }
+	useEffect(() => {
+		if (isLoading || isAuthorized || hasNotifiedRef.current) {
+			return;
+		}
 
-    onAddMessage?.({
-      type: 'danger',
-      title: 'Access denied',
-      content: 'You are not authorized to access admin pages.',
-    });
-    hasNotifiedRef.current = true;
-  }, [isLoading, isAuthorized, onAddMessage]);
+		onAddMessage?.({
+			type: 'danger',
+			title: 'Access denied',
+			content: 'You are not authorized to access admin pages.',
+		});
+		hasNotifiedRef.current = true;
+	}, [isLoading, isAuthorized, onAddMessage]);
 
-  if (isLoading) {
-    return (
-      <div className="container py-5 text-center">
-        <div className="spinner-border text-primary" role="status">
-          <span className="visually-hidden">Loading...</span>
-        </div>
-      </div>
-    );
-  }
+	if (isLoading) {
+		return (
+			<div className="container py-5 text-center">
+				<div className="spinner-border text-primary" role="status">
+					<span className="visually-hidden">Loading...</span>
+				</div>
+			</div>
+		);
+	}
 
-  if (!isAuthorized) {
-    return <Navigate to="/" replace />;
-  }
+	if (!isAuthorized) {
+		return <Navigate to="/" replace />;
+	}
 
-  return children;
+	return children;
 }
 
 function App() {
-  const [messages, setMessages] = useState([]);
+	const [messages, setMessages] = useState([]);
 
-  const addMessage = useCallback((message) => {
-    const id = typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+	const addMessage = useCallback((message) => {
+		const id = typeof crypto !== 'undefined' && crypto.randomUUID
+			? crypto.randomUUID()
+			: `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
-    setMessages((prev) => [
-      ...prev,
-      {
-        id,
-        canBeDismissed: true,
-        ...message,
-      },
-    ]);
-  }, []);
+		setMessages((prev) => [
+			...prev,
+			{
+				id,
+				canBeDismissed: true,
+				...message,
+			},
+		]);
+	}, []);
 
-  const dismissMessage = useCallback((id) => {
-    setMessages((prev) => prev.filter((message) => message.id !== id));
-  }, []);
+	const dismissMessage = useCallback((id) => {
+		setMessages((prev) => prev.filter((message) => message.id !== id));
+	}, []);
 
-  return (
-    <div className="container d-flex flex-column min-vh-100">
-      <Navbar onAddMessage={addMessage} />
-      <Messages messages={messages} onDismiss={dismissMessage} />
-      <main className="flex-grow-1">
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/carparks" element={<CarparksListingPage />} />
-          <Route path="/find-carpark" element={<FindCarpark />} />
-          <Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
-          <Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
-          <Route path="/forgetpassword" element={<ForgotPasswordPage onAddMessage={addMessage} />} />
-          <Route path="/updateprofile" element={<UpdateProfilePage onAddMessage={addMessage} />} />
-          <Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
-          <Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
-          <Route path="/verifyemail/:id/:token" element={<VerifyEmailRouteHandler onAddMessage={addMessage} />} />
-          <Route path="/api/carparks" element={<CarparkAPIsList onAddMessage={addMessage} />} />
-          <Route path="/api/auth" element={<AuthAPIsList onAddMessage={addMessage} />} />
-          <Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><AdminUserList /></AdminRoute>} />
-          <Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage onAddMessage={addMessage} /></AdminRoute>} />
-          <Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />
-          <Route path="/admin/reviews" element={<AdminRoute onAddMessage={addMessage}><AdminReviewList /></AdminRoute>} />
-          <Route path="*" element={<HomePage />} />
-        </Routes>
-      </main>
-      <Footer />
-    </div>
-  );
+	return (
+		<HelmetProvider>
+			<div className="container d-flex flex-column min-vh-100">
+				<Navbar onAddMessage={addMessage} />
+				<Messages messages={messages} onDismiss={dismissMessage} />
+				<main className="flex-grow-1">
+					<Routes>
+						<Route path="/" element={<HomePage />} />
+						<Route path="/carparks" element={<CarparksListingPage />} />
+						<Route path="/find-carpark" element={<FindCarpark />} />
+						<Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
+						<Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
+						<Route path="/forgetpassword" element={<ForgotPasswordPage onAddMessage={addMessage} />} />
+						<Route path="/updateprofile" element={<UpdateProfilePage onAddMessage={addMessage} />} />
+						<Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
+						<Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
+						<Route path="/verifyemail/:id/:token" element={<VerifyEmailRouteHandler onAddMessage={addMessage} />} />
+						<Route path="/api/carparks" element={<CarparkAPIsList onAddMessage={addMessage} />} />
+						<Route path="/api/auth" element={<AuthAPIsList onAddMessage={addMessage} />} />
+						<Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><AdminUserList /></AdminRoute>} />
+						<Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage onAddMessage={addMessage} /></AdminRoute>} />
+						<Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />
+						<Route path="/admin/reviews" element={<AdminRoute onAddMessage={addMessage}><AdminReviewList /></AdminRoute>} />
+						<Route path="*" element={<HomePage />} />
+					</Routes>
+				</main>
+				<Footer />
+			</div>
+		</HelmetProvider>
+	);
 }
 
 export default App;
