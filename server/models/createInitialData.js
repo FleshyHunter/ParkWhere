@@ -9,6 +9,7 @@ const URAParkingPlace = require('./uraParkingPlace.models');
 const LTACarpark = require('./ltaCarpark.models');
 const GenericCarpark = require('./genericcarpark.models');
 const fetchURAParkingPlaces = require('../middleware/fetchURAParkingPlaces');
+const syncCarparkRates = require('../services/rates/syncCarparkRates');
 
 async function ensureMockAdminAccount() {
     const mockAdminName = ('Admin').trim();
@@ -325,10 +326,23 @@ async function syncGenericCarparkData(options = {}) {
     return syncedCount;
 }
 
+async function syncCarparkRatesData() {
+    const summary = await syncCarparkRates();
+    const successfulProviders = summary.providerSummaries.filter((item) => item.status === 'success').length;
+    const failedProviders = summary.providerSummaries.filter((item) => item.status === 'failed').length;
+
+    console.log(
+        `[CarparkRatesSync] completed: providers_success=${successfulProviders}, providers_failed=${failedProviders}`
+    );
+
+    return summary;
+}
+
 module.exports = {
     ensureMockAdminAccount,
     ensureCarparkCsvData,
     ensureURAParkingPlacesData,
     syncLTACarparkData,
     syncGenericCarparkData,
+    syncCarparkRatesData
 };

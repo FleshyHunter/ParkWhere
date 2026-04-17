@@ -248,6 +248,20 @@ const userService = {
     return result.data;
   },
 
+  getCarparkRatesBulk: async (pairs = [], options = {}) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/rates/bulk`,
+      method: 'POST',
+      payload: {
+        pairs: Array.isArray(pairs) ? pairs : [],
+        compact: Boolean(options?.compact),
+        includeBestRateSummary: options?.includeBestRateSummary,
+        vehicleType: options?.vehicleType,
+      },
+    });
+    return result.data;
+  },
+
   getCarparkListings: async () => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/carpark/listings`,
