@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import userService from '../services/userService';
@@ -73,7 +73,6 @@ function toReviewSource(source) {
 function CarparkDetailsPage() {
   const { source = '', code = '' } = useParams();
   const location = useLocation();
-  const navigate = useNavigate();
   const normalizedSource = decodeURIComponent(source).toUpperCase();
   const normalizedCode = decodeURIComponent(code).toUpperCase();
 
@@ -86,6 +85,8 @@ function CarparkDetailsPage() {
   const [reviewsData, setReviewsData] = useState(null);
   const [editingReview, setEditingReview] = useState(null);
   const [showReviewForm, setShowReviewForm] = useState(false);
+  const [loginPrompt, setLoginPrompt] = useState(false);
+  const [reviewToDelete, setReviewToDelete] = useState(null);
   const currentUserId = authTokenStore.getAuthUserId();
   const [hasAuthSession, setHasAuthSession] = useState(() => authTokenStore.hasAuthSession());
 
@@ -169,21 +170,35 @@ function CarparkDetailsPage() {
     await loadReviews();
   };
 
-  const handleReviewDelete = async (review) => {
-    if (!window.confirm('Delete your review?')) {
-      return;
+  const handleReviewDelete = (review) => {
+    setReviewToDelete(review);
+    const modalEl = document.getElementById('DeleteReviewModal');
+    if (modalEl) {
+      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+      modal.show();
     }
+  };
 
+  const confirmReviewDelete = async () => {
+    if (!reviewToDelete) return;
     try {
-      await reviewService.remove(review._id);
+      await reviewService.remove(reviewToDelete._id);
       await loadReviews();
     } catch (err) {
       setReviewsError(err instanceof Error ? err.message : 'Unable to delete review.');
+    } finally {
+      setReviewToDelete(null);
+      const modalEl = document.getElementById('DeleteReviewModal');
+      if (modalEl) {
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.hide();
+      }
     }
   };
 
   const syncAuthSession = useCallback(() => {
     setHasAuthSession(authTokenStore.hasAuthSession());
+    setLoginPrompt(false);
   }, []);
 
   useEffect(() => {
@@ -194,20 +209,13 @@ function CarparkDetailsPage() {
     };
   }, [syncAuthSession]);
 
-  const handleRequireLogin = () => {
-    const loginModalElement = document.getElementById('LoginModal');
-    if (loginModalElement) {
-      const modal = bootstrap.Modal.getOrCreateInstance(loginModalElement);
-      const handleHidden = () => {
-        syncAuthSession();
-        loginModalElement.removeEventListener('hidden.bs.modal', handleHidden);
-      };
-      loginModalElement.addEventListener('hidden.bs.modal', handleHidden);
-      modal.show();
-      return;
-    }
-    navigate('/auth');
-  };
+  useEffect(() => {
+    const modalEl = document.getElementById('DeleteReviewModal');
+    if (!modalEl) return;
+    const handleHidden = () => setReviewToDelete(null);
+    modalEl.addEventListener('hidden.bs.modal', handleHidden);
+    return () => modalEl.removeEventListener('hidden.bs.modal', handleHidden);
+  }, []);
 
   const attributeEntries = useMemo(() => {
     if (!item?.attributes || typeof item.attributes !== 'object') {
@@ -413,13 +421,13 @@ function CarparkDetailsPage() {
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <h2 className="h5 mb-0">Reviews</h2>
                   <div className="d-flex align-items-center gap-2">
-                    
+
                     <button
                       type="button"
                       className="btn btn-sm btn-primary"
                       onClick={() => {
                         if (!authTokenStore.hasAuthSession()) {
-                          handleRequireLogin();
+                          setLoginPrompt(true);
                           return;
                         }
                         syncAuthSession();
@@ -432,6 +440,19 @@ function CarparkDetailsPage() {
                     </button>
                   </div>
                 </div>
+
+                {loginPrompt && !hasAuthSession && (
+                  <div className="alert alert-warning py-2 mt-2 mb-3" role="alert">
+                    Please log in first.
+                  </div>
+                )}
+
+                {!hasAuthSession && (
+                  <div className="alert alert-info py-2 mb-3" role="alert">
+                    <i className="bi bi-info-circle me-2"></i>
+                    Login to write a review.
+                  </div>
+                )}
 
                 {reviewsError && (
                   <div className="alert alert-danger py-2" role="alert">
@@ -477,7 +498,7 @@ function CarparkDetailsPage() {
                       onDelete={handleReviewDelete}
                       onAddReview={() => {
                         if (!authTokenStore.hasAuthSession()) {
-                          handleRequireLogin();
+                          setLoginPrompt(true);
                           return;
                         }
                         syncAuthSession();
@@ -492,6 +513,26 @@ function CarparkDetailsPage() {
           </div>
         </div>
       )}
+
+      <div className="modal fade" id="DeleteReviewModal" tabIndex="-1" aria-labelledby="DeleteReviewModalLabel" aria-hidden="true">
+        <div className="modal-dialog modal-dialog-centered">
+          <div className="modal-content">
+            <div className="modal-header">
+              <h5 className="modal-title" id="DeleteReviewModalLabel">Delete Review</h5>
+              <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div className="modal-body">
+              <p className="mb-0">Are you sure you want to delete your review? This action cannot be undone.</p>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+              <button type="button" className="btn btn-danger" onClick={confirmReviewDelete}>
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
     </section>
   );
