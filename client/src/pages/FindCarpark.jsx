@@ -320,6 +320,13 @@ async function searchSingaporeLocations(query) {
     .map((item) => {
       const lat = toFiniteNumber(item?.lat);
       const lng = toFiniteNumber(item?.lon);
+      const displayName = String(item?.display_name || 'Unknown location').trim();
+      const displayNameParts = displayName
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean);
+      const name = String(item?.name || displayNameParts[0] || 'Unknown location').trim();
+      const address = displayNameParts.length > 1 ? displayNameParts.slice(1).join(', ') : displayName;
 
       if (lat === null || lng === null) {
         return null;
@@ -327,7 +334,9 @@ async function searchSingaporeLocations(query) {
 
       return {
         id: String(item?.place_id || `${lat}-${lng}`),
-        label: String(item?.display_name || 'Unknown location'),
+        label: displayName,
+        name,
+        address,
         lat,
         lng,
       };
@@ -349,6 +358,8 @@ function FindCarpark() {
   const [searchResults, setSearchResults] = useState([]);
   const [searchError, setSearchError] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+  const [isSearchInputFocused, setIsSearchInputFocused] = useState(false);
+  const [isAutocompleteLoading, setIsAutocompleteLoading] = useState(false);
 
   const [selectedCarparkId, setSelectedCarparkId] = useState('');
   const [hasUserSelectedCarpark, setHasUserSelectedCarpark] = useState(false);
@@ -364,6 +375,7 @@ function FindCarpark() {
   const markerLayerRef = useRef(null);
   const routeLayerRef = useRef(null);
   const markerByIdRef = useRef(new Map());
+  const searchInputWrapperRef = useRef(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -573,6 +585,10 @@ function FindCarpark() {
   const handlePickSearchResult = (result) => {
     setHasUserSelectedCarpark(false);
     setSelectedCarparkId('');
+    setSearchError('');
+    setSearchQuery(result.label);
+    setSearchResults([]);
+    setIsSearchInputFocused(false);
     setReferencePoint({
       lat: result.lat,
       lng: result.lng,
@@ -580,6 +596,57 @@ function FindCarpark() {
       source: 'search',
     });
   };
+
+  useEffect(() => {
+    const normalizedQuery = searchQuery.trim();
+    if (normalizedQuery.length < 2) {
+      setSearchResults([]);
+      setIsAutocompleteLoading(false);
+      return undefined;
+    }
+
+    let isCancelled = false;
+    const timeoutId = setTimeout(async () => {
+      setIsAutocompleteLoading(true);
+
+      try {
+        const results = await searchSingaporeLocations(normalizedQuery);
+        if (!isCancelled) {
+          setSearchResults(results);
+        }
+      } catch {
+        if (!isCancelled) {
+          setSearchResults([]);
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsAutocompleteLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (!searchInputWrapperRef.current) {
+        return;
+      }
+
+      if (!searchInputWrapperRef.current.contains(event.target)) {
+        setIsSearchInputFocused(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   useEffect(() => {
     if (!referencePoint || !nearestCarparks.length) {
@@ -870,12 +937,41 @@ function FindCarpark() {
                     height="36"
                     className="flex-shrink-0"
                   />
-                  <input
-                    className="form-control"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder="Search location, e.g. Orchard Road or Changi Airport"
-                  />
+                  <div className="position-relative flex-grow-1" ref={searchInputWrapperRef}>
+                    <input
+                      className="form-control"
+                      value={searchQuery}
+                      onChange={(event) => {
+                        setSearchQuery(event.target.value);
+                        setSearchError('');
+                      }}
+                      onFocus={() => setIsSearchInputFocused(true)}
+                      placeholder="Search location, e.g. Orchard Road or Changi Airport"
+                    />
+                    {isSearchInputFocused && searchQuery.trim().length >= 2 && (
+                      <div className="position-absolute top-100 start-0 end-0 mt-1" style={{ zIndex: 1060 }}>
+                        <div className="list-group shadow-sm">
+                          {isAutocompleteLoading && (
+                            <div className="list-group-item text-muted small">Searching locations...</div>
+                          )}
+                          {!isAutocompleteLoading && searchResults.map((result) => (
+                            <button
+                              key={result.id}
+                              type="button"
+                              className="list-group-item list-group-item-action text-start"
+                              onClick={() => handlePickSearchResult(result)}
+                            >
+                              <div className="fw-semibold">{result.name}</div>
+                              <div className="small text-muted">{result.address}</div>
+                            </button>
+                          ))}
+                          {!isAutocompleteLoading && searchResults.length === 0 && (
+                            <div className="list-group-item text-muted small">No matching location found in Singapore.</div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <button type="submit" className="btn btn-primary" disabled={isSearching || loading}>
                   {isSearching ? 'Searching...' : 'Search Location'}
@@ -911,23 +1007,6 @@ function FindCarpark() {
             </div>
           )}
 
-          {searchResults.length > 1 && (
-            <div className="mt-3">
-              <div className="small text-muted mb-2">Other matching locations:</div>
-              <div className="d-flex flex-wrap gap-2">
-                {searchResults.slice(1).map((result) => (
-                  <button
-                    key={result.id}
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary"
-                    onClick={() => handlePickSearchResult(result)}
-                  >
-                    {result.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
