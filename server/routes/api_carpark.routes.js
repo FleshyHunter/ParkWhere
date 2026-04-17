@@ -3,23 +3,23 @@ const router = express.Router();
 const {
 	getLTALiveCarparkAvailabilityHandler,
 	getHDBCarparkInformationHandler,
-	getCarparkRatesHandler,
+	getLTARawCarparkRatesHandler,
+	getURARawCarparkRatesHandler,
 	getURAParkingPlacesDBHandler,
 	getCombinedCarparkListingsHandler,
-	getCarparkRatesBySourceAndCodeHandler,
-	getCarparkRatesBulkHandler,
+	getCarparkDetailsHandler,
 } = require('../handlers/api_carpark.handlers');
 
 router.get('/LTALiveCarparkAvailability', getLTALiveCarparkAvailabilityHandler);
 
 router.get('/HDBCarparkInformation', getHDBCarparkInformationHandler);
 
-router.get('/CarparkRates', getCarparkRatesHandler);
+router.get('/rates/raw/lta', getLTARawCarparkRatesHandler);
+router.get('/rates/raw/ura', getURARawCarparkRatesHandler);
 
 router.get('/URAParkingPlaces', getURAParkingPlacesDBHandler);
 
 router.get('/listings', getCombinedCarparkListingsHandler);
-router.get('/rates/:source/:code', getCarparkRatesBySourceAndCodeHandler);
-router.post('/rates/bulk', getCarparkRatesBulkHandler);
+router.get('/details/:source/:code', getCarparkDetailsHandler);
 
 module.exports = router;

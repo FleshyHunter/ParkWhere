@@ -126,7 +126,7 @@ function CarparksListingPage() {
     const parsedLotType = params.get('lotType');
     return {
       query: params.get('q') || '',
-      sourceFilter: parsedSource === 'HDB' || parsedSource === 'URA' ? parsedSource : 'ALL',
+      sourceFilter: parsedSource === 'HDB' || parsedSource === 'URA' || parsedSource === 'LTA' ? parsedSource : 'ALL',
       liveOnly: params.get('live') === '1',
       areaFilter: params.get('area') || 'ALL',
       shortTermFilter: params.get('shortTerm') || 'ALL',
@@ -355,7 +355,7 @@ function CarparksListingPage() {
     <section className="py-4">
       <PageHeader
         title="Carparks Listing"
-        subtitle="Browse HDB and URA carparks with their latest lots reported from the live LTA feed."
+        subtitle="Browse HDB, URA, and LTA carparks using the generic carpark registry and latest live availability."
         actions={(
           <>
             <span className="badge text-bg-light border">Updated: {formatLastUpdated(data.lastUpdated)}</span>
@@ -379,8 +379,8 @@ function CarparksListingPage() {
         <div className="col-12 col-md-4">
           <div className="card h-100 shadow-sm">
             <div className="card-body">
-              <p className="text-muted text-uppercase small mb-2">HDB / URA split</p>
-              <h2 className="h3 mb-0">{data.summary?.hdbItems ?? 0} / {data.summary?.uraItems ?? 0}</h2>
+              <p className="text-muted text-uppercase small mb-2">HDB / URA / LTA split</p>
+              <h2 className="h3 mb-0">{data.summary?.hdbItems ?? 0} / {data.summary?.uraItems ?? 0} / {data.summary?.ltaItems ?? 0}</h2>
             </div>
           </div>
         </div>
@@ -416,6 +416,7 @@ function CarparksListingPage() {
                 <option value="ALL">All sources</option>
                 <option value="HDB">HDB</option>
                 <option value="URA">URA</option>
+                <option value="LTA">LTA</option>
               </select>
             </div>
             <div className="col-12 col-md-6 col-lg-3">
@@ -529,7 +530,7 @@ function CarparksListingPage() {
                         <div className="fw-semibold">{item.title}</div>
                       </td>
                       <td>
-                        <span className={`badge ${item.source === 'HDB' ? 'text-bg-primary' : 'text-bg-dark'}`}>
+                        <span className={`badge ${item.source === 'HDB' ? 'text-bg-primary' : item.source === 'URA' ? 'text-bg-dark' : 'text-bg-success'}`}>
                           {item.source}
                         </span>
                       </td>
@@ -540,30 +541,13 @@ function CarparksListingPage() {
                         </span>
                       </td>
                       <td>
-                        <div className="d-flex flex-column gap-2">
-                          <div className="small text-muted">
-                            {item.source === 'HDB' ? (
-                              <>
-                                <div>Short-term: {item.attributes?.shortTermParking || 'N/A'}</div>
-                                <div>Night parking: {item.attributes?.nightParking || 'N/A'}</div>
-                              </>
-                            ) : (
-                              <>
-                                <div>Heavy vehicle lots: {item.attributes?.heavyVehicleLots ?? 'N/A'}</div>
-                                <div>Motorcycle lots: {item.attributes?.motorcycleLots ?? 'N/A'}</div>
-                              </>
-                            )}
-                          </div>
-                          <div>
-                            <Link
-                              className="btn btn-sm btn-outline-primary"
-                              to={`/carparks/${encodeURIComponent(item.source)}/${encodeURIComponent(item.code)}`}
-                              state={{ fromCarparksSearch: location.search }}
-                            >
-                              View details
-                            </Link>
-                          </div>
-                        </div>
+                        <Link
+                          className="btn btn-sm btn-outline-primary"
+                          to={`/carparks/${encodeURIComponent(item.source)}/${encodeURIComponent(item.code)}`}
+                          state={{ fromCarparksSearch: location.search }}
+                        >
+                          View details
+                        </Link>
                       </td>
                     </tr>
                   ))}

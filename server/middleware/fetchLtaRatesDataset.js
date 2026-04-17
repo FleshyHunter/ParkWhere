@@ -10,7 +10,7 @@ function normalizeRateField(value) {
 }
 
 async function fetchLtaRatesDataset() {
-    const csvPath = path.join(__dirname, '..', '..', 'data', 'CarparkRates.csv');
+    const csvPath = path.join(__dirname, '..', 'data', 'CarparkRates.csv');
     const csvContent = await fs.readFile(csvPath, 'utf-8');
     const records = parse(csvContent, {
         columns: true,
@@ -20,15 +20,14 @@ async function fetchLtaRatesDataset() {
 
     return records
         .map((record) => ({
-            rawName: normalizeRateField(record.carpark),
+            carpark: normalizeRateField(record.carpark),
             category: normalizeRateField(record.category),
-            weekdaysRate1: normalizeRateField(record.weekdays_rate_1),
-            weekdaysRate2: normalizeRateField(record.weekdays_rate_2),
-            saturdayRate: normalizeRateField(record.saturday_rate),
-            sundayPublicHolidayRate: normalizeRateField(record.sunday_publicholiday_rate),
-            sourceUrl: LTA_DATASET_SOURCE_URL
+            weekdays_rate_1: normalizeRateField(record.weekdays_rate_1),
+            weekdays_rate_2: normalizeRateField(record.weekdays_rate_2),
+            saturday_rate: normalizeRateField(record.saturday_rate),
+            sunday_publicholiday_rate: normalizeRateField(record.sunday_publicholiday_rate)
         }))
-        .filter((record) => record.rawName);
+        .filter((record) => record.carpark);
 }
 
 module.exports = fetchLtaRatesDataset;

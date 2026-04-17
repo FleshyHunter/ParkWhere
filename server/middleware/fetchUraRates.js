@@ -7,37 +7,6 @@ function normalizeString(value) {
     return normalized || null;
 }
 
-function mapUraVehicleType(vehCat) {
-    const normalized = String(vehCat || '').trim().toUpperCase();
-
-    if (normalized === 'C' || normalized === 'CAR') {
-        return 'CAR';
-    }
-    if (normalized === 'M' || normalized === 'MOTORCYCLE') {
-        return 'MOTORCYCLE';
-    }
-    if (normalized === 'H' || normalized === 'HEAVY VEHICLE' || normalized === 'HEAVY') {
-        return 'HEAVY';
-    }
-
-    return 'GENERAL';
-}
-
-function composeRate(rate, minDuration) {
-    const normalizedRate = normalizeString(rate);
-    const normalizedMin = normalizeString(minDuration);
-
-    if (!normalizedRate && !normalizedMin) {
-        return null;
-    }
-
-    if (normalizedRate && normalizedMin) {
-        return `${normalizedRate} per ${normalizedMin}`;
-    }
-
-    return normalizedRate || normalizedMin;
-}
-
 async function fetchUraToken(accessKey, baseUrl) {
     const tokenUrls = [
         `${baseUrl}/insertNewToken/v1`,
@@ -69,41 +38,27 @@ async function fetchUraToken(accessKey, baseUrl) {
     throw new Error('Unable to obtain URA data service token.');
 }
 
-function normalizeUraRateRow(row, sourceUrl) {
-    const carparkCode = normalizeString(row?.ppCode);
-    if (!carparkCode) {
+function normalizeUraRateRow(row) {
+    const ppCode = normalizeString(row?.ppCode);
+    if (!ppCode) {
         return null;
     }
 
     return {
-        carparkSource: 'URA',
-        carparkCode: carparkCode.toUpperCase(),
-        vehicleType: mapUraVehicleType(row?.vehCat),
-        provider: 'URA_API',
-        matchMethod: 'code',
-        matchConfidence: 1,
-        rawName: normalizeString(row?.ppName),
-        normalizedName: null,
-        category: null,
-        weekdaysRate1: composeRate(row?.weekdayRate, row?.weekdayMin),
-        weekdaysRate2: null,
-        saturdayRate: composeRate(row?.satdayRate, row?.satdayMin),
-        sundayPublicHolidayRate: composeRate(row?.sunPHRate, row?.sunPHMin),
-        structuredRules: {
-            vehCat: normalizeString(row?.vehCat),
-            startTime: normalizeString(row?.startTime),
-            endTime: normalizeString(row?.endTime),
-            weekdayRate: normalizeString(row?.weekdayRate),
-            weekdayMin: normalizeString(row?.weekdayMin),
-            satdayRate: normalizeString(row?.satdayRate),
-            satdayMin: normalizeString(row?.satdayMin),
-            sunPHRate: normalizeString(row?.sunPHRate),
-            sunPHMin: normalizeString(row?.sunPHMin),
-            remarks: normalizeString(row?.remarks),
-            parkingSystem: normalizeString(row?.parkingSystem),
-            parkCapacity: row?.parkCapacity ?? null
-        },
-        sourceUrl
+        ppCode: ppCode.toUpperCase(),
+        ppName: normalizeString(row?.ppName),
+        vehCat: normalizeString(row?.vehCat),
+        startTime: normalizeString(row?.startTime),
+        endTime: normalizeString(row?.endTime),
+        weekdayRate: normalizeString(row?.weekdayRate),
+        weekdayMin: normalizeString(row?.weekdayMin),
+        satdayRate: normalizeString(row?.satdayRate),
+        satdayMin: normalizeString(row?.satdayMin),
+        sunPHRate: normalizeString(row?.sunPHRate),
+        sunPHMin: normalizeString(row?.sunPHMin),
+        remarks: normalizeString(row?.remarks),
+        parkingSystem: normalizeString(row?.parkingSystem),
+        parkCapacity: row?.parkCapacity ?? null
     };
 }
 
@@ -141,7 +96,7 @@ async function fetchUraRates() {
                     : [];
 
             return result
-                .map((row) => normalizeUraRateRow(row, detailsUrl))
+                .map((row) => normalizeUraRateRow(row))
                 .filter(Boolean);
         } catch (error) {
             lastError = error;

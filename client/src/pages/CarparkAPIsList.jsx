@@ -68,103 +68,11 @@ function formatDistance(distanceKm) {
 	return `${distanceKm.toFixed(2)} km`;
 }
 
-function normalizeRateSource(value, fallbackSource = null) {
-	const normalized = String(value || '').trim().toUpperCase();
-	if (normalized === 'HDB' || normalized === 'URA' || normalized === 'LTA') {
-		return normalized;
-	}
-
-	const fallback = String(fallbackSource || '').trim().toUpperCase();
-	if (fallback === 'HDB' || fallback === 'URA' || fallback === 'LTA') {
-		return fallback;
-	}
-
-	return null;
-}
-
-function normalizeRateCode(value) {
-	const normalized = String(value || '').trim().toUpperCase();
-	return normalized || null;
-}
-
-function buildRateLookupKey(source, code) {
-	return `${source}:${code}`;
-}
-
-function buildEmptyRateInfo() {
-	return {
-		hasRates: false,
-		providers: [],
-		confidence: null,
-	};
-}
-
-function deduplicateRatePairs(pairs = []) {
-	const pairMap = new Map();
-
-	pairs.forEach((pair) => {
-		const source = normalizeRateSource(pair?.source);
-		const code = normalizeRateCode(pair?.code);
-		if (!source || !code) {
-			return;
-		}
-
-		const key = buildRateLookupKey(source, code);
-		if (!pairMap.has(key)) {
-			pairMap.set(key, { source, code });
-		}
-	});
-
-	return [...pairMap.values()];
-}
-
-function buildRateInfoLookup(items = []) {
-	const lookup = new Map();
-
-	items.forEach((item) => {
-		const source = normalizeRateSource(item?.source);
-		const code = normalizeRateCode(item?.code);
-		if (!source || !code) {
-			return;
-		}
-
-		const key = buildRateLookupKey(source, code);
-		lookup.set(key, {
-			rateInfo: item?.rateInfo || buildEmptyRateInfo(),
-			ratesByVehicle: item?.ratesByVehicle || item?.rateInfo?.ratesByVehicle || null,
-		});
-	});
-
-	return lookup;
-}
-
-function getRatePayloadFromLookup(lookup, source, code) {
-	const normalizedSource = normalizeRateSource(source);
-	const normalizedCode = normalizeRateCode(code);
-
-	if (!normalizedSource || !normalizedCode) {
-		return {
-			rateInfo: buildEmptyRateInfo(),
-			ratesByVehicle: null,
-		};
-	}
-
-	const key = buildRateLookupKey(normalizedSource, normalizedCode);
-	return lookup.get(key) || {
-		rateInfo: buildEmptyRateInfo(),
-		ratesByVehicle: null,
-	};
-}
-
-function getPrimaryCarRate(ratesByVehicle) {
-	const carRates = Array.isArray(ratesByVehicle?.car) ? ratesByVehicle.car : [];
-	return carRates.length > 0 ? carRates[0] : null;
-}
-
 function CarparkAPIsList({ onAddMessage }) {
 	const [ltaData, setLtaData] = useState({ lastUpdated: null, items: [] });
 	const [hdbData, setHdbData] = useState({ lastUpdated: null, items: [] });
-	const [ratesData, setRatesData] = useState({ lastUpdated: null, items: [] });
+	const [ltaRawRatesData, setLtaRawRatesData] = useState({ lastUpdated: null, items: [] });
+	const [uraRawRatesData, setUraRawRatesData] = useState({ lastUpdated: null, items: [] });
 	const [uraDbData, setUraDbData] = useState({ lastUpdated: null, items: [] });
 	const [query, setQuery] = useState('');
 	const [active, setActive] = useState('lta');
@@ -262,17 +170,32 @@ function CarparkAPIsList({ onAddMessage }) {
 		});
 	}, [hdbData.items, query]);
 
-	const filteredRates = useMemo(() => {
+	const filteredLtaRawRates = useMemo(() => {
 		const q = query.trim().toLowerCase();
 		if (!q) {
-			return ratesData.items;
+			return ltaRawRatesData.items;
 		}
 
-		return ratesData.items.filter((item) => {
-			const carpark = String(item.carpark || '').toLowerCase();
-			return carpark.includes(q);
+		return ltaRawRatesData.items.filter((item) => {
+			const rawName = String(item.rawName || '').toLowerCase();
+			const category = String(item.category || '').toLowerCase();
+			return rawName.includes(q) || category.includes(q);
 		});
-	}, [ratesData.items, query]);
+	}, [ltaRawRatesData.items, query]);
+
+	const filteredUraRawRates = useMemo(() => {
+		const q = query.trim().toLowerCase();
+		if (!q) {
+			return uraRawRatesData.items;
+		}
+
+		return uraRawRatesData.items.filter((item) => {
+			const code = String(item.carparkCode || '').toLowerCase();
+			const rawName = String(item.rawName || '').toLowerCase();
+			const vehicleType = String(item.vehicleType || '').toLowerCase();
+			return code.includes(q) || rawName.includes(q) || vehicleType.includes(q);
+		});
+	}, [uraRawRatesData.items, query]);
 
 	const filteredUraDb = useMemo(() => {
 		const q = query.trim().toLowerCase();
@@ -289,7 +212,8 @@ function CarparkAPIsList({ onAddMessage }) {
 
 	const ltaColumns = useMemo(() => getAllColumns(ltaData.items), [ltaData.items]);
 	const hdbColumns = useMemo(() => getAllColumns(hdbData.items), [hdbData.items]);
-	const ratesColumns = useMemo(() => getAllColumns(ratesData.items), [ratesData.items]);
+	const ltaRawRatesColumns = useMemo(() => getAllColumns(ltaRawRatesData.items), [ltaRawRatesData.items]);
+	const uraRawRatesColumns = useMemo(() => getAllColumns(uraRawRatesData.items), [uraRawRatesData.items]);
 	const uraDbColumns = useMemo(() => getAllColumns(uraDbData.items), [uraDbData.items]);
 
 	const allMapPoints = useMemo(() => {
@@ -377,60 +301,9 @@ function CarparkAPIsList({ onAddMessage }) {
 			const baseItems = Array.isArray(data?.items) ? data.items : [];
 			setLtaData({
 				lastUpdated: data?.lastUpdated || null,
-				items: baseItems.map((item) => ({
-					...item,
-					rateInfo: null,
-					ratesByVehicle: null,
-				})),
+					items: baseItems,
 			});
 			setActive('lta');
-			setLoading(false);
-
-			const pairs = deduplicateRatePairs(
-				baseItems.map((item) => ({
-					source: normalizeRateSource(item?.Agency, 'LTA'),
-					code: normalizeRateCode(item?.CarParkID),
-				})),
-			);
-			let rateInfoLookup = new Map();
-			if (pairs.length > 0) {
-				try {
-					const ratesResponse = await userService.getCarparkRatesBulk(pairs, {
-						compact: true,
-						includeBestRateSummary: false,
-						vehicleType: 'CAR',
-					});
-					rateInfoLookup = buildRateInfoLookup(ratesResponse?.items || []);
-				} catch (ratesError) {
-					pushMessage(
-						'warning',
-						'LTA rates enrichment unavailable',
-						ratesError instanceof Error ? ratesError.message : 'Could not enrich LTA records with rates right now.',
-					);
-				}
-			}
-			const enrichedItems = baseItems.map((item) => {
-				const source = normalizeRateSource(item?.Agency, 'LTA');
-				const code = normalizeRateCode(item?.CarParkID);
-				const ratePayload = getRatePayloadFromLookup(rateInfoLookup, source, code);
-				const primaryCarRate = getPrimaryCarRate(ratePayload.ratesByVehicle);
-
-				return {
-					...item,
-					rateInfo: ratePayload.rateInfo?.hasRates ? ratePayload.rateInfo : null,
-					ratesByVehicle: ratePayload.ratesByVehicle,
-					carRateWeekdaysRate1: primaryCarRate?.weekdaysRate1 || null,
-					carRateWeekdaysRate2: primaryCarRate?.weekdaysRate2 || null,
-					carRateSaturdayRate: primaryCarRate?.saturdayRate || null,
-					carRateSundayPublicHolidayRate: primaryCarRate?.sundayPublicHolidayRate || null,
-					carRateProvider: primaryCarRate?.provider || null,
-				};
-			});
-
-			setLtaData({
-				lastUpdated: data?.lastUpdated || null,
-				items: enrichedItems,
-			});
 		} catch (err) {
 			pushMessage('danger', 'Load LTA data failed', err instanceof Error ? err.message : 'Unable to load LTA data right now.');
 		} finally {
@@ -445,75 +318,11 @@ function CarparkAPIsList({ onAddMessage }) {
 			const baseItems = Array.isArray(data?.items) ? data.items : [];
 			setHdbData({
 				lastUpdated: data?.lastUpdated || null,
-				items: baseItems.map((item) => ({
-					...item,
-					rateInfo: null,
-					ratesByVehicle: null,
-				})),
+					items: baseItems,
 			});
 			setActive('hdb');
-			setLoading(false);
-
-			const pairs = deduplicateRatePairs(
-				baseItems.map((item) => ({
-					source: 'HDB',
-					code: normalizeRateCode(item?.car_park_no),
-				})),
-			);
-			let rateInfoLookup = new Map();
-			if (pairs.length > 0) {
-				try {
-					const ratesResponse = await userService.getCarparkRatesBulk(pairs, {
-						compact: true,
-						includeBestRateSummary: false,
-						vehicleType: 'CAR',
-					});
-					rateInfoLookup = buildRateInfoLookup(ratesResponse?.items || []);
-				} catch (ratesError) {
-					pushMessage(
-						'warning',
-						'HDB rates enrichment unavailable',
-						ratesError instanceof Error ? ratesError.message : 'Could not enrich HDB records with rates right now.',
-					);
-				}
-			}
-			const enrichedItems = baseItems.map((item) => {
-				const ratePayload = getRatePayloadFromLookup(rateInfoLookup, 'HDB', item?.car_park_no);
-				const primaryCarRate = getPrimaryCarRate(ratePayload.ratesByVehicle);
-				return {
-					...item,
-					rateInfo: ratePayload.rateInfo?.hasRates ? ratePayload.rateInfo : null,
-					ratesByVehicle: ratePayload.ratesByVehicle,
-					carRateWeekdaysRate1: primaryCarRate?.weekdaysRate1 || null,
-					carRateWeekdaysRate2: primaryCarRate?.weekdaysRate2 || null,
-					carRateSaturdayRate: primaryCarRate?.saturdayRate || null,
-					carRateSundayPublicHolidayRate: primaryCarRate?.sundayPublicHolidayRate || null,
-					carRateProvider: primaryCarRate?.provider || null,
-				};
-			});
-
-			setHdbData({
-				lastUpdated: data?.lastUpdated || null,
-				items: enrichedItems,
-			});
 		} catch (err) {
 			pushMessage('danger', 'Load HDB data failed', err instanceof Error ? err.message : 'Unable to load HDB data right now.');
-		} finally {
-			setLoading(false);
-		}
-	};
-
-	const loadRates = async () => {
-		setLoading(true);
-		try {
-			const data = await userService.getCarparkRates();
-			setRatesData({
-				lastUpdated: data?.lastUpdated || null,
-				items: Array.isArray(data?.items) ? data.items : [],
-			});
-			setActive('rates');
-		} catch (err) {
-			pushMessage('danger', 'Load rates failed', err instanceof Error ? err.message : 'Unable to load carpark rates right now.');
 		} finally {
 			setLoading(false);
 		}
@@ -526,59 +335,43 @@ function CarparkAPIsList({ onAddMessage }) {
 			const baseItems = Array.isArray(data?.items) ? data.items : [];
 			setUraDbData({
 				lastUpdated: data?.lastUpdated || null,
-				items: baseItems.map((item) => ({
-					...item,
-					rateInfo: null,
-					ratesByVehicle: null,
-				})),
+					items: baseItems,
 			});
 			setActive('uradb');
-			setLoading(false);
-
-			const pairs = deduplicateRatePairs(
-				baseItems.map((item) => ({
-					source: 'URA',
-					code: normalizeRateCode(item?.ppCode),
-				})),
-			);
-			let rateInfoLookup = new Map();
-			if (pairs.length > 0) {
-				try {
-					const ratesResponse = await userService.getCarparkRatesBulk(pairs, {
-						compact: true,
-						includeBestRateSummary: false,
-						vehicleType: 'CAR',
-					});
-					rateInfoLookup = buildRateInfoLookup(ratesResponse?.items || []);
-				} catch (ratesError) {
-					pushMessage(
-						'warning',
-						'URA rates enrichment unavailable',
-						ratesError instanceof Error ? ratesError.message : 'Could not enrich URA records with rates right now.',
-					);
-				}
-			}
-			const enrichedItems = baseItems.map((item) => {
-				const ratePayload = getRatePayloadFromLookup(rateInfoLookup, 'URA', item?.ppCode);
-				const primaryCarRate = getPrimaryCarRate(ratePayload.ratesByVehicle);
-				return {
-					...item,
-					rateInfo: ratePayload.rateInfo?.hasRates ? ratePayload.rateInfo : null,
-					ratesByVehicle: ratePayload.ratesByVehicle,
-					carRateWeekdaysRate1: primaryCarRate?.weekdaysRate1 || null,
-					carRateWeekdaysRate2: primaryCarRate?.weekdaysRate2 || null,
-					carRateSaturdayRate: primaryCarRate?.saturdayRate || null,
-					carRateSundayPublicHolidayRate: primaryCarRate?.sundayPublicHolidayRate || null,
-					carRateProvider: primaryCarRate?.provider || null,
-				};
-			});
-
-			setUraDbData({
-				lastUpdated: data?.lastUpdated || null,
-				items: enrichedItems,
-			});
 		} catch (err) {
 			pushMessage('danger', 'Load URA data failed', err instanceof Error ? err.message : 'Unable to load URA data right now.');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	const loadLtaRawRates = async () => {
+		setLoading(true);
+		try {
+			const data = await userService.getLTARawCarparkRates();
+			setLtaRawRatesData({
+				lastUpdated: data?.lastUpdated || null,
+				items: Array.isArray(data?.items) ? data.items : [],
+			});
+			setActive('ltaraw');
+		} catch (err) {
+			pushMessage('danger', 'Load LTA raw rates failed', err instanceof Error ? err.message : 'Unable to load LTA raw rates right now.');
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	const loadUraRawRates = async () => {
+		setLoading(true);
+		try {
+			const data = await userService.getURARawCarparkRates();
+			setUraRawRatesData({
+				lastUpdated: data?.lastUpdated || null,
+				items: Array.isArray(data?.items) ? data.items : [],
+			});
+			setActive('uraraw');
+		} catch (err) {
+			pushMessage('danger', 'Load URA raw rates failed', err instanceof Error ? err.message : 'Unable to load URA raw rates right now.');
 		} finally {
 			setLoading(false);
 		}
@@ -701,9 +494,13 @@ function CarparkAPIsList({ onAddMessage }) {
 								<i className="bi bi-database me-2"></i>
 								Load HDB Data
 							</button>
-							<button className="btn btn-outline-secondary" onClick={loadRates} disabled={loading}>
-								<i className="bi bi-currency-dollar me-2"></i>
-								Load Rates Data
+							<button className="btn btn-outline-secondary" onClick={loadLtaRawRates} disabled={loading}>
+								<i className="bi bi-table me-2"></i>
+								Load LTA Raw Rates
+							</button>
+							<button className="btn btn-outline-secondary" onClick={loadUraRawRates} disabled={loading}>
+								<i className="bi bi-table me-2"></i>
+								Load URA Raw Rates
 							</button>
 							<button className="btn btn-outline-secondary" onClick={loadUraDb} disabled={loading}>
 								<i className="bi bi-database me-2"></i>
@@ -894,34 +691,70 @@ function CarparkAPIsList({ onAddMessage }) {
 					</div>
 				)}
 
-				{!loading && active === 'rates' && (
+				{!loading && active === 'ltaraw' && (
 					<div className="card shadow-sm">
 						<div className="card-header bg-white d-flex justify-content-between align-items-center">
-							<strong>Carpark Rates</strong>
+							<strong>LTA Raw Carpark Rates</strong>
 							<small className="text-muted">
-								Last updated: {ratesData.lastUpdated ? new Date(ratesData.lastUpdated).toLocaleString() : 'N/A'}
+								Last updated: {ltaRawRatesData.lastUpdated ? new Date(ltaRawRatesData.lastUpdated).toLocaleString() : 'N/A'}
 							</small>
 						</div>
 						<div className="table-responsive">
 							<table className="table table-striped table-hover mb-0 align-middle">
 								<thead className="table-light">
 									<tr>
-										{ratesColumns.map((column) => (
+										{ltaRawRatesColumns.map((column) => (
 											<th key={column}>{column}</th>
 										))}
 									</tr>
 								</thead>
 								<tbody>
-									{filteredRates.map((item, idx) => (
-										<tr key={`${item.carpark || idx}-${idx}`}>
-											{ratesColumns.map((column) => (
-												<td key={`${column}-${item.carpark || idx}`}>{renderCellValue(item[column])}</td>
+									{filteredLtaRawRates.map((item, idx) => (
+										<tr key={`${item.syncKey || item.rawName || idx}-${idx}`}>
+											{ltaRawRatesColumns.map((column) => (
+												<td key={`${column}-${item.syncKey || item.rawName || idx}`}>{renderCellValue(item[column])}</td>
 											))}
 										</tr>
 									))}
-									{filteredRates.length === 0 && (
+									{filteredLtaRawRates.length === 0 && (
 										<tr>
-											<td colSpan={Math.max(1, ratesColumns.length)} className="text-center text-muted py-4">No rate records found.</td>
+											<td colSpan={Math.max(1, ltaRawRatesColumns.length)} className="text-center text-muted py-4">No LTA raw rate records found.</td>
+										</tr>
+									)}
+								</tbody>
+							</table>
+						</div>
+					</div>
+				)}
+
+				{!loading && active === 'uraraw' && (
+					<div className="card shadow-sm">
+						<div className="card-header bg-white d-flex justify-content-between align-items-center">
+							<strong>URA Raw Carpark Rates</strong>
+							<small className="text-muted">
+								Last updated: {uraRawRatesData.lastUpdated ? new Date(uraRawRatesData.lastUpdated).toLocaleString() : 'N/A'}
+							</small>
+						</div>
+						<div className="table-responsive">
+							<table className="table table-striped table-hover mb-0 align-middle">
+								<thead className="table-light">
+									<tr>
+										{uraRawRatesColumns.map((column) => (
+											<th key={column}>{column}</th>
+										))}
+									</tr>
+								</thead>
+								<tbody>
+									{filteredUraRawRates.map((item, idx) => (
+										<tr key={`${item.syncKey || item.carparkCode || idx}-${idx}`}>
+											{uraRawRatesColumns.map((column) => (
+												<td key={`${column}-${item.syncKey || item.carparkCode || idx}`}>{renderCellValue(item[column])}</td>
+											))}
+										</tr>
+									))}
+									{filteredUraRawRates.length === 0 && (
+										<tr>
+											<td colSpan={Math.max(1, uraRawRatesColumns.length)} className="text-center text-muted py-4">No URA raw rate records found.</td>
 										</tr>
 									)}
 								</tbody>

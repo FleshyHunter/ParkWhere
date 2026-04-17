@@ -8,6 +8,18 @@ import ReviewForm from '../components/Reviews/ReviewForm';
 import authTokenStore from '../services/authTokenStore';
 import PageHeader from '../components/PageHeader';
 
+function formatLabel(value) {
+  return String(value || '')
+    .replace(/_/g, ' ')
+    .replace(/([A-Z])/g, ' $1')
+    .replace(/^./, (char) => char.toUpperCase())
+    .trim();
+}
+
+function normalizeDisplayText(value) {
+  return String(value || '').trim().toUpperCase();
+}
+
 function formatLastUpdated(value) {
   if (!value) {
     return 'Live feed not loaded yet';
@@ -80,6 +92,7 @@ function CarparkDetailsPage() {
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
   const [item, setItem] = useState(null);
+  const [rates, setRates] = useState({ ltaRawRates: [], uraRawRates: [] });
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewsError, setReviewsError] = useState('');
   const [reviewsData, setReviewsData] = useState(null);
@@ -98,14 +111,8 @@ function CarparkDetailsPage() {
       setError('');
 
       try {
-        const response = await userService.getCarparkListings();
-        const items = Array.isArray(response?.items) ? response.items : [];
-
-        const matchedItem = items.find((candidate) => {
-          const candidateSource = String(candidate?.source || '').toUpperCase();
-          const candidateCode = String(candidate?.code || '').toUpperCase();
-          return candidateSource === normalizedSource && candidateCode === normalizedCode;
-        }) || null;
+        const response = await userService.getCarparkDetails(normalizedSource, normalizedCode);
+        const matchedItem = response?.item || null;
 
         if (!isMounted) {
           return;
@@ -113,6 +120,10 @@ function CarparkDetailsPage() {
 
         setLastUpdated(response?.lastUpdated || null);
         setItem(matchedItem);
+        setRates({
+          ltaRawRates: Array.isArray(response?.rates?.ltaRawRates) ? response.rates.ltaRawRates : [],
+          uraRawRates: Array.isArray(response?.rates?.uraRawRates) ? response.rates.uraRawRates : [],
+        });
 
         if (!matchedItem) {
           setError('Carpark not found. It may have been removed or the code is invalid.');
@@ -217,28 +228,29 @@ function CarparkDetailsPage() {
     return () => modalEl.removeEventListener('hidden.bs.modal', handleHidden);
   }, []);
 
-  const attributeEntries = useMemo(() => {
-    if (!item?.attributes || typeof item.attributes !== 'object') {
+  const latitude = toValidCoordinate(item?.latitude);
+  const longitude = toValidCoordinate(item?.longitude);
+  const hdbParkingRateItems = useMemo(() => {
+    if (!item?.attributes?.parkingRate) {
       return [];
     }
 
-    return Object.entries(item.attributes)
-      .filter(([key, value]) => {
-        if (normalizedSource === 'URA' && key === 'sourceUpdatedAt') {
-          return false;
-        }
-
-        return value !== null && value !== undefined && value !== '';
-      })
-      .map(([key, value]) => ({
-        key,
-        label: key.replace(/([A-Z])/g, ' $1').replace(/^./, (char) => char.toUpperCase()),
-        value,
-      }));
-  }, [item, normalizedSource]);
-
-  const latitude = toValidCoordinate(item?.latitude);
-  const longitude = toValidCoordinate(item?.longitude);
+    return [{ parkingRate: item.attributes.parkingRate }];
+  }, [item]);
+  const rateSections = useMemo(() => ([
+    {
+      title: 'HDB Parking Rates',
+      items: hdbParkingRateItems,
+    },
+    {
+      title: 'LTA Raw Rates',
+      items: rates.ltaRawRates,
+    },
+    {
+      title: 'URA Raw Rates',
+      items: rates.uraRawRates,
+    },
+  ].filter((section) => Array.isArray(section.items) && section.items.length > 0)), [hdbParkingRateItems, rates]);
   const hasCoordinates = latitude !== null && longitude !== null;
 
   const googleMapsUrl = hasCoordinates
@@ -262,12 +274,54 @@ function CarparkDetailsPage() {
   const availableCarLots = item?.availableCarLots ?? item?.availableLots ?? null;
   const totalCarLots = item?.totalCarLots ?? item?.totalLots ?? null;
   const hasCarLots = shouldShowLotType(availableCarLots, totalCarLots);
+  const showTotalCarLots = totalCarLots != null;
   const availableMotorcycleLots = item?.availableMotorcycleLots ?? null;
   const totalMotorcycleLots = item?.totalMotorcycleLots ?? null;
   const hasMotorcycleLots = shouldShowLotType(availableMotorcycleLots, totalMotorcycleLots);
   const availableHeavyCarLots = item?.availableHeavyCarLots ?? null;
   const totalHeavyCarLots = item?.totalHeavyCarLots ?? null;
   const hasHeavyCarLots = shouldShowLotType(availableHeavyCarLots, totalHeavyCarLots);
+  const attributeEntries = useMemo(() => {
+    if (!item?.attributes || typeof item.attributes !== 'object') {
+      return [];
+    }
+
+    const hiddenKeys = new Set();
+
+    if (item?.attributes?.parkingRate) {
+      hiddenKeys.add('parkingRate');
+    }
+
+    if (normalizedSource === 'URA') {
+      hiddenKeys.add('sourceUpdatedAt');
+    }
+
+    if (hasMotorcycleLots) {
+      hiddenKeys.add('motorcycleLots');
+    }
+
+    if (hasHeavyCarLots) {
+      hiddenKeys.add('heavyVehicleLots');
+    }
+
+    if (normalizeDisplayText(item?.attributes?.development) === normalizeDisplayText(item?.title)) {
+      hiddenKeys.add('development');
+    }
+
+    return Object.entries(item.attributes)
+      .filter(([key, value]) => {
+        if (hiddenKeys.has(key)) {
+          return false;
+        }
+
+        return value !== null && value !== undefined && value !== '';
+      })
+      .map(([key, value]) => ({
+        key,
+        label: key.replace(/([A-Z])/g, ' $1').replace(/^./, (char) => char.toUpperCase()),
+        value,
+      }));
+  }, [hasHeavyCarLots, hasMotorcycleLots, item, normalizedSource]);
 
   return (
     <section className="py-4">
@@ -318,14 +372,16 @@ function CarparkDetailsPage() {
                   {hasCarLots && (
                     <div className="col-12">
                       <div className="row g-3">
-                        <div className="col-12 col-md-6">
+                        <div className={showTotalCarLots ? 'col-12 col-md-6' : 'col-12'}>
                           <div className="text-muted small">Available Car Lots</div>
                           <div>{formatAvailableLotValue(availableCarLots, totalCarLots)}</div>
                         </div>
-                        <div className="col-12 col-md-6">
-                          <div className="text-muted small">Total Car Lots</div>
-                          <div>{formatTotalLotValue(totalCarLots, availableCarLots)}</div>
-                        </div>
+                        {showTotalCarLots && (
+                          <div className="col-12 col-md-6">
+                            <div className="text-muted small">Total Car Lots</div>
+                            <div>{formatTotalLotValue(totalCarLots, availableCarLots)}</div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -373,10 +429,55 @@ function CarparkDetailsPage() {
                     {attributeEntries.map((entry) => (
                       <li key={entry.key} className="list-group-item px-0 d-flex justify-content-between gap-3">
                         <span className="text-muted">{entry.label}</span>
-                        <span className="text-end">{formatValue(entry.value)}</span>
+                        <span className="text-end" style={{ whiteSpace: 'pre-line' }}>{formatValue(entry.value)}</span>
                       </li>
                     ))}
                   </ul>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="col-12">
+            <div className="card shadow-sm">
+              <div className="card-body">
+                <h2 className="h5 mb-3">Relevant Carpark Rates</h2>
+                {rateSections.length === 0 ? (
+                  <p className="text-muted mb-0">No matching carpark rates were found in the available rate tables.</p>
+                ) : (
+                  <div className="d-flex flex-column gap-4">
+                    {rateSections.map((section) => {
+                      const columns = Object.keys(section.items[0] || {}).filter((column) => column !== '_id' && column !== '__v');
+
+                      return (
+                        <div key={section.title}>
+                          <h3 className="h6 mb-2">{section.title}</h3>
+                          <div className="table-responsive">
+                            <table className="table table-sm table-striped align-middle mb-0">
+                              <thead className="table-light">
+                                <tr>
+                                  {columns.map((column) => (
+                                    <th key={column}>{formatLabel(column)}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {section.items.map((rateItem, index) => (
+                                  <tr key={`${section.title}-${index}`}>
+                                    {columns.map((column) => (
+                                      <td key={`${section.title}-${index}-${column}`}>
+                                        {formatValue(typeof rateItem[column] === 'object' ? JSON.stringify(rateItem[column]) : rateItem[column])}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>

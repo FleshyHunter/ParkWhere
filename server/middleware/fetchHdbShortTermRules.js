@@ -45,37 +45,6 @@ function extractNextDataPayload(html) {
     return content.slice(payloadStart, end);
 }
 
-function findSectionSnippet(text, keywords = [], windowSize = 900) {
-    const normalizedText = String(text || '');
-
-    for (const keyword of keywords) {
-        const index = normalizedText.toUpperCase().indexOf(keyword.toUpperCase());
-        if (index >= 0) {
-            return normalizedText.slice(index, Math.min(index + windowSize, normalizedText.length));
-        }
-    }
-
-    return '';
-}
-
-function extractDollarRates(sectionText) {
-    const matches = String(sectionText || '').match(/\$\s*\d+(?:\.\d{1,2})?/g) || [];
-    return [...new Set(matches.map((item) => item.replace(/\s+/g, ' ').trim()))];
-}
-
-function buildVehicleRule(sectionText) {
-    const rates = extractDollarRates(sectionText);
-    return {
-        hasExplicitData: rates.length > 0,
-        extractedRates: rates,
-        snippet: normalizeString(sectionText),
-        weekdaysRate1: rates[0] || null,
-        weekdaysRate2: rates[1] || null,
-        saturdayRate: rates[2] || rates[0] || null,
-        sundayPublicHolidayRate: rates[3] || rates[2] || rates[0] || null
-    };
-}
-
 async function fetchHdbShortTermRules() {
     const configuredUrl = normalizeString(process.env.HDB_SHORT_TERM_RULES_URL);
     const candidateUrls = configuredUrl
@@ -108,39 +77,10 @@ async function fetchHdbShortTermRules() {
 
     const rawHtml = String(response?.data || '');
     const nextDataPayload = extractNextDataPayload(rawHtml);
-    const pageText = htmlToText(`${rawHtml} ${nextDataPayload}`);
-
-    const generalSnippet = findSectionSnippet(pageText, [
-        'SHORT-TERM PARKING CHARGES',
-        'PARKING CHARGES DURING PEAK PERIODS'
-    ], 5000);
-    const carSnippet = findSectionSnippet(pageText, [
-        'SHORT-TERM PARKING CHARGES FOR MOTOR CARS',
-        'MOTOR CARS'
-    ], 5000);
-    const motorcycleSnippet = findSectionSnippet(pageText, [
-        'SHORT-TERM PARKING CHARGES FOR MOTORCYCLES',
-        'MOTORCYCLES'
-    ], 2500);
-    const heavySnippet = findSectionSnippet(pageText, [
-        'SHORT-TERM PARKING CHARGES FOR HEAVY VEHICLES',
-        'HEAVY VEHICLES'
-    ], 2500);
-    const centralAreaSnippet = findSectionSnippet(pageText, ['CENTRAL AREA', 'CITY AREA'], 3500);
 
     return {
-        sourceUrl,
-        fetchedAt: new Date().toISOString(),
-        byVehicle: {
-            GENERAL: buildVehicleRule(generalSnippet),
-            CAR: buildVehicleRule(carSnippet || generalSnippet),
-            MOTORCYCLE: buildVehicleRule(motorcycleSnippet),
-            HEAVY: buildVehicleRule(heavySnippet)
-        },
-        areaProfiles: {
-            centralArea: buildVehicleRule(centralAreaSnippet)
-        },
-        rawTextDigest: normalizeString(pageText.slice(0, 2000))
+        rawHtml: normalizeString(rawHtml),
+        nextDataPayload: normalizeString(nextDataPayload)
     };
 }
 
