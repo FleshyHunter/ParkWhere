@@ -3,7 +3,7 @@ const fetchLTALiveCarparkAvailability = require("../middleware/fetchLTALiveCarpa
 const HDBCarparkInformation = require("../models/hdbCarparkInformation.models");
 const CarparkRates = require("../models/carparkRates.models");
 const URAParkingPlace = require("../models/uraParkingPlace.models");
-const { syncLTACarparkData } = require("../models/createInitialData");
+const { syncLTACarparkData, syncGenericCarparkData } = require("../models/createInitialData");
 
 // This variable stays in memory as long as the server is running
 let cachedLTALiveCarparkAvailability = {
@@ -205,6 +205,7 @@ async function getLTALiveCarparkAvailability() {
 
         try {
             await syncLTACarparkData(updatedData);
+            await syncGenericCarparkData({ sources: ['LTA'] });
         } catch (error) {
             console.error('Failed to sync LTA carparks:', error.message);
         }
