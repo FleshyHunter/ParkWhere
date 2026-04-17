@@ -1,6 +1,12 @@
 import { useState } from 'react';
+import { REVIEW_TAGS } from './reviewTags';
 
-const KEYWORD_CHIPS = ['carpark', 'car park', 'parking'];
+const GOOGLE_REVIEW_KEYWORDS = ['carpark', 'car park', 'parking'];
+
+function googleReviewMentionsCarpark(review) {
+  const haystack = `${review.title || ''} ${review.body || ''}`.toLowerCase();
+  return GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
+}
 
 function StarRating({ value }) {
   const v = Math.round(Number(value) || 0);
@@ -40,6 +46,15 @@ function ReviewItem({ review, currentUserId, onEdit, onDelete }) {
         </div>
         {review.title && <h6 className="mb-1">{review.title}</h6>}
         <p className="mb-2 text-body" style={{ whiteSpace: 'pre-wrap' }}>{review.body}</p>
+        {isApp && Array.isArray(review.tags) && review.tags.length > 0 && (
+          <div className="d-flex flex-wrap gap-1 mb-2">
+            {review.tags.map((tag) => (
+              <span key={tag} className="badge rounded-pill bg-light text-dark border">
+                <i className="bi bi-tag me-1"></i>{tag}
+              </span>
+            ))}
+          </div>
+        )}
         {isOwner && (
           <div className="d-flex gap-2">
             <button className="btn btn-sm btn-outline-warning" onClick={() => onEdit(review)}>
@@ -66,13 +81,22 @@ function ReviewList({
   onAddReview,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedTags, setSelectedTags] = useState([]);
+
+  const toggleTagFilter = (tag) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  };
+
+  const filteredGoogleReviews = googleReviews.filter(googleReviewMentionsCarpark);
 
   const combined = [
     ...appReviews.map((r) => ({ ...r, source: 'app' })),
-    ...googleReviews.map((r) => ({ ...r, source: 'google' })),
+    ...filteredGoogleReviews.map((r) => ({ ...r, source: 'google' })),
   ];
 
-  const filtered = searchTerm.trim()
+  const searchFiltered = searchTerm.trim()
     ? combined.filter((r) => {
         const term = searchTerm.toLowerCase();
         return (
@@ -82,6 +106,12 @@ function ReviewList({
         );
       })
     : combined;
+
+  const filtered = selectedTags.length === 0
+    ? searchFiltered
+    : searchFiltered.filter(
+        (r) => Array.isArray(r.tags) && r.tags.some((t) => selectedTags.includes(t))
+      );
 
   return (
     <div>
@@ -132,17 +162,43 @@ function ReviewList({
             </button>
           )}
         </div>
-        <div className="d-flex flex-wrap gap-2">
-          {KEYWORD_CHIPS.map((keyword) => (
+        <div className="text-muted small">
+          <i className="bi bi-info-circle me-1"></i>
+          Google reviews are filtered to those mentioning carpark / car park / parking.
+        </div>
+      </div>
+
+      <div className="mb-3">
+        <div className="d-flex justify-content-between align-items-center mb-2">
+          <div className="text-muted small">
+            <i className="bi bi-tags me-1"></i>Filter by tag (in-app reviews)
+          </div>
+          {selectedTags.length > 0 && (
             <button
-              key={keyword}
               type="button"
-              className={`btn btn-sm ${searchTerm.toLowerCase() === keyword ? 'btn-primary' : 'btn-outline-primary'}`}
-              onClick={() => setSearchTerm(searchTerm.toLowerCase() === keyword ? '' : keyword)}
+              className="btn btn-link btn-sm p-0"
+              onClick={() => setSelectedTags([])}
             >
-              {keyword}
+              Clear tags
             </button>
-          ))}
+          )}
+        </div>
+        <div className="d-flex flex-wrap gap-2">
+          {REVIEW_TAGS.map((tag) => {
+            const active = selectedTags.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline-primary'}`}
+                onClick={() => toggleTagFilter(tag)}
+                aria-pressed={active}
+              >
+                {active && <i className="bi bi-check-lg me-1"></i>}
+                {tag}
+              </button>
+            );
+          })}
         </div>
       </div>
 

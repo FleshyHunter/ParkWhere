@@ -25,9 +25,29 @@ function shapeAppReview(reviewDoc, userDoc) {
         rating: r.rating,
         title: r.title || '',
         body: r.body,
+        tags: Array.isArray(r.tags) ? r.tags : [],
         createdAt: r.createdAt,
         updatedAt: r.updatedAt
     };
+}
+
+function sanitizeTagsInput(tags) {
+    if (tags === undefined) return undefined;
+    if (tags === null) return [];
+    if (!Array.isArray(tags)) return tags;
+    const seen = new Set();
+    const result = [];
+    for (const tag of tags) {
+        if (typeof tag !== 'string') {
+            result.push(tag);
+            continue;
+        }
+        const trimmed = tag.trim();
+        if (!trimmed || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        result.push(trimmed);
+    }
+    return result;
 }
 
 async function getCachedGoogleReviews(carparkSource, carparkId, carparkName) {
@@ -125,14 +145,15 @@ const createReviewHandlerJSON = async (req, res) => {
             return res.status(401).json({ errors: ['Unauthorized'] });
         }
 
-        const { carparkId, carparkSource, carparkName, rating, title, body } = req.body;
+        const { carparkId, carparkSource, carparkName, rating, title, body, tags } = req.body;
         const reviewData = {
             carparkId: typeof carparkId === 'string' ? carparkId.trim() : carparkId,
             carparkSource,
             carparkName: typeof carparkName === 'string' ? carparkName.trim() : null,
             rating,
             title: typeof title === 'string' ? title.trim() : '',
-            body: typeof body === 'string' ? body.trim() : body
+            body: typeof body === 'string' ? body.trim() : body,
+            tags: sanitizeTagsInput(tags)
         };
 
         const errors = validateReviewFields(reviewData);
@@ -147,7 +168,8 @@ const createReviewHandlerJSON = async (req, res) => {
             userId,
             rating: Number(reviewData.rating),
             title: reviewData.title,
-            body: reviewData.body
+            body: reviewData.body,
+            tags: Array.isArray(reviewData.tags) ? reviewData.tags : []
         });
 
         return res.status(201).json({
@@ -180,13 +202,15 @@ const updateReviewHandlerJSON = async (req, res) => {
             return res.status(403).json({ errors: ['You can only edit your own reviews.'] });
         }
 
-        const { rating, title, body } = req.body;
+        const { rating, title, body, tags } = req.body;
+        const sanitizedTags = sanitizeTagsInput(tags);
         const merged = {
             carparkId: review.carparkId,
             carparkSource: review.carparkSource,
             rating: rating !== undefined ? rating : review.rating,
             title: title !== undefined ? title : review.title,
-            body: body !== undefined ? (typeof body === 'string' ? body.trim() : body) : review.body
+            body: body !== undefined ? (typeof body === 'string' ? body.trim() : body) : review.body,
+            tags: tags !== undefined ? sanitizedTags : (Array.isArray(review.tags) ? review.tags : [])
         };
 
         const errors = validateReviewFields(merged);
@@ -197,6 +221,7 @@ const updateReviewHandlerJSON = async (req, res) => {
         if (rating !== undefined) review.rating = Number(merged.rating);
         if (title !== undefined) review.title = typeof title === 'string' ? title.trim() : '';
         if (body !== undefined) review.body = merged.body;
+        if (tags !== undefined) review.tags = Array.isArray(sanitizedTags) ? sanitizedTags : [];
 
         await review.save();
         const user = await User.findById(userId);
