@@ -67,20 +67,22 @@ All write endpoints expect the caller's user id in an `x-user-id` request header
   "carparkName": "Wheelock Place",
   "rating": 5,
   "title": "Great",
-  "body": "Wide ramps, well lit."
+  "body": "Wide ramps, well lit.",
+  "tags": ["Well-lit", "Spacious"]
 }
 ```
 - `rating` is an integer 1–5.
 - `body` is required and capped at 2000 characters.
 - `title` is optional (max 200 characters).
-- On `PATCH`, only `rating`, `title`, and `body` may be changed.
+- `tags` is optional, capped at 5, and must come from the fixed whitelist: `Well-lit`, `Tight Parking`, `EV Charging`, `Family-Friendly`, `Sheltered`, `Clean`, `Spacious`, `Affordable`, `Killer Kerbs`, `Narrow Entrance`. Duplicates are silently deduped server-side.
+- On `PATCH`, only `rating`, `title`, `body`, and `tags` may be changed.
 
 ### Response shape (GET list)
 ```json
 {
   "carparkId": "TESTCP1",
   "carparkSource": "LTA",
-  "appReviews": [ { "source": "app", "_id": "...", "userName": "...", "rating": 5, "body": "...", ... } ],
+  "appReviews": [ { "source": "app", "_id": "...", "userName": "...", "rating": 5, "body": "...", "tags": ["Well-lit"], ... } ],
   "googleReviews": [ { "source": "google", "externalId": "...", "author": "...", "rating": 4, "body": "...", "relativeTime": "2 years ago" } ],
   "appAverageRating": 4.5,
   "googlePlace": { "placeId": "...", "displayName": "...", "rating": 4.1, "userRatingCount": 8 }
@@ -90,3 +92,6 @@ Each review carries a `source` field (`"app"` or `"google"`) so the frontend can
 
 ### Caching
 Google Places lookups are cached in-memory per carpark with a 24-hour TTL on success and a 5-minute TTL on error, so the integration does not hit the Places API on every request.
+
+### Google review filtering (client-side)
+On the carpark detail page, Google reviews are filtered to those whose title or body mentions "carpark", "car park", or "parking". Google returns reviews for the matched place overall (e.g. a mall), so this keeps the feed focused on parking-relevant feedback. The filter runs in the frontend; the API still returns the full raw Google review list.
