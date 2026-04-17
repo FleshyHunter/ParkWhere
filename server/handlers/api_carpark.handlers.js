@@ -3,6 +3,7 @@ const fetchLTALiveCarparkAvailability = require("../middleware/fetchLTALiveCarpa
 const HDBCarparkInformation = require("../models/hdbCarparkInformation.models");
 const CarparkRates = require("../models/carparkRates.models");
 const URAParkingPlace = require("../models/uraParkingPlace.models");
+const { syncLTACarparkData } = require("../models/createInitialData");
 
 // This variable stays in memory as long as the server is running
 let cachedLTALiveCarparkAvailability = {
@@ -191,7 +192,9 @@ async function getLTALiveCarparkAvailability() {
     
     if (data) {
         const updatedData = data.map(({ Location, ...rest }) => {
-            const [Latitude, Longitude] = Location.split(" ").map(Number);
+            const [rawLatitude, rawLongitude] = String(Location || '').trim().split(/\s+/);
+            const Latitude = toNumberOrNull(rawLatitude);
+            const Longitude = toNumberOrNull(rawLongitude);
 
             return {
                 ...rest,
@@ -199,6 +202,12 @@ async function getLTALiveCarparkAvailability() {
                 Longitude
             };
         }); // Split Location into Latitude and Longitude and convert them to number type, and remove Location from each item record.
+
+        try {
+            await syncLTACarparkData(updatedData);
+        } catch (error) {
+            console.error('Failed to sync LTA carparks:', error.message);
+        }
 
         cachedLTALiveCarparkAvailability.items = updatedData;
         cachedLTALiveCarparkAvailability.lastUpdated = new Date().toISOString();

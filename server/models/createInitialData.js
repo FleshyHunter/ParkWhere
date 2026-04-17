@@ -6,6 +6,7 @@ const User = require('./user.models');
 const HDBCarparkInformation = require('./hdbCarparkInformation.models');
 const CarparkRates = require('./carparkRates.models');
 const URAParkingPlace = require('./uraParkingPlace.models');
+const LTACarpark = require('./ltaCarpark.models');
 const fetchURAParkingPlaces = require('../middleware/fetchURAParkingPlaces');
 
 async function ensureMockAdminAccount() {
@@ -70,6 +71,21 @@ function parseNullableNumber(value) {
 
     const parsed = Number(value);
     return Number.isNaN(parsed) ? null : parsed;
+}
+
+function normalizeLTAString(value) {
+    const normalized = String(value || '').trim();
+    return normalized || null;
+}
+
+function normalizeLTACarparkCode(value) {
+    const normalized = normalizeLTAString(value);
+    return normalized ? normalized.toUpperCase() : null;
+}
+
+function normalizeLTAAgency(value) {
+    const normalized = normalizeLTAString(value);
+    return normalized ? normalized.toUpperCase() : null;
 }
 
 async function readCsvRecords(fileName) {
@@ -198,8 +214,43 @@ async function ensureURAParkingPlacesData() {
     console.log(`Inserted ${normalizedItems.length} URA parking place records.`);
 }
 
+async function syncLTACarparkData(items) {
+    if (!Array.isArray(items) || items.length === 0) {
+        return 0;
+    }
+
+    const ltaCarparkRecords = items
+        .filter((item) => normalizeLTAAgency(item?.Agency) === 'LTA' && normalizeLTACarparkCode(item?.CarParkID))
+        .map((item) => ({
+            CarParkID: normalizeLTACarparkCode(item?.CarParkID),
+            Area: normalizeLTAString(item?.Area),
+            Development: normalizeLTAString(item?.Development),
+            Agency: normalizeLTAAgency(item?.Agency),
+            Latitude: parseNullableNumber(item?.Latitude),
+            Longitude: parseNullableNumber(item?.Longitude)
+        }));
+
+    if (ltaCarparkRecords.length === 0) {
+        return 0;
+    }
+
+    await LTACarpark.bulkWrite(
+        ltaCarparkRecords.map((record) => ({
+            updateOne: {
+                filter: { CarParkID: record.CarParkID },
+                update: { $set: record },
+                upsert: true
+            }
+        })),
+        { ordered: false }
+    );
+
+    return ltaCarparkRecords.length;
+}
+
 module.exports = {
     ensureMockAdminAccount,
     ensureCarparkCsvData,
     ensureURAParkingPlacesData,
+    syncLTACarparkData,
 };
