@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { REVIEW_TAGS } from './reviewTags';
 
-const KEYWORD_CHIPS = ['carpark', 'car park', 'parking'];
+const GOOGLE_REVIEW_KEYWORDS = ['carpark', 'car park', 'parking'];
+
+function googleReviewMentionsCarpark(review) {
+  const haystack = `${review.title || ''} ${review.body || ''}`.toLowerCase();
+  return GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
+}
 
 function StarRating({ value }) {
   const v = Math.round(Number(value) || 0);
@@ -84,9 +89,11 @@ function ReviewList({
     );
   };
 
+  const filteredGoogleReviews = googleReviews.filter(googleReviewMentionsCarpark);
+
   const combined = [
     ...appReviews.map((r) => ({ ...r, source: 'app' })),
-    ...googleReviews.map((r) => ({ ...r, source: 'google' })),
+    ...filteredGoogleReviews.map((r) => ({ ...r, source: 'google' })),
   ];
 
   const searchFiltered = searchTerm.trim()
@@ -155,17 +162,9 @@ function ReviewList({
             </button>
           )}
         </div>
-        <div className="d-flex flex-wrap gap-2">
-          {KEYWORD_CHIPS.map((keyword) => (
-            <button
-              key={keyword}
-              type="button"
-              className={`btn btn-sm ${searchTerm.toLowerCase() === keyword ? 'btn-primary' : 'btn-outline-primary'}`}
-              onClick={() => setSearchTerm(searchTerm.toLowerCase() === keyword ? '' : keyword)}
-            >
-              {keyword}
-            </button>
-          ))}
+        <div className="text-muted small">
+          <i className="bi bi-info-circle me-1"></i>
+          Google reviews are filtered to those mentioning carpark / car park / parking.
         </div>
       </div>
 
