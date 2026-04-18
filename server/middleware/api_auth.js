@@ -64,7 +64,33 @@ async function ensureApiAdminAuthenticated(req, res, next) {
     }
 }
 
+async function attachApiUserIfAuthenticated(req, res, next) {
+    try {
+        const token = readTokenFromCookie(req) || readTokenFromAuthorizationHeader(req.get('authorization'));
+        if (!token) {
+            req.user = null;
+            return next();
+        }
+
+        const payload = verifyAuthToken(token);
+        const userId = payload?.id;
+
+        if (!userId || !mongoose.Types.ObjectId.isValid(String(userId))) {
+            req.user = null;
+            return next();
+        }
+
+        const user = await User.findOne({ _id: userId, deleted: null });
+        req.user = user && user.status !== 'Deactivated' ? user : null;
+        return next();
+    } catch (error) {
+        req.user = null;
+        return next();
+    }
+}
+
 module.exports = {
+    attachApiUserIfAuthenticated,
     ensureApiUserAuthenticated,
     ensureApiAdminAuthenticated,
 };

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import BrowserTitle from '../components/BrowserTitle';
 import PageHeader from '../components/PageHeader';
-import authTokenStore from '../services/authTokenStore';
 import userService from '../services/userService';
 
 const DEFAULT_LIMIT = 10;
@@ -70,24 +69,6 @@ function NotificationHistoryPage({ onAddMessage }) {
 
         const loadHistory = async () => {
             try {
-                if (!authTokenStore.hasAuthSession()) {
-                    const session = await userService.hydrateAuthSession();
-
-                    if (!isActive) {
-                        return;
-                    }
-
-                    if (!session?.user) {
-                        onAddMessage?.({
-                            type: 'warning',
-                            title: 'Not logged in',
-                            content: 'Please login to view your notification history.',
-                        });
-                        navigate('/', { replace: true });
-                        return;
-                    }
-                }
-
                 setIsLoading(true);
                 const data = await userService.getNotificationHistory({ page, limit });
 
@@ -117,16 +98,6 @@ function NotificationHistoryPage({ onAddMessage }) {
                     return;
                 }
 
-                if (error instanceof Error && error.message === 'Unauthorized') {
-                    onAddMessage?.({
-                        type: 'warning',
-                        title: 'Session expired',
-                        content: 'Please login again to view your notification history.',
-                    });
-                    navigate('/', { replace: true });
-                    return;
-                }
-
                 setErrorMessage(error instanceof Error ? error.message : 'Unable to load notification history right now.');
             } finally {
                 if (isActive) {
@@ -140,7 +111,7 @@ function NotificationHistoryPage({ onAddMessage }) {
         return () => {
             isActive = false;
         };
-    }, [limit, navigate, onAddMessage, page, searchParams, setSearchParams]);
+    }, [limit, page, searchParams, setSearchParams]);
 
     const updateQueryParams = (updates, options = {}) => {
         const nextParams = new URLSearchParams(searchParams);
@@ -159,15 +130,6 @@ function NotificationHistoryPage({ onAddMessage }) {
     const handleLimitSubmit = (event) => {
         event.preventDefault();
         updateQueryParams({ limit: clampLimit(limitInput), page: 1 });
-    };
-
-    const handleNotificationLinkClick = (event, notification) => {
-        const destination = typeof notification?.url === 'string' ? notification.url.trim() : '';
-
-        if (!destination) {
-            event.preventDefault();
-            return;
-        }
     };
 
     const handleReadStateToggle = async (notification) => {
@@ -238,7 +200,7 @@ function NotificationHistoryPage({ onAddMessage }) {
             <div className="container py-4">
                 <PageHeader
                     title="Notification History"
-                    subtitle="View each notification message, when it was sent, and open its destination URL."
+                    subtitle="View notification history for this device. Signed-in devices are also mapped to your account for user-targeted notifications."
                     actions={(
                         <button className="btn btn-outline-secondary" onClick={() => navigate('/updateprofile')}>
                             <i className="bi bi-person me-2"></i>
@@ -252,7 +214,7 @@ function NotificationHistoryPage({ onAddMessage }) {
                     <div className="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
                         <div>
                             <h5 className="mb-1">Sent notifications</h5>
-                            <p className="text-muted mb-0 small">Use the button on each notification to mark it as read or unread.</p>
+                            <p className="text-muted mb-0 small">History is tied to this device. Use the button on each notification to mark it as read or unread.</p>
                         </div>
                         <form className="d-flex gap-2 align-items-center" onSubmit={handleLimitSubmit}>
                             <label className="form-label mb-0 small text-muted" htmlFor="notification-history-limit">Rows</label>
@@ -276,7 +238,7 @@ function NotificationHistoryPage({ onAddMessage }) {
                         <div className="card-body py-5 text-center text-muted">
                             <i className="bi bi-bell-slash fs-1 d-block mb-3"></i>
                             <h5 className="mb-2">No sent notifications yet</h5>
-                            <p className="mb-0">Send a test push notification from your profile page to start building a sent history.</p>
+                            <p className="mb-0">Send a test push notification on this device to start building a device-specific history.</p>
                         </div>
                     </div>
                 ) : (
@@ -315,7 +277,6 @@ function NotificationHistoryPage({ onAddMessage }) {
                                                                 target="_blank"
                                                                 rel="noreferrer"
                                                                 className="btn btn-sm btn-outline-primary"
-                                                                onClick={(event) => handleNotificationLinkClick(event, notification)}
                                                             >
                                                                 Open link
                                                             </a>

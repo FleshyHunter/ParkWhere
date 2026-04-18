@@ -28,6 +28,7 @@ self.addEventListener('push', (event) => {
     badge: payload.badge || '/favicon.ico',
     tag: payload.tag || 'parkwhere-notification',
     data: {
+      notificationId: payload.notificationId || null,
       url: payload.url || '/',
     },
   };
@@ -39,18 +40,24 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   const targetUrl = event.notification?.data?.url || '/';
+  const notificationId = event.notification?.data?.notificationId || null;
+  const destinationUrl = new URL(targetUrl, self.location.origin);
+
+  if (notificationId && destinationUrl.origin === self.location.origin) {
+    destinationUrl.searchParams.set('notificationReadId', notificationId);
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ('focus' in client) {
-          client.navigate(targetUrl);
+          client.navigate(destinationUrl.href);
           return client.focus();
         }
       }
 
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow(destinationUrl.href);
       }
 
       return undefined;

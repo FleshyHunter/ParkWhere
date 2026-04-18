@@ -1,7 +1,14 @@
 import authTokenStore from './authTokenStore';
+import deviceIdentityStore from './deviceIdentityStore';
 import httpService from './httpService';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+
+function buildDeviceHeaders() {
+  return {
+    'X-Device-Id': deviceIdentityStore.getDeviceId(),
+  };
+}
 
 const userService = {
   // Admin user CRUD
@@ -33,6 +40,27 @@ const userService = {
     });
     const data = result.data;
     return data?.user;
+  },
+
+  getUserDevices: async (id) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}/devices`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+
+    return result.data;
+  },
+
+  sendUserNotification: async (id, payload) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}/notifications`,
+      method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload,
+    });
+
+    return result.data;
   },
 
   createUser: async (userData) => {
@@ -227,7 +255,10 @@ const userService = {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/notifications${queryString ? `?${queryString}` : ''}`,
       method: 'GET',
-      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
     });
 
     return result.data;
@@ -237,7 +268,10 @@ const userService = {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/notifications/${encodeURIComponent(notificationId)}/read`,
       method: 'PATCH',
-      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
       payload: { isRead },
     });
 
@@ -248,7 +282,10 @@ const userService = {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/push-subscription`,
       method: 'POST',
-      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
       payload: { subscription },
     });
     return result.data;
@@ -258,7 +295,10 @@ const userService = {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/push-subscription`,
       method: 'DELETE',
-      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
       payload: { endpoint },
     });
     return result.data;
@@ -268,7 +308,10 @@ const userService = {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/push-subscription/test`,
       method: 'POST',
-      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
       payload: { endpoint, delaySeconds },
     });
     return result.data;

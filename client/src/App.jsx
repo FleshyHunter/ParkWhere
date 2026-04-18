@@ -24,6 +24,8 @@ import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
 
+const NOTIFICATION_READ_QUERY_PARAM = 'notificationReadId';
+
 function EditUserPage({ onAddMessage }) {
 	const navigate = useNavigate();
 	const { id } = useParams();
@@ -120,6 +122,7 @@ function AdminRoute({ children, onAddMessage }) {
 
 function App() {
 	const location = useLocation();
+	const navigate = useNavigate();
 	const [messages, setMessages] = useState([]);
 	const shouldRenderGlobalPushNotifications = location.pathname !== '/updateprofile';
 
@@ -151,6 +154,45 @@ function App() {
 	const dismissMessage = useCallback((id) => {
 		setMessages((prev) => prev.filter((message) => message.id !== id));
 	}, []);
+
+	useEffect(() => {
+		const searchParams = new URLSearchParams(location.search);
+		const notificationId = searchParams.get(NOTIFICATION_READ_QUERY_PARAM);
+
+		if (!notificationId) {
+			return;
+		}
+
+		let isActive = true;
+
+		const clearNotificationReadQueryParam = () => {
+			const nextSearchParams = new URLSearchParams(location.search);
+			nextSearchParams.delete(NOTIFICATION_READ_QUERY_PARAM);
+			navigate({
+				pathname: location.pathname,
+				search: nextSearchParams.toString() ? `?${nextSearchParams.toString()}` : '',
+				hash: location.hash,
+			}, { replace: true });
+		};
+
+		const markNotificationAsRead = async () => {
+			try {
+				await userService.setNotificationReadState(notificationId, true);
+			} catch {
+				// Ignore failures here so navigation still succeeds when a session is unavailable.
+			} finally {
+				if (isActive) {
+					clearNotificationReadQueryParam();
+				}
+			}
+		};
+
+		markNotificationAsRead();
+
+		return () => {
+			isActive = false;
+		};
+	}, [location.hash, location.pathname, location.search, navigate]);
 
 	return (
 		<HelmetProvider>

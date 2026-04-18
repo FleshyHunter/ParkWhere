@@ -2,10 +2,89 @@ const bcrypt = require('bcrypt');
 const mongoose = require('mongoose');
 const { randomInt } = require('crypto');
 const User = require('../models/user.models');
+const PushSubscription = require('../models/pushSubscription.models');
+const {
+    DEFAULT_NOTIFICATION_URL,
+    createNotificationHistoryEntry,
+    updateNotificationHistoryEntry,
+    deliverNotificationToSubscription,
+} = require('./notificationDelivery.helpers');
 const { validateEmail, validateUserFields } = require('../middleware/validate');
 const { buildAccountCreationEmail, buildChangeEmailEmail } = require('../middleware/emailBuilder');
 const { generateChangeEmailToken } = require('../middleware/token');
 const sendEmail = require('../middleware/sendEmail');
+
+function normalizeUserNotificationPayload(payload = {}) {
+    const title = typeof payload.title === 'string' ? payload.title.trim() : '';
+    const body = typeof payload.body === 'string' ? payload.body.trim() : '';
+    const url = typeof payload.url === 'string' && payload.url.trim() ? payload.url.trim() : DEFAULT_NOTIFICATION_URL;
+    const tag = typeof payload.tag === 'string' && payload.tag.trim() ? payload.tag.trim() : 'parkwhere-user-notification';
+    const category = typeof payload.category === 'string' && payload.category.trim() ? payload.category.trim() : 'admin-user-send';
+
+    return { title, body, url, tag, category };
+}
+
+function validateUserNotificationPayload(payload) {
+    const errors = [];
+
+    if (!payload.title) {
+        errors.push('Notification title is required.');
+    }
+
+    if (!payload.body) {
+        errors.push('Notification body is required.');
+    }
+
+    return errors;
+}
+
+async function sendNotificationToSubscription(subscription, userId, payload) {
+    const historyEntry = await createNotificationHistoryEntry({
+        userId,
+        deviceId: subscription.deviceId,
+        subscription,
+        payload,
+        category: payload.category,
+        status: 'scheduled',
+    });
+
+    try {
+        await deliverNotificationToSubscription({
+            subscription,
+            historyEntry,
+            payload,
+            removeSubscriptionByEndpoint: async (endpoint) => {
+                await PushSubscription.deleteOne({ endpoint });
+            },
+            expiredMessage: 'Push subscription expired and was removed.',
+        });
+        await updateNotificationHistoryEntry(historyEntry, {
+            status: 'sent',
+            sentAt: new Date(),
+            errorMessage: null,
+        });
+
+        return {
+            deviceId: subscription.deviceId,
+            endpoint: subscription.endpoint,
+            status: 'sent',
+            notificationId: String(historyEntry._id),
+        };
+    } catch (error) {
+        await updateNotificationHistoryEntry(historyEntry, {
+            status: 'failed',
+            errorMessage: error.message,
+        });
+
+        return {
+            deviceId: subscription.deviceId,
+            endpoint: subscription.endpoint,
+            status: 'failed',
+            notificationId: String(historyEntry._id),
+            errorMessage: error.message,
+        };
+    }
+}
 
 function sanitizeUser(userDoc) {
     if (!userDoc) {
@@ -15,6 +94,23 @@ function sanitizeUser(userDoc) {
     const user = userDoc.toObject ? userDoc.toObject() : userDoc;
     const { password, __v, ...safeUser } = user;
     return safeUser;
+}
+
+function serializeMappedDevice(subscriptionDoc) {
+    if (!subscriptionDoc) {
+        return null;
+    }
+
+    return {
+        id: String(subscriptionDoc._id),
+        deviceId: subscriptionDoc.deviceId,
+        endpoint: subscriptionDoc.endpoint,
+        userAgent: subscriptionDoc.userAgent || null,
+        expirationTime: subscriptionDoc.expirationTime || null,
+        lastUsedAt: subscriptionDoc.lastUsedAt || null,
+        createdAt: subscriptionDoc.createdAt || null,
+        updatedAt: subscriptionDoc.updatedAt || null,
+    };
 }
 
 function buildUserFilter(searchQuery = '', roleFilter = '', statusFilter = '') {
@@ -96,9 +192,22 @@ const getUsersHandlerJSON = async (req, res) => {
         const safePage = Math.min(page, totalPages);
         const skip = (safePage - 1) * limit;
         const users = await User.find(listFilter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit);
+        const userIds = users.map((user) => String(user._id));
+
+        const deviceCounts = userIds.length > 0
+            ? await PushSubscription.aggregate([
+                { $match: { userId: { $in: users.map((user) => user._id) } } },
+                { $group: { _id: '$userId', count: { $sum: 1 } } },
+            ])
+            : [];
+
+        const deviceCountMap = new Map(deviceCounts.map((row) => [String(row._id), row.count]));
 
         return res.status(200).json({
-            users: users.map(sanitizeUser),
+            users: users.map((user) => ({
+                ...sanitizeUser(user),
+                mappedDevicesCount: deviceCountMap.get(String(user._id)) || 0,
+            })),
             stats: { total, activated, deactivated, newThisMonth },
             pagination: {
                 page: safePage,
@@ -130,6 +239,29 @@ const getUserByIdHandlerJSON = async (req, res) => {
         }
 
         return res.status(200).json({ user: sanitizeUser(user) });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+const getUserDevicesHandlerJSON = async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ errors: ['Invalid user id.'] });
+        }
+
+        const user = await User.findOne({ _id: id, deleted: null });
+        if (!user) {
+            return res.status(404).json({ errors: ['User not found.'] });
+        }
+
+        const devices = await PushSubscription.find({ userId: id }).sort({ lastUsedAt: -1, updatedAt: -1, createdAt: -1 });
+
+        return res.status(200).json({
+            user: sanitizeUser(user),
+            devices: devices.map(serializeMappedDevice),
+        });
     } catch (error) {
         return res.status(500).json({ message: error.message });
     }
@@ -320,10 +452,56 @@ const deleteUserHandlerJSON = async (req, res) => {
     }
 };
 
+const sendUserNotificationHandlerJSON = async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ errors: ['Invalid user id.'] });
+        }
+
+        const user = await User.findOne({ _id: id, deleted: null });
+        if (!user) {
+            return res.status(404).json({ errors: ['User not found.'] });
+        }
+
+        const payload = normalizeUserNotificationPayload(req.body);
+        const errors = validateUserNotificationPayload(payload);
+        if (errors.length > 0) {
+            return res.status(400).json({ errors });
+        }
+
+        const subscriptions = await PushSubscription.find({ userId: id }).sort({ updatedAt: -1, createdAt: -1 });
+        if (subscriptions.length === 0) {
+            return res.status(404).json({ errors: ['No mapped devices were found for this user.'] });
+        }
+
+        const results = await Promise.all(subscriptions.map((subscription) => sendNotificationToSubscription(subscription, user._id, payload)));
+        const sentCount = results.filter((result) => result.status === 'sent').length;
+        const failedCount = results.length - sentCount;
+
+        return res.status(sentCount > 0 ? 200 : 502).json({
+            message: sentCount > 0
+                ? `Notification sent to ${sentCount} device${sentCount === 1 ? '' : 's'}.`
+                : 'Notification could not be delivered to any mapped device.',
+            targetUser: sanitizeUser(user),
+            summary: {
+                totalDevices: results.length,
+                sentCount,
+                failedCount,
+            },
+            results,
+        });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
     getUsersHandlerJSON,
     getUserByIdHandlerJSON,
+    getUserDevicesHandlerJSON,
     createUserHandlerJSON,
     updateUserHandlerJSON,
-    deleteUserHandlerJSON
+    deleteUserHandlerJSON,
+    sendUserNotificationHandlerJSON,
 };
