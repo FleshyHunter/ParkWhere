@@ -50,6 +50,11 @@ function sanitizeTagsInput(tags) {
     return result;
 }
 
+function parsePositiveInt(value, fallback) {
+    const parsed = Number.parseInt(value, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 async function getCachedGoogleReviews(carparkSource, carparkId, carparkName) {
     if (!process.env.GOOGLE_PLACES_KEY) {
         return null;
@@ -281,11 +286,51 @@ const listMyReviewsHandlerJSON = async (req, res) => {
             return res.status(400).json({ errors: ['Invalid user id.'] });
         }
 
-        const reviews = await Review.find({ userId, deleted: null }).sort({ createdAt: -1 });
+        const page = parsePositiveInt(req.query?.page, 1);
+        const limit = Math.min(parsePositiveInt(req.query?.limit, 10), 200);
+        const searchQuery = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
+        const filter = { userId, deleted: null };
+
+        if (searchQuery) {
+            const escapedQuery = searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const searchRegex = new RegExp(escapedQuery, 'i');
+            const parsedRating = Number(searchQuery);
+            const searchConditions = [
+                { carparkName: searchRegex },
+                { carparkId: searchRegex },
+                { carparkSource: searchRegex },
+                { title: searchRegex },
+                { body: searchRegex },
+            ];
+
+            if (Number.isFinite(parsedRating)) {
+                searchConditions.push({ rating: parsedRating });
+            }
+
+            filter.$or = searchConditions;
+        }
+
+        const totalRecords = await Review.countDocuments(filter);
+        const totalPages = Math.max(1, Math.ceil(totalRecords / limit));
+        const safePage = Math.min(page, totalPages);
+        const skip = (safePage - 1) * limit;
+
+        const reviews = await Review.find(filter)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit);
         const user = await User.findById(userId);
 
         return res.status(200).json({
-            reviews: reviews.map((r) => shapeAppReview(r, user))
+            reviews: reviews.map((r) => shapeAppReview(r, user)),
+            pagination: {
+                page: safePage,
+                limit,
+                totalPages,
+                totalRecords,
+                hasPrev: safePage > 1,
+                hasNext: safePage < totalPages,
+            },
         });
     } catch (error) {
         return res.status(500).json({ message: error.message });

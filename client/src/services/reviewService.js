@@ -14,9 +14,17 @@ const reviewService = {
     return result.data;
   },
 
-  listMine: async () => {
+  listMine: async (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && `${value}`.trim() !== '') {
+        query.set(key, value);
+      }
+    });
+
+    const queryString = query.toString();
     const result = await httpService.request({
-      url: `${API_BASE_URL}/api/review/me`,
+      url: `${API_BASE_URL}/api/review/me${queryString ? `?${queryString}` : ''}`,
       method: 'GET',
       headers: {
         ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
