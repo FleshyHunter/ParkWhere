@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HelmetProvider } from 'react-helmet-async';
-import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Messages from './components/Messages';
@@ -117,7 +117,9 @@ function AdminRoute({ children, onAddMessage }) {
 }
 
 function App() {
+	const location = useLocation();
 	const [messages, setMessages] = useState([]);
+	const shouldRenderGlobalPushNotifications = location.pathname !== '/updateprofile';
 
 	const addMessage = useCallback((message) => {
 		const id = typeof crypto !== 'undefined' && crypto.randomUUID
@@ -152,7 +154,9 @@ function App() {
 		<HelmetProvider>
 			<div className="container d-flex flex-column min-vh-100">
 				<Navbar onAddMessage={addMessage} />
-				<PushNotifications onAddMessage={addMessage} onDismissMessage={dismissMessage} />
+				{shouldRenderGlobalPushNotifications && (
+					<PushNotifications onAddMessage={addMessage} onDismissMessage={dismissMessage} />
+				)}
 				<Messages messages={messages} onDismiss={dismissMessage} />
 				<main className="flex-grow-1">
 					<Routes>
