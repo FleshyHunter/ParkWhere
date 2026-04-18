@@ -23,7 +23,7 @@ const PUBLIC_ACCOUNT_MENU_ITEMS = [
 
 const AUTHENTICATED_ACCOUNT_MENU_ITEMS = [
 	{ to: '/activity', label: 'My Activity' },
-	{ to: '/updateprofile', label: 'Update Profile' },
+	{ to: '/updateprofile', label: 'Profile' },
 	{ to: '/notifications', label: 'Notification History' },
 ];
 

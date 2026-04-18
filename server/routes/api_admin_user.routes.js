@@ -5,6 +5,7 @@ const {
     getUsersHandlerJSON,
     getUserByIdHandlerJSON,
     getUserDevicesHandlerJSON,
+    deleteUserDeviceHandlerJSON,
     createUserHandlerJSON,
     updateUserHandlerJSON,
     deleteUserHandlerJSON,
@@ -14,6 +15,7 @@ const {
 router.get('/', ensureApiAdminAuthenticated, getUsersHandlerJSON);
 router.get('/:id', ensureApiAdminAuthenticated, getUserByIdHandlerJSON);
 router.get('/:id/devices', ensureApiAdminAuthenticated, getUserDevicesHandlerJSON);
+router.delete('/:id/devices/:deviceId', ensureApiAdminAuthenticated, deleteUserDeviceHandlerJSON);
 router.post('/:id/notifications', ensureApiAdminAuthenticated, sendUserNotificationHandlerJSON);
 router.post('/', ensureApiAdminAuthenticated, createUserHandlerJSON);
 router.put('/:id', ensureApiAdminAuthenticated, updateUserHandlerJSON);

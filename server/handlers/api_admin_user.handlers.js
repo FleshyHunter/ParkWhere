@@ -267,6 +267,36 @@ const getUserDevicesHandlerJSON = async (req, res) => {
     }
 };
 
+const deleteUserDeviceHandlerJSON = async (req, res) => {
+    try {
+        const { id, deviceId } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ errors: ['Invalid user id.'] });
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(deviceId)) {
+            return res.status(400).json({ errors: ['Invalid mapped device id.'] });
+        }
+
+        const user = await User.findOne({ _id: id, deleted: null });
+        if (!user) {
+            return res.status(404).json({ errors: ['User not found.'] });
+        }
+
+        const deletedDevice = await PushSubscription.findOneAndDelete({ _id: deviceId, userId: id });
+        if (!deletedDevice) {
+            return res.status(404).json({ errors: ['Mapped device not found for this user.'] });
+        }
+
+        return res.status(200).json({
+            message: 'Mapped device deleted successfully.',
+            device: serializeMappedDevice(deletedDevice),
+        });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 const createUserHandlerJSON = async (req, res) => {
     try {
         const { name, email, role, status } = req.body;
@@ -500,6 +530,7 @@ module.exports = {
     getUsersHandlerJSON,
     getUserByIdHandlerJSON,
     getUserDevicesHandlerJSON,
+    deleteUserDeviceHandlerJSON,
     createUserHandlerJSON,
     updateUserHandlerJSON,
     deleteUserHandlerJSON,
