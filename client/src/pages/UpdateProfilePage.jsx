@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BrowserTitle from '../components/BrowserTitle';
+import PushNotifications from '../components/PushNotifications';
 import userService from '../services/userService';
 import authTokenStore from '../services/authTokenStore';
 import PageHeader from '../components/PageHeader';
@@ -300,6 +301,8 @@ function UpdateProfilePage({ onAddMessage }) {
 										</div>
 									</div>
 								</div>
+
+								<PushNotifications onAddMessage={onAddMessage} renderInline />
 
 								<div className="card border-0 shadow-sm mb-4">
 									<div className="card-body">

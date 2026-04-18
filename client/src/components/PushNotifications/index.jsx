@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import authTokenStore from '../../services/authTokenStore';
+import userService from '../../services/userService';
 
 const DISMISS_STORAGE_KEY = 'parkwhere-push-notifications-dismissed';
 const SERVICE_WORKER_URL = '/push-notifications-sw.js';
@@ -63,8 +65,13 @@ function readBrowserNotificationPermission() {
     return Notification.permission;
 }
 
-function PushNotifications({ onAddMessage, onDismissMessage }) {
+function isUnauthorizedError(error) {
+    return Boolean(error && typeof error === 'object' && error.status === 401);
+}
+
+function PushNotifications({ onAddMessage, onDismissMessage, renderInline = false }) {
     const publicKey = import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY?.trim() || '';
+    const hasAuthenticatedSession = authTokenStore.hasAuthSession();
     const [isSupported, setIsSupported] = useState(false);
     const [isSecureContextReady, setIsSecureContextReady] = useState(true);
     const [permission, setPermission] = useState('default');
@@ -74,8 +81,73 @@ function PushNotifications({ onAddMessage, onDismissMessage }) {
     const [isInitializing, setIsInitializing] = useState(true);
     const [isRequestingPermission, setIsRequestingPermission] = useState(false);
     const [isSendingTest, setIsSendingTest] = useState(false);
+    const [isSchedulingTest, setIsSchedulingTest] = useState(false);
+    const [isUnsubscribing, setIsUnsubscribing] = useState(false);
     const [isDismissed, setIsDismissed] = useState(readDismissedState);
     const [errorMessage, setErrorMessage] = useState('');
+
+    const persistSubscription = async (subscription, { suppressUnauthorizedMessage = true } = {}) => {
+        if (!subscription || !hasAuthenticatedSession) {
+            return false;
+        }
+
+        try {
+            await userService.savePushSubscription(subscription.toJSON ? subscription.toJSON() : subscription);
+            return true;
+        } catch (error) {
+            if (isUnauthorizedError(error) && suppressUnauthorizedMessage) {
+                return false;
+            }
+
+            throw error;
+        }
+    };
+
+    const removeStoredSubscription = async (endpoint, { suppressUnauthorizedMessage = true } = {}) => {
+        if (!endpoint || !hasAuthenticatedSession) {
+            return false;
+        }
+
+        try {
+            await userService.deletePushSubscription(endpoint);
+            return true;
+        } catch (error) {
+            if (isUnauthorizedError(error) && suppressUnauthorizedMessage) {
+                return false;
+            }
+
+            throw error;
+        }
+    };
+
+    const unsubscribeFromPush = async ({ notifyUser = true } = {}) => {
+        if (!registration) {
+            return false;
+        }
+
+        const existingSubscription = await registration.pushManager.getSubscription();
+        if (!existingSubscription) {
+            setHasSubscription(false);
+            return false;
+        }
+
+        const endpoint = existingSubscription.endpoint;
+
+        await removeStoredSubscription(endpoint, { suppressUnauthorizedMessage: true });
+        await existingSubscription.unsubscribe();
+        setHasSubscription(false);
+        resetDismissedState();
+
+        if (notifyUser) {
+            onAddMessage?.({
+                type: 'info',
+                title: 'Push notifications disabled',
+                content: 'This browser subscription has been removed.',
+            });
+        }
+
+        return true;
+    };
 
     useEffect(() => {
         let isMounted = true;
@@ -168,6 +240,11 @@ function PushNotifications({ onAddMessage, onDismissMessage }) {
 
             try {
                 const existingSubscription = await registration.pushManager.getSubscription();
+
+                if (nextPermission !== 'granted' && existingSubscription) {
+                    await removeStoredSubscription(existingSubscription.endpoint, { suppressUnauthorizedMessage: true });
+                    await existingSubscription.unsubscribe();
+                }
 
                 if (!isMounted) {
                     return;
@@ -316,6 +393,7 @@ function PushNotifications({ onAddMessage, onDismissMessage }) {
 
             const existingSubscription = await registration.pushManager.getSubscription();
             if (existingSubscription) {
+                await persistSubscription(existingSubscription);
                 setHasSubscription(true);
                 resetDismissedState();
                 onAddMessage?.({
@@ -326,17 +404,21 @@ function PushNotifications({ onAddMessage, onDismissMessage }) {
                 return;
             }
 
-            await registration.pushManager.subscribe({
+            const subscription = await registration.pushManager.subscribe({
                 userVisibleOnly: true,
                 applicationServerKey: decodeBase64Url(publicKey),
             });
+
+            await persistSubscription(subscription, { suppressUnauthorizedMessage: false });
 
             setHasSubscription(true);
             resetDismissedState();
             onAddMessage?.({
                 type: 'success',
                 title: 'Notifications enabled',
-                content: 'This browser is now subscribed for push notifications.',
+                content: hasAuthenticatedSession
+                    ? 'This browser is now subscribed for push notifications.'
+                    : 'This browser is subscribed locally. Sign in to store the subscription for remote delivery.',
             });
         } catch (error) {
             const nextErrorMessage = error instanceof Error ? error.message : 'Unable to enable push notifications.';
@@ -364,19 +446,29 @@ function PushNotifications({ onAddMessage, onDismissMessage }) {
         setErrorMessage('');
 
         try {
-            await registration.showNotification(
-                'ParkWhere notifications',
-                buildNotificationOptions({
-                    body: 'Push notifications are configured in this browser.',
-                    tag: 'parkwhere-notification-test',
-                    url: window.location.pathname || '/',
-                }),
-            );
+            const existingSubscription = hasPushManager
+                ? await registration.pushManager.getSubscription()
+                : null;
+
+            if (publicKey && existingSubscription && hasAuthenticatedSession) {
+                await userService.sendPushSubscriptionTest(existingSubscription.endpoint);
+            } else {
+                await registration.showNotification(
+                    'ParkWhere notifications',
+                    buildNotificationOptions({
+                        body: 'Push notifications are configured in this browser.',
+                        tag: 'parkwhere-notification-test',
+                        url: window.location.pathname || '/',
+                    }),
+                );
+            }
 
             onAddMessage?.({
                 type: 'success',
                 title: 'Test notification sent',
-                content: 'Check your browser or operating system notification tray.',
+                content: publicKey && hasAuthenticatedSession
+                    ? 'A remote test push was sent to this browser.'
+                    : 'Check your browser or operating system notification tray.',
             });
         } catch (error) {
             const nextErrorMessage = error instanceof Error ? error.message : 'Unable to show a test notification.';
@@ -391,67 +483,150 @@ function PushNotifications({ onAddMessage, onDismissMessage }) {
         }
     };
 
+    const scheduleDelayedTestNotification = async () => {
+        if (!registration || permission !== 'granted' || isSchedulingTest) {
+            return;
+        }
+
+        setIsSchedulingTest(true);
+        setErrorMessage('');
+
+        try {
+            const existingSubscription = hasPushManager
+                ? await registration.pushManager.getSubscription()
+                : null;
+
+            if (!publicKey || !existingSubscription || !hasAuthenticatedSession) {
+                throw new Error('A saved remote push subscription is required before a delayed test can be scheduled.');
+            }
+
+            await userService.sendPushSubscriptionTest(existingSubscription.endpoint, 10);
+
+            onAddMessage?.({
+                type: 'success',
+                title: 'Delayed test scheduled',
+                content: 'A remote push will be sent to this browser in 10 seconds. You can switch away now.',
+            });
+        } catch (error) {
+            const nextErrorMessage = error instanceof Error ? error.message : 'Unable to schedule a delayed test notification.';
+            setErrorMessage(nextErrorMessage);
+            onAddMessage?.({
+                type: 'danger',
+                title: 'Delayed test failed',
+                content: nextErrorMessage,
+            });
+        } finally {
+            setIsSchedulingTest(false);
+        }
+    };
+
+    const hasActionableSetup = permission !== 'granted' || (hasPushManager && publicKey && !hasSubscription);
+    const variant = errorMessage
+        ? 'danger'
+        : permission === 'granted'
+            ? 'success'
+            : permission === 'denied'
+                ? 'warning'
+                : 'info';
+
+    let title = 'Enable browser notifications';
+    let content = 'Allow ParkWhere to deliver browser alerts for parking-related updates.';
+
+    if (!isSecureContextReady) {
+        title = 'Notifications require a secure context';
+        content = 'Use HTTPS or localhost to enable browser push notifications.';
+    } else if (errorMessage) {
+        title = 'Notifications setup failed';
+        content = errorMessage;
+    } else if (isInitializing) {
+        title = 'Preparing notifications';
+        content = 'Registering the notifications service worker.';
+    } else if (permission === 'denied') {
+        title = 'Notifications are blocked';
+        content = 'Enable notifications for this site in your browser settings to receive alerts again.';
+    } else if (permission === 'granted' && hasPushManager && !publicKey) {
+        title = 'Notifications permission granted';
+        content = 'Set VITE_WEB_PUSH_PUBLIC_KEY to create a browser push subscription for remote delivery.';
+    } else if (permission === 'granted' && hasPushManager && hasSubscription) {
+        title = 'Push notifications are active';
+        content = 'This browser already has an active push subscription for ParkWhere.';
+    } else if (permission === 'granted') {
+        title = 'Notifications permission granted';
+        content = 'This browser can show notifications, but push subscriptions are not supported here.';
+    }
+
+    const actions = [];
+
+    if (isSecureContextReady && hasActionableSetup) {
+        actions.push({
+            id: 'enable-notifications',
+            label: isRequestingPermission ? 'Enabling...' : 'Enable notifications',
+            className: 'btn btn-sm btn-primary',
+            disabled: isInitializing || isRequestingPermission,
+            onClick: requestPermission,
+        });
+    }
+
+    if (permission === 'granted' && registration) {
+        actions.push({
+            id: 'send-test-notification',
+            label: isSendingTest ? 'Sending...' : 'Send test',
+            className: 'btn btn-sm btn-outline-dark',
+            disabled: isSendingTest,
+            onClick: sendTestNotification,
+        });
+
+        if (publicKey && hasPushManager && hasSubscription && hasAuthenticatedSession) {
+            actions.push({
+                id: 'send-delayed-test-notification',
+                label: isSchedulingTest ? 'Scheduling...' : 'Send test in 10s',
+                className: 'btn btn-sm btn-outline-primary',
+                disabled: isSchedulingTest,
+                onClick: scheduleDelayedTestNotification,
+            });
+        }
+
+        if (hasPushManager && hasSubscription) {
+            actions.push({
+                id: 'disable-notifications',
+                label: isUnsubscribing ? 'Disabling...' : 'Disable push',
+                className: 'btn btn-sm btn-outline-secondary',
+                disabled: isUnsubscribing,
+                onClick: async () => {
+                    if (isUnsubscribing) {
+                        return;
+                    }
+
+                    setIsUnsubscribing(true);
+                    setErrorMessage('');
+
+                    try {
+                        await unsubscribeFromPush();
+                    } catch (error) {
+                        const nextErrorMessage = error instanceof Error ? error.message : 'Unable to disable push notifications.';
+                        setErrorMessage(nextErrorMessage);
+                        onAddMessage?.({
+                            type: 'danger',
+                            title: 'Unable to disable push notifications',
+                            content: nextErrorMessage,
+                        });
+                    } finally {
+                        setIsUnsubscribing(false);
+                    }
+                },
+            });
+        }
+    }
+
     useEffect(() => {
-        if (!isSupported || isDismissed) {
+        if (renderInline) {
             dismissPromptMessage();
             return;
         }
 
-        const hasActionableSetup = permission !== 'granted' || (hasPushManager && publicKey && !hasSubscription);
-        const variant = errorMessage
-            ? 'danger'
-            : permission === 'granted'
-                ? 'success'
-                : permission === 'denied'
-                    ? 'warning'
-                    : 'info';
-
-        let title = 'Enable browser notifications';
-        let content = 'Allow ParkWhere to deliver browser alerts for parking-related updates.';
-
-        if (!isSecureContextReady) {
-            title = 'Notifications require a secure context';
-            content = 'Use HTTPS or localhost to enable browser push notifications.';
-        } else if (errorMessage) {
-            title = 'Notifications setup failed';
-            content = errorMessage;
-        } else if (isInitializing) {
-            title = 'Preparing notifications';
-            content = 'Registering the notifications service worker.';
-        } else if (permission === 'denied') {
-            title = 'Notifications are blocked';
-            content = 'Enable notifications for this site in your browser settings to receive alerts again.';
-        } else if (permission === 'granted' && hasPushManager && !publicKey) {
-            title = 'Notifications permission granted';
-            content = 'Set VITE_WEB_PUSH_PUBLIC_KEY to create a browser push subscription for remote delivery.';
-        } else if (permission === 'granted' && hasPushManager && hasSubscription) {
-            title = 'Push notifications are active';
-            content = 'This browser already has an active push subscription for ParkWhere.';
-        } else if (permission === 'granted') {
-            title = 'Notifications permission granted';
-            content = 'This browser can show notifications, but push subscriptions are not supported here.';
-        }
-
-        const actions = [];
-
-        if (isSecureContextReady && hasActionableSetup) {
-            actions.push({
-                id: 'enable-notifications',
-                label: isRequestingPermission ? 'Enabling...' : 'Enable notifications',
-                className: 'btn btn-sm btn-primary',
-                disabled: isInitializing || isRequestingPermission,
-                onClick: requestPermission,
-            });
-        }
-
-        if (permission === 'granted' && registration) {
-            actions.push({
-                id: 'send-test-notification',
-                label: isSendingTest ? 'Sending...' : 'Send test',
-                className: 'btn btn-sm btn-outline-dark',
-                disabled: isSendingTest,
-                onClick: sendTestNotification,
-            });
+        if (!isSupported || isDismissed) {
+            dismissPromptMessage();
+            return;
         }
 
         onAddMessage?.({
@@ -472,8 +647,12 @@ function PushNotifications({ onAddMessage, onDismissMessage }) {
         isRequestingPermission,
         isSecureContextReady,
         isSendingTest,
+        isSchedulingTest,
         isSupported,
+        isUnsubscribing,
+        hasAuthenticatedSession,
         onAddMessage,
+        renderInline,
         permission,
         publicKey,
         registration,
@@ -527,7 +706,51 @@ function PushNotifications({ onAddMessage, onDismissMessage }) {
         }
     }, [isDismissed, isSupported]);
 
-    return null;
+    if (!renderInline) {
+        return null;
+    }
+
+    const alertClass = variant === 'danger'
+        ? 'alert-danger'
+        : variant === 'warning'
+            ? 'alert-warning'
+            : variant === 'success'
+                ? 'alert-success'
+                : 'alert-info';
+
+    return (
+        <div className="card border-0 shadow-sm mb-4">
+            <div className="card-header bg-white">
+                <h5 className="mb-0">
+                    <i className="bi bi-bell me-2"></i>Push Notifications
+                </h5>
+            </div>
+            <div className="card-body">
+                <div className={`alert ${alertClass} mb-3`} role="alert">
+                    <div className="fw-semibold mb-1">{title}</div>
+                    <div className="small mb-0">{content}</div>
+                </div>
+
+                <div className="d-flex flex-wrap gap-2">
+                    {actions.map((action) => (
+                        <button
+                            key={action.id}
+                            type="button"
+                            className={action.className}
+                            disabled={action.disabled}
+                            onClick={action.onClick}
+                        >
+                            {action.label}
+                        </button>
+                    ))}
+                </div>
+
+                <div className="text-muted small mt-3 mb-0">
+                    Manage push permission and this browser subscription from here. Sign in on each device you want to receive alerts on.
+                </div>
+            </div>
+        </div>
+    );
 }
 
 export default PushNotifications;

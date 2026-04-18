@@ -1,11 +1,87 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { REVIEW_TAGS } from './reviewTags';
 
-const GOOGLE_REVIEW_KEYWORDS = ['carpark', 'car park', 'parking'];
+const GOOGLE_REVIEW_KEYWORDS = [
+  'carpark',
+  'car park',
+  'parking',
+  'parking lot',
+  'parking lots',
+  'parking space',
+  'parking spaces',
+  'parking spot',
+  'parking spots',
+  'season parking',
+  'hourly parking',
+  'coupon parking',
+  'street parking',
+  'roadside parking',
+  'parallel parking',
+  'valet parking',
+  'parking fee',
+  'parking fees',
+  'parking rate',
+  'parking rates',
+  'parking charge',
+  'parking charges',
+  'multi storey car park',
+  'multi-storey car park',
+  'multistorey car park',
+  'basement parking',
+  'covered parking',
+  'open air parking',
+  'garage',
+  'drop off point',
+  'drop-off point',
+  'pick up point',
+  'pick-up point',
+  'vehicle access',
+  'car lot',
+  'car lots',
+  'available lot',
+  'available lots',
+  'empty lot',
+  'empty lots',
+  'lot full',
+  'lots full',
+  'parked',
+  'park here',
+  'park your car',
+  'park the car',
+  'mscp',
+];
+
+const NORMALIZED_GOOGLE_REVIEW_KEYWORDS = GOOGLE_REVIEW_KEYWORDS.map((keyword) => keyword.toLowerCase());
+
+function normalizeGoogleReviewText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[-_/]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function googleReviewMentionsCarpark(review) {
-  const haystack = `${review.title || ''} ${review.body || ''}`.toLowerCase();
-  return GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
+  const haystack = normalizeGoogleReviewText(`${review.title || ''} ${review.body || ''}`);
+  return NORMALIZED_GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
+}
+
+function reviewMatchesKeywordTag(review, tag) {
+  const normalizedTag = String(tag || '').trim().toLowerCase();
+  if (!normalizedTag) {
+    return false;
+  }
+
+  const textHaystack = `${review?.title || ''} ${review?.body || ''}`.toLowerCase();
+  if (textHaystack.includes(normalizedTag)) {
+    return true;
+  }
+
+  if (!Array.isArray(review?.tags)) {
+    return false;
+  }
+
+  return review.tags.some((reviewTag) => String(reviewTag || '').trim().toLowerCase().includes(normalizedTag));
 }
 
 function StarRating({ value }) {
@@ -89,29 +165,47 @@ function ReviewList({
     );
   };
 
-  const filteredGoogleReviews = googleReviews.filter(googleReviewMentionsCarpark);
+  const filteredGoogleReviews = useMemo(
+    () => googleReviews.filter(googleReviewMentionsCarpark),
+    [googleReviews],
+  );
 
-  const combined = [
-    ...appReviews.map((r) => ({ ...r, source: 'app' })),
-    ...filteredGoogleReviews.map((r) => ({ ...r, source: 'google' })),
-  ];
+  const combined = useMemo(
+    () => [
+      ...appReviews.map((r) => ({ ...r, source: 'app' })),
+      ...filteredGoogleReviews.map((r) => ({ ...r, source: 'google' })),
+    ],
+    [appReviews, filteredGoogleReviews],
+  );
 
-  const searchFiltered = searchTerm.trim()
-    ? combined.filter((r) => {
-        const term = searchTerm.toLowerCase();
-        return (
-          (r.body || '').toLowerCase().includes(term) ||
-          (r.title || '').toLowerCase().includes(term) ||
-          (r.userName || r.author || '').toLowerCase().includes(term)
-        );
-      })
-    : combined;
+  const normalizedSearchTerm = searchTerm.trim().toLowerCase();
+  const searchFiltered = useMemo(
+    () => (normalizedSearchTerm
+      ? combined.filter((r) => (
+          (r.body || '').toLowerCase().includes(normalizedSearchTerm) ||
+          (r.title || '').toLowerCase().includes(normalizedSearchTerm) ||
+          (r.userName || r.author || '').toLowerCase().includes(normalizedSearchTerm)
+        ))
+      : combined),
+    [combined, normalizedSearchTerm],
+  );
 
-  const filtered = selectedTags.length === 0
-    ? searchFiltered
-    : searchFiltered.filter(
-        (r) => Array.isArray(r.tags) && r.tags.some((t) => selectedTags.includes(t))
-      );
+  const availableTags = useMemo(
+    () => REVIEW_TAGS.filter((tag) => searchFiltered.some((review) => reviewMatchesKeywordTag(review, tag))),
+    [searchFiltered],
+  );
+
+  const activeSelectedTags = useMemo(
+    () => selectedTags.filter((tag) => availableTags.includes(tag)),
+    [availableTags, selectedTags],
+  );
+
+  const filtered = useMemo(
+    () => (activeSelectedTags.length === 0
+      ? searchFiltered
+      : searchFiltered.filter((review) => activeSelectedTags.some((tag) => reviewMatchesKeywordTag(review, tag)))),
+    [activeSelectedTags, searchFiltered],
+  );
 
   return (
     <div>
@@ -164,16 +258,16 @@ function ReviewList({
         </div>
         <div className="text-muted small">
           <i className="bi bi-info-circle me-1"></i>
-          Google reviews are filtered to those mentioning carpark / car park / parking.
+          Google reviews are filtered to those mentioning carpark or related parking terms.
         </div>
       </div>
 
       <div className="mb-3">
         <div className="d-flex justify-content-between align-items-center mb-2">
           <div className="text-muted small">
-            <i className="bi bi-tags me-1"></i>Filter by tag (in-app reviews)
+            <i className="bi bi-tags me-1"></i>Filter by keyword tag (in-app + Google reviews)
           </div>
-          {selectedTags.length > 0 && (
+          {activeSelectedTags.length > 0 && (
             <button
               type="button"
               className="btn btn-link btn-sm p-0"
@@ -183,9 +277,9 @@ function ReviewList({
             </button>
           )}
         </div>
-        <div className="d-flex flex-wrap gap-2">
-          {REVIEW_TAGS.map((tag) => {
-            const active = selectedTags.includes(tag);
+          <div className="d-flex flex-wrap gap-2">
+          {availableTags.map((tag) => {
+            const active = activeSelectedTags.includes(tag);
             return (
               <button
                 key={tag}
@@ -200,6 +294,11 @@ function ReviewList({
             );
           })}
         </div>
+        {availableTags.length === 0 && (
+          <div className="text-muted small mt-2">
+            No matching keyword tags found in the current reviews.
+          </div>
+        )}
       </div>
 
       {filtered.length === 0 ? (

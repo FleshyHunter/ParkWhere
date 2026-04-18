@@ -1,6 +1,8 @@
 require('dotenv').config({ path: '../.env' });
 
-const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'GOOGLE_PLACES_KEY', 'JWT_SECRET'];
+const { configureWebPush } = require('./config/webPush');
+
+const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'VITE_API_URL', 'VITE_WEB_PUSH_PUBLIC_KEY', 'WEB_PUSH_PRIVATE_KEY', 'WEB_PUSH_SUBJECT', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'GOOGLE_PLACES_KEY', 'URA_DATA_SERVICE_API_KEY', 'JWT_SECRET', 'GMAIL_ADDRESS', 'GMAIL_PASSWORD'];
 
 try {
     let missingEnvVars = [];
@@ -16,6 +18,13 @@ try {
 } catch (error) {
     console.error(error.message);
     process.exit(1);
+}
+
+const webPushConfig = configureWebPush();
+if (webPushConfig.configured) {
+    console.log('Web Push VAPID keys configured.');
+} else {
+    console.log('Web Push VAPID keys not configured. Set VITE_WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY to enable remote push delivery.');
 }
 
 // NodeJS uses the CommonJS module system (i.e. the "require()") 

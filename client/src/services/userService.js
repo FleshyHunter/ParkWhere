@@ -221,6 +221,36 @@ const userService = {
     return result.data;
   },
 
+  savePushSubscription: async (subscription) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/push-subscription`,
+      method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload: { subscription },
+    });
+    return result.data;
+  },
+
+  deletePushSubscription: async (endpoint) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/push-subscription`,
+      method: 'DELETE',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload: { endpoint },
+    });
+    return result.data;
+  },
+
+  sendPushSubscriptionTest: async (endpoint, delaySeconds = 0) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/push-subscription/test`,
+      method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload: { endpoint, delaySeconds },
+    });
+    return result.data;
+  },
+
   // Carpark APIs
   getLTALiveCarparkAvailability: async () => {
     const result = await httpService.request({

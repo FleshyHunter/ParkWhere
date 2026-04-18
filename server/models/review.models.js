@@ -9,6 +9,7 @@ const reviewSchema = new mongoose.Schema({
     title: { type: String, default: '' },
     body: { type: String, required: true },
     tags: { type: [String], default: [] },
+    flagged: { type: Boolean, default: false },
     deleted: { type: Date, default: null }
 }, { timestamps: true });
 

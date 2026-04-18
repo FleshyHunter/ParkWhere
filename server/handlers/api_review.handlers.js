@@ -144,6 +144,9 @@ const createReviewHandlerJSON = async (req, res) => {
         if (!user) {
             return res.status(401).json({ errors: ['Unauthorized'] });
         }
+        if (user.status !== 'Activated') {
+            return res.status(403).json({ errors: ['Please verify your account before leaving a comment or rating.'] });
+        }
 
         const { carparkId, carparkSource, carparkName, rating, title, body, tags } = req.body;
         const reviewData = {
@@ -185,6 +188,9 @@ const updateReviewHandlerJSON = async (req, res) => {
     try {
         if (!req.user) {
             return res.status(401).json({ errors: ['Unauthorized'] });
+        }
+        if (req.user.status !== 'Activated') {
+            return res.status(403).json({ errors: ['Please verify your account before leaving a comment or rating.'] });
         }
         const userId = req.user._id.toString();
 
