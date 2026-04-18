@@ -15,6 +15,7 @@ const {
     changeEmailHandlerJSON,
 } = require('../handlers/api_user.handlers');
 const {
+    getNotificationHistoryHandlerJSON,
     savePushSubscriptionHandlerJSON,
     deletePushSubscriptionHandlerJSON,
     sendPushSubscriptionTestHandlerJSON,
@@ -30,6 +31,7 @@ router.post('/resetpassword/:id/:token', resetPasswordPOSTHandlerJSON);
 router.get('/changeemail/:id/:token', changeEmailHandlerJSON);
 router.get('/verifyemail/:id/:token', verifyEmailHandlerJSON);
 router.post('/resendverifyemail', ensureApiUserAuthenticated, resendVerifyEmailHandlerJSON);
+router.get('/notifications', ensureApiUserAuthenticated, getNotificationHistoryHandlerJSON);
 router.post('/push-subscription', ensureApiUserAuthenticated, savePushSubscriptionHandlerJSON);
 router.delete('/push-subscription', ensureApiUserAuthenticated, deletePushSubscriptionHandlerJSON);
 router.post('/push-subscription/test', ensureApiUserAuthenticated, sendPushSubscriptionTestHandlerJSON);

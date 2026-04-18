@@ -1,7 +1,16 @@
 const PushSubscription = require('../models/pushSubscription.models');
+const NotificationHistory = require('../models/notificationHistory.models');
 const { webpush } = require('../config/webPush');
 
 const MAX_TEST_PUSH_DELAY_SECONDS = 120;
+const DEFAULT_HISTORY_LIMIT = 10;
+const MAX_HISTORY_LIMIT = 50;
+
+const TEST_NOTIFICATION_PAYLOAD = {
+    title: 'ParkWhere notifications',
+    body: 'Remote push notifications are configured for this browser.',
+    tag: 'parkwhere-notification-test',
+};
 
 function normalizeSubscriptionPayload(subscription = {}, userAgent = '') {
     return {
@@ -62,15 +71,74 @@ function parseDelaySeconds(value) {
     return Math.min(parsedValue, MAX_TEST_PUSH_DELAY_SECONDS);
 }
 
-async function deliverTestPushNotification(subscription) {
-    const payload = JSON.stringify({
-        title: 'ParkWhere notifications',
-        body: 'Remote push notifications are configured for this browser.',
-        tag: 'parkwhere-notification-test',
+function parsePositiveInt(value, fallback) {
+    const parsedValue = Number.parseInt(value, 10);
+    return Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : fallback;
+}
+
+function clampHistoryLimit(value) {
+    return Math.min(parsePositiveInt(value, DEFAULT_HISTORY_LIMIT), MAX_HISTORY_LIMIT);
+}
+
+function buildTestNotificationPayload() {
+    return {
+        ...TEST_NOTIFICATION_PAYLOAD,
         url: process.env.FRONT_END_URL || '/',
         icon: '/favicon.ico',
         badge: '/favicon.ico',
+    };
+}
+
+async function createNotificationHistoryEntry({ userId, subscription, status, sentAt = null, errorMessage = null }) {
+    const payload = buildTestNotificationPayload();
+
+    return NotificationHistory.create({
+        userId,
+        channel: 'web-push',
+        category: 'test',
+        status,
+        title: payload.title,
+        body: payload.body,
+        tag: payload.tag,
+        url: payload.url,
+        endpoint: subscription?.endpoint || null,
+        sentAt,
+        errorMessage,
     });
+}
+
+async function updateNotificationHistoryEntry(entry, { status, sentAt = null, errorMessage = null }) {
+    if (!entry) {
+        return null;
+    }
+
+    entry.status = status;
+    entry.sentAt = sentAt;
+    entry.errorMessage = errorMessage;
+    await entry.save();
+    return entry;
+}
+
+function serializeNotificationHistory(entry) {
+    return {
+        id: entry._id,
+        channel: entry.channel,
+        category: entry.category,
+        status: entry.status,
+        title: entry.title,
+        body: entry.body,
+        tag: entry.tag,
+        url: entry.url,
+        endpoint: entry.endpoint,
+        sentAt: entry.sentAt,
+        errorMessage: entry.errorMessage,
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+    };
+}
+
+async function deliverTestPushNotification(subscription) {
+    const payload = JSON.stringify(buildTestNotificationPayload());
 
     try {
         await webpush.sendNotification({
@@ -166,10 +234,28 @@ const sendPushSubscriptionTestHandlerJSON = async (req, res) => {
 
         try {
             if (delaySeconds > 0) {
+                const historyEntry = await createNotificationHistoryEntry({
+                    userId: req.user._id,
+                    subscription,
+                    status: 'scheduled',
+                });
+
                 setTimeout(() => {
-                    deliverTestPushNotification(subscription).catch((error) => {
-                        console.error(`[PushTest] delayed test push failed for ${subscription.endpoint}: ${error.message}`);
-                    });
+                    deliverTestPushNotification(subscription)
+                        .then(() => updateNotificationHistoryEntry(historyEntry, {
+                            status: 'sent',
+                            sentAt: new Date(),
+                            errorMessage: null,
+                        }))
+                        .catch((error) => {
+                            updateNotificationHistoryEntry(historyEntry, {
+                                status: 'failed',
+                                errorMessage: error.message,
+                            }).catch((historyError) => {
+                                console.error(`[PushTest] delayed history update failed for ${subscription.endpoint}: ${historyError.message}`);
+                            });
+                            console.error(`[PushTest] delayed test push failed for ${subscription.endpoint}: ${error.message}`);
+                        });
                 }, delaySeconds * 1000);
 
                 return res.status(202).json({
@@ -179,7 +265,20 @@ const sendPushSubscriptionTestHandlerJSON = async (req, res) => {
             }
 
             await deliverTestPushNotification(subscription);
+            await createNotificationHistoryEntry({
+                userId: req.user._id,
+                subscription,
+                status: 'sent',
+                sentAt: new Date(),
+            });
         } catch (error) {
+            await createNotificationHistoryEntry({
+                userId: req.user._id,
+                subscription,
+                status: 'failed',
+                errorMessage: error.message,
+            });
+
             if (error?.statusCode === 410) {
                 return res.status(410).json({ errors: ['Push subscription expired and was removed. Please enable notifications again.'] });
             }
@@ -193,7 +292,56 @@ const sendPushSubscriptionTestHandlerJSON = async (req, res) => {
     }
 };
 
+const getNotificationHistoryHandlerJSON = async (req, res) => {
+    try {
+        if (!req.user?._id) {
+            return res.status(401).json({ message: 'Unauthorized' });
+        }
+
+        const historyFilter = { userId: req.user._id, status: 'sent' };
+        const page = parsePositiveInt(req.query?.page, 1);
+        const limit = clampHistoryLimit(req.query?.limit);
+        const totalRecords = await NotificationHistory.countDocuments(historyFilter);
+        const totalPages = Math.max(1, Math.ceil(totalRecords / limit));
+        const safePage = Math.min(page, totalPages);
+        const skip = (safePage - 1) * limit;
+
+        const [records, statsRows] = await Promise.all([
+            NotificationHistory.find(historyFilter)
+                .sort({ createdAt: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            NotificationHistory.aggregate([
+                { $match: historyFilter },
+                { $group: { _id: '$status', count: { $sum: 1 } } },
+            ]),
+        ]);
+
+        const stats = statsRows.reduce((accumulator, row) => {
+            accumulator[row._id] = row.count;
+            return accumulator;
+        }, { total: totalRecords, sent: 0 });
+
+        return res.status(200).json({
+            notifications: records.map(serializeNotificationHistory),
+            stats,
+            pagination: {
+                page: safePage,
+                limit,
+                totalPages,
+                totalRecords,
+                hasPrev: safePage > 1,
+                hasNext: safePage < totalPages,
+            },
+        });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
+    getNotificationHistoryHandlerJSON,
     savePushSubscriptionHandlerJSON,
     deletePushSubscriptionHandlerJSON,
     sendPushSubscriptionTestHandlerJSON,

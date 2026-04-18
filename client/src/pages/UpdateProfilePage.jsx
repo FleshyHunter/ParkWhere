@@ -305,6 +305,25 @@ function UpdateProfilePage({ onAddMessage }) {
 								<PushNotifications onAddMessage={onAddMessage} renderInline />
 
 								<div className="card border-0 shadow-sm mb-4">
+									<div className="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+										<div>
+											<h5 className="mb-1">
+												<i className="bi bi-clock-history me-2"></i>Notification History
+											</h5>
+											<p className="text-muted mb-0 small">Review your recent remote push notifications, including scheduled and failed deliveries.</p>
+										</div>
+										<button
+											type="button"
+											className="btn btn-outline-primary"
+											onClick={() => navigate('/notifications')}
+										>
+											<i className="bi bi-arrow-right-circle me-2"></i>
+											Open History
+										</button>
+									</div>
+								</div>
+
+								<div className="card border-0 shadow-sm mb-4">
 									<div className="card-body">
 										<div className="d-flex justify-content-between align-items-center">
 											<button

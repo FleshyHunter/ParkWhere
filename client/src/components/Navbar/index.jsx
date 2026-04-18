@@ -216,6 +216,9 @@ function Navbar({ onAddMessage }) {
 						{isAuthenticated && (
 							<li className="nav-item"><NavLink className={getNavClassName} to="/updateprofile">Update Profile</NavLink></li>
 						)}
+						{isAuthenticated && (
+							<li className="nav-item"><NavLink className={getNavClassName} to="/notifications">Notification History</NavLink></li>
+						)}
 						{isAuthenticated && isAdmin && (
 							<li className="nav-item dropdown" ref={adminMenuRef} style={{ zIndex: 1030 }}>
 								<button

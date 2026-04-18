@@ -215,6 +215,24 @@ const userService = {
     return result.data;
   },
 
+  getNotificationHistory: async (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && `${value}`.trim() !== '') {
+        query.set(key, value);
+      }
+    });
+
+    const queryString = query.toString();
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/notifications${queryString ? `?${queryString}` : ''}`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+
+    return result.data;
+  },
+
   savePushSubscription: async (subscription) => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/push-subscription`,

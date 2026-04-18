@@ -12,6 +12,7 @@ import FindCarpark from './pages/FindCarpark';
 import CreateUserPage from './pages/CreateUserPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
+import NotificationHistoryPage from './pages/NotificationHistoryPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import UpdateProfilePage from './pages/UpdateProfilePage';
 import AdminUserForm from './pages/AdminUserForm';
@@ -166,6 +167,7 @@ function App() {
 						<Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
 						<Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
 						<Route path="/forgetpassword" element={<ForgotPasswordPage onAddMessage={addMessage} />} />
+						<Route path="/notifications" element={<NotificationHistoryPage onAddMessage={addMessage} />} />
 						<Route path="/updateprofile" element={<UpdateProfilePage onAddMessage={addMessage} />} />
 						<Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
 						<Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
