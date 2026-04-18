@@ -415,6 +415,14 @@ const userService = {
     return result.data;
   },
 
+  getEVChargingPoints: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/ev-charging`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
   getCarparkListings: async ({ bypassCache = false } = {}) => {
     const now = Date.now();
     if (
