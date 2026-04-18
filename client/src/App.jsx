@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-do
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Messages from './components/Messages';
+import BrowsePage from './pages/BrowsePage';
 import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
 import CarparksListingPage from './pages/CarparksListingPage';
@@ -145,6 +146,7 @@ function App() {
 				<main className="flex-grow-1">
 					<Routes>
 						<Route path="/" element={<HomePage />} />
+						<Route path="/browse" element={<BrowsePage />} />
 						<Route path="/carparks" element={<CarparksListingPage />} />
 						<Route path="/find-carpark" element={<FindCarpark />} />
 						<Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
