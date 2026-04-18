@@ -210,6 +210,7 @@ function Navbar({ onAddMessage }) {
 						<li className="nav-item"><NavLink className={getNavClassName} to="/">Home</NavLink></li>
 						<li className="nav-item"><NavLink className={getNavClassName} to="/carparks">Carparks</NavLink></li>
 						<li className="nav-item"><NavLink className={getNavClassName} to="/find-carpark">Find Carpark</NavLink></li>
+						<li className="nav-item"><NavLink className={getNavClassName} to="/activity">Activity</NavLink></li>
 						{!isAuthenticated && (
 							<li className="nav-item"><NavLink className={getNavClassName} to="/createuser">Create User</NavLink></li>
 						)}
