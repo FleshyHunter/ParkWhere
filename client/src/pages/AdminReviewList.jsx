@@ -544,12 +544,6 @@ function AdminReviewList() {
                                 </div>
                               </div>
                             </div>
-                            <div className="col-12">
-                              <div className="border rounded-3 p-3 bg-body-tertiary h-100">
-                                <p className="text-muted small mb-2">Review</p>
-                                <p className="mb-0" style={getDynamicReviewBoxStyle(censoredBody)}>{censoredBody || '—'}</p>
-                              </div>
-                            </div>
                           </div>
                         </div>
 
@@ -584,6 +578,13 @@ function AdminReviewList() {
                               <i className="bi bi-trash me-1"></i>
                               Delete
                             </button>
+                          </div>
+                        </div>
+
+                        <div className="col-12">
+                          <div className="border rounded-3 p-3 bg-body-tertiary h-100">
+                            <p className="text-muted small mb-2">Review</p>
+                            <p className="mb-0" style={getDynamicReviewBoxStyle(censoredBody)}>{censoredBody || '—'}</p>
                           </div>
                         </div>
                       </div>

@@ -556,6 +556,10 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
     }
 
     const actions = [];
+    const shouldShowGlobalPrompt = !renderInline
+        && isSupported
+        && !isDismissed
+        && !(permission === 'granted' && hasPushManager && hasSubscription && !errorMessage);
 
     if (isSecureContextReady && hasActionableSetup) {
         actions.push({
@@ -624,7 +628,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
             return;
         }
 
-        if (!isSupported || isDismissed) {
+        if (!shouldShowGlobalPrompt) {
             dismissPromptMessage();
             return;
         }
@@ -651,6 +655,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         isSupported,
         isUnsubscribing,
         hasAuthenticatedSession,
+        shouldShowGlobalPrompt,
         onAddMessage,
         renderInline,
         permission,
