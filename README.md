@@ -25,10 +25,21 @@ A `.env` file is required at the base directory of this project, along with the 
 - URL
 - FRONT_END_URL
 - VITE_API_URL (Optional in development mode, required when deployed)
+- VITE_WEB_PUSH_PUBLIC_KEY (Optional, required to create browser push subscriptions)
 - LTA_DATAMALL_KEY
 - DATA_GOV_SG_KEY
 - GOOGLE_PLACES_KEY
 - JWT_SECRET
+
+### Push notifications setup
+The client now includes a browser push notifications manager and a service worker at `client/public/push-notifications-sw.js`.
+
+To enable real push subscriptions in the browser:
+1. Generate a Web Push VAPID key pair.
+2. Add the public key to `.env` as `VITE_WEB_PUSH_PUBLIC_KEY`.
+3. Serve the client over `https` or `localhost`, since the Notifications and Service Worker APIs require a secure context.
+
+Without `VITE_WEB_PUSH_PUBLIC_KEY`, the UI can still request notification permission and send a local test notification, but it will not create a remote push subscription.
 
 ### Google Places API setup
 The Reviews feature pulls reviews from Google's **Places API (New)** using `GOOGLE_PLACES_KEY`. Before the integration will return data:

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { PUSH_NOTIFICATION_EVENT_NAME } from '../PushNotifications';
 import userService from '../../services/userService';
 import authTokenStore from '../../services/authTokenStore';
 import parkWhereLogo from '../../assets/ParkWhere.png';
@@ -149,6 +150,16 @@ function Navbar({ onAddMessage }) {
 				title: 'Login successful',
 				content: loginResult?.message || 'You are now logged in.',
 			});
+			if (typeof window !== 'undefined') {
+				window.dispatchEvent(new CustomEvent(PUSH_NOTIFICATION_EVENT_NAME, {
+					detail: {
+						title: 'Login successful',
+						body: loginResult?.message || 'You are now logged in to ParkWhere.',
+						tag: 'parkwhere-login-success',
+						url: window.location.pathname || '/',
+					},
+				}));
+			}
 
 			const modal = bootstrap.Modal.getOrCreateInstance(loginModalRef.current);
 			modal.hide();
