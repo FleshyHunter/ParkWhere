@@ -13,6 +13,18 @@ const GOOGLE_REVIEWS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours on success / no-m
 const GOOGLE_REVIEWS_ERROR_TTL_MS = 5 * 60 * 1000; // 5 minutes on error (negative cache)
 const cachedGoogleReviewsByCarpark = {};
 
+function canViewerSeeReview(reviewDoc, viewerUserId) {
+    if (!reviewDoc?.flagged) {
+        return true;
+    }
+
+    if (!viewerUserId) {
+        return false;
+    }
+
+    return String(reviewDoc.userId) === String(viewerUserId);
+}
+
 function shapeAppReview(reviewDoc, userDoc) {
     if (!reviewDoc) return null;
     const r = reviewDoc.toObject ? reviewDoc.toObject() : reviewDoc;
@@ -28,6 +40,7 @@ function shapeAppReview(reviewDoc, userDoc) {
         title: r.title || '',
         body: r.body,
         tags: Array.isArray(r.tags) ? r.tags : [],
+        flagged: Boolean(r.flagged),
         image: r.image && r.image.url ? {
             url: r.image.url,
             originalName: r.image.originalName || null,
@@ -168,6 +181,7 @@ async function getCachedGoogleReviews(carparkSource, carparkId, carparkName) {
 const listReviewsForCarparkHandlerJSON = async (req, res) => {
     try {
         const { carparkId, carparkSource, carparkName } = req.query;
+        const viewerUserId = req.user?._id ? String(req.user._id) : null;
 
         if (!carparkId || !carparkSource) {
             return res.status(400).json({ errors: ['carparkId and carparkSource are required query parameters.'] });
@@ -183,11 +197,13 @@ const listReviewsForCarparkHandlerJSON = async (req, res) => {
             deleted: null
         }).sort({ createdAt: -1 });
 
-        const userIds = [...new Set(reviews.map((r) => r.userId.toString()))];
+        const visibleReviews = reviews.filter((review) => canViewerSeeReview(review, viewerUserId));
+
+        const userIds = [...new Set(visibleReviews.map((r) => r.userId.toString()))];
         const users = await User.find({ _id: { $in: userIds } });
         const userMap = new Map(users.map((u) => [u._id.toString(), u]));
 
-        const appReviews = reviews.map((r) => shapeAppReview(r, userMap.get(r.userId.toString())));
+        const appReviews = visibleReviews.map((r) => shapeAppReview(r, userMap.get(r.userId.toString())));
 
         let google = null;
         try {

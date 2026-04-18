@@ -210,18 +210,23 @@ function AdminReviewList() {
     const isAlreadyFlagged = reviews.some((review) => review._id === reviewId && review.flagged)
       || (selectedReview?._id === reviewId && selectedReview.flagged);
 
-    if (isAlreadyFlagged) {
-      return;
-    }
+    const confirmationMessage = isAlreadyFlagged
+      ? 'Unflag this review?'
+      : 'Flag this review for follow-up?';
 
-    if (!window.confirm('Flag this review for follow-up?')) {
+    if (!window.confirm(confirmationMessage)) {
       return;
     }
 
     try {
-      await reviewService.adminFlag(reviewId);
+      if (isAlreadyFlagged) {
+        await reviewService.adminUnflag(reviewId);
+      } else {
+        await reviewService.adminFlag(reviewId);
+      }
+
       if (selectedReview?._id === reviewId) {
-        setSelectedReview((prev) => (prev ? { ...prev, flagged: true } : prev));
+        setSelectedReview((prev) => (prev ? { ...prev, flagged: !isAlreadyFlagged } : prev));
       }
       fetchReviews();
     } catch (err) {
@@ -510,32 +515,32 @@ function AdminReviewList() {
               <>
                 <button
                   type="button"
-                  className="btn btn-outline-secondary"
+                  className="btn btn-sm btn-outline-secondary"
                   onClick={() => handleViewReview(review)}
+                  title="View review"
                 >
-                  <i className="bi bi-eye me-1"></i>
-                  View
+                  <i className="bi bi-eye"></i>
+                  <span className="d-none d-sm-inline ms-1">View</span>
                 </button>
                 <button
                   type="button"
-                  className={`btn ${review.flagged ? 'btn-danger' : 'btn-outline-danger'}`}
+                  className={`btn btn-sm ${review.flagged ? 'btn-outline-secondary' : 'btn-outline-danger'}`}
                   onClick={() => handleFlagReview(review._id)}
-                  disabled={review.flagged}
-                  aria-label={review.flagged ? 'Flagged' : 'Flag review'}
-                  title={review.flagged ? 'Flagged' : 'Flag review'}
+                  aria-label={review.flagged ? 'Unflag review' : 'Flag review'}
+                  title={review.flagged ? 'Unflag review' : 'Flag review'}
                 >
-                  <i className="bi bi-flag me-1"></i>
-                  {review.flagged ? 'Flagged' : 'Flag'}
+                  <i className="bi bi-flag"></i>
+                  <span className="d-none d-sm-inline ms-1">{review.flagged ? 'Unflag' : 'Flag'}</span>
                 </button>
                 <button
                   type="button"
-                  className="btn btn-outline-danger"
+                  className="btn btn-sm btn-outline-danger"
                   onClick={() => handleDelete(review._id)}
                   aria-label="Delete review"
                   title="Delete review"
                 >
-                  <i className="bi bi-trash me-1"></i>
-                  Delete
+                  <i className="bi bi-trash"></i>
+                  <span className="d-none d-sm-inline ms-1">Delete</span>
                 </button>
               </>
             )}
@@ -665,14 +670,13 @@ function AdminReviewList() {
                 </button>
                 <button
                   type="button"
-                  className={`btn ${selectedReview.flagged ? 'btn-danger' : 'btn-outline-danger'}`}
+                  className={`btn ${selectedReview.flagged ? 'btn-outline-secondary' : 'btn-outline-danger'}`}
                   onClick={() => handleFlagReview(selectedReview._id)}
-                  disabled={selectedReview.flagged}
-                  aria-label={selectedReview.flagged ? 'Flagged' : 'Flag review'}
-                  title={selectedReview.flagged ? 'Flagged' : 'Flag review'}
+                  aria-label={selectedReview.flagged ? 'Unflag review' : 'Flag review'}
+                  title={selectedReview.flagged ? 'Unflag review' : 'Flag review'}
                 >
                   <i className="bi bi-flag me-1"></i>
-                  {selectedReview.flagged ? 'Flagged' : 'Flag'}
+                  {selectedReview.flagged ? 'Unflag' : 'Flag'}
                 </button>
                 <button
                   type="button"

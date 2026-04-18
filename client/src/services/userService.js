@@ -134,10 +134,6 @@ const userService = {
   },
 
   hydrateAuthSession: async () => {
-    if (!authTokenStore.hasAuthSession()) {
-      return null;
-    }
-
     try {
       const data = await userService.getProfile();
       authTokenStore.setAuthSession(null, data?.user || null);
@@ -155,17 +151,18 @@ const userService = {
   getAuthSessionStatus: async () => {
     const hasLocalSession = authTokenStore.hasAuthSession();
 
-    if (!hasLocalSession) {
-      return { isAuthenticated: false, user: null };
-    }
-
     try {
       const data = await userService.hydrateAuthSession();
+
+      if (!data?.user) {
+        return { isAuthenticated: false, user: null };
+      }
+
       return {
         isAuthenticated: Boolean(data?.user?.id || data?.user?._id),
         user: data?.user || null,
       };
-    } catch (error) {
+    } catch {
       if (!hasLocalSession) {
         return { isAuthenticated: false, user: null };
       }

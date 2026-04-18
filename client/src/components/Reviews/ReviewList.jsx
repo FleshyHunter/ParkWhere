@@ -87,6 +87,18 @@ function reviewMatchesKeywordTag(review, tag) {
   return review.tags.some((reviewTag) => String(reviewTag || '').trim().toLowerCase().includes(normalizedTag));
 }
 
+function shouldShowAppReview(review, currentUserId) {
+  if (!review?.flagged) {
+    return true;
+  }
+
+  if (!currentUserId) {
+    return false;
+  }
+
+  return String(review.userId) === String(currentUserId);
+}
+
 function StarRating({ value }) {
   const v = Math.round(Number(value) || 0);
   return (
@@ -207,12 +219,17 @@ function ReviewList({
     [googleReviews],
   );
 
+  const visibleAppReviews = useMemo(
+    () => appReviews.filter((review) => shouldShowAppReview(review, currentUserId)),
+    [appReviews, currentUserId],
+  );
+
   const combined = useMemo(
     () => [
-      ...appReviews.map((r) => ({ ...r, source: 'app' })),
+      ...visibleAppReviews.map((r) => ({ ...r, source: 'app' })),
       ...filteredGoogleReviews.map((r) => ({ ...r, source: 'google' })),
     ],
-    [appReviews, filteredGoogleReviews],
+    [filteredGoogleReviews, visibleAppReviews],
   );
 
   const normalizedSearchTerm = searchTerm.trim().toLowerCase();
@@ -255,7 +272,7 @@ function ReviewList({
             <div className="d-flex align-items-center gap-2">
               <StarRating value={appAverageRating || 0} />
               <strong>{appAverageRating ? appAverageRating.toFixed(2) : 'No reviews yet'}</strong>
-              <span className="text-muted small">({appReviews.length})</span>
+              <span className="text-muted small">({visibleAppReviews.length})</span>
             </div>
           </div>
         </div>

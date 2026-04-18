@@ -229,6 +229,31 @@ const flagReviewByAdminHandlerJSON = async (req, res) => {
     }
 };
 
+const unflagReviewByAdminHandlerJSON = async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ errors: ['Invalid review id.'] });
+        }
+
+        const review = await Review.findOne({ _id: id, deleted: null });
+        if (!review) {
+            return res.status(404).json({ errors: ['Review not found.'] });
+        }
+
+        if (!review.flagged) {
+            return res.status(200).json({ messages: ['Review already unflagged.'] });
+        }
+
+        review.flagged = false;
+        await review.save();
+
+        return res.status(200).json({ messages: ['Review unflagged successfully.'] });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 const deleteReviewByAdminHandlerJSON = async (req, res) => {
     try {
         const { id } = req.params;
@@ -254,5 +279,6 @@ const deleteReviewByAdminHandlerJSON = async (req, res) => {
 module.exports = {
     getAllReviewsHandlerJSON,
     flagReviewByAdminHandlerJSON,
+    unflagReviewByAdminHandlerJSON,
     deleteReviewByAdminHandlerJSON
 };
