@@ -1,5 +1,42 @@
 const axios = require('axios');
 
+const MAX_PLACE_PHOTOS = 4;
+
+async function fetchPhotoUri(photoName, maxHeightPx = 720) {
+    if (!photoName) {
+        return null;
+    }
+
+    const url = `https://places.googleapis.com/v1/${photoName}/media`;
+    const response = await axios.get(url, {
+        params: {
+            key: process.env.GOOGLE_PLACES_KEY,
+            maxHeightPx,
+            skipHttpRedirect: true,
+        },
+    });
+
+    return response.data && response.data.photoUri ? response.data.photoUri : null;
+}
+
+async function normalizePlacePhotos(rawPhotos) {
+    const photos = Array.isArray(rawPhotos) ? rawPhotos.slice(0, MAX_PLACE_PHOTOS) : [];
+    const normalized = await Promise.all(photos.map(async (photo) => ({
+        photoUri: await fetchPhotoUri(photo.name),
+        googleMapsUri: photo.googleMapsUri || null,
+        widthPx: photo.widthPx || null,
+        heightPx: photo.heightPx || null,
+        authorAttributions: Array.isArray(photo.authorAttributions)
+            ? photo.authorAttributions.map((author) => ({
+                displayName: author.displayName || null,
+                uri: author.uri || null,
+            }))
+            : [],
+    })));
+
+    return normalized.filter((photo) => photo.photoUri);
+}
+
 // Resolves a free-text query (e.g. carpark name + "Singapore") to a Google Place ID
 // using the Places API (New) :searchText endpoint.
 async function resolvePlaceId(query) {
@@ -35,7 +72,7 @@ async function fetchPlaceDetails(placeId) {
     const response = await axios.get(url, {
         headers: {
             'X-Goog-Api-Key': process.env.GOOGLE_PLACES_KEY,
-            'X-Goog-FieldMask': 'id,displayName,rating,userRatingCount,reviews'
+            'X-Goog-FieldMask': 'id,displayName,rating,userRatingCount,reviews,photos,googleMapsLinks,googleMapsUri'
         }
     });
 
@@ -67,6 +104,7 @@ async function fetchGoogleReviewsForPlace(query) {
 
         const details = await fetchPlaceDetails(place.placeId);
         const rawReviews = (details && Array.isArray(details.reviews)) ? details.reviews : [];
+        const normalizedPhotos = await normalizePlacePhotos(details && details.photos);
 
         const normalizedReviews = rawReviews.map((r) => ({
             source: 'google',
@@ -76,7 +114,8 @@ async function fetchGoogleReviewsForPlace(query) {
             rating: typeof r.rating === 'number' ? r.rating : null,
             body: (r.text && r.text.text) || (r.originalText && r.originalText.text) || '',
             createdAt: r.publishTime || null,
-            relativeTime: r.relativePublishTimeDescription || null
+            relativeTime: r.relativePublishTimeDescription || null,
+            googleMapsUri: r.googleMapsUri || null,
         }));
 
         console.log(`[${new Date().toLocaleTimeString()}] [Google Places Reviews] Fetched ${normalizedReviews.length} review(s) for "${query}".`);
@@ -86,6 +125,10 @@ async function fetchGoogleReviewsForPlace(query) {
             displayName: (details && details.displayName && details.displayName.text) || place.displayName || null,
             rating: (details && typeof details.rating === 'number') ? details.rating : null,
             userRatingCount: (details && details.userRatingCount) || 0,
+            photos: normalizedPhotos,
+            googleMapsUri: (details && details.googleMapsUri) || null,
+            reviewsUri: (details && details.googleMapsLinks && details.googleMapsLinks.reviewsUri) || null,
+            photosUri: (details && details.googleMapsLinks && details.googleMapsLinks.photosUri) || null,
             reviews: normalizedReviews
         };
     } catch (error) {

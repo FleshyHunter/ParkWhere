@@ -7,8 +7,82 @@ import businessAuthService from '../../services/businessAuthService';
 import authTokenStore from '../../services/authTokenStore';
 import parkWhereLogo from '../../assets/ParkWhere.png';
 
+const CARPARK_MENU_ITEMS = [
+	{ to: '/carparks', label: 'Carparks Listing' },
+	{ to: '/find-carpark', label: 'Find Carpark' },
+];
+
+const API_MENU_ITEMS = [
+	{ to: '/api/carparks', label: 'Carpark API Explorer' },
+	{ to: '/api/auth', label: 'Auth API Explorer' },
+];
+
+const PUBLIC_ACCOUNT_MENU_ITEMS = [
+	{ to: '/createuser', label: 'Create Account' },
+	{ to: '/forgetpassword', label: 'Forgot Password' },
+];
+
+const AUTHENTICATED_ACCOUNT_MENU_ITEMS = [
+	{ to: '/activity', label: 'My Activity' },
+	{ to: '/updateprofile', label: 'Profile' },
+	{ to: '/notifications', label: 'Notification History' },
+];
+
+const ADMIN_MENU_ITEMS = [
+	{ to: '/admin/users', label: 'User Management' },
+	{ to: '/admin/reviews', label: 'Review Moderation' },
+];
+
 function readAuthenticatedState() {
 	return authTokenStore.hasAuthSession();
+}
+
+function NavbarDropdown({ label, menuKey, items, actionItems = [], openMenuKey, setOpenMenuKey, menuRef }) {
+	return (
+		<li className="nav-item dropdown" ref={menuRef} style={{ zIndex: 1030 }}>
+			<button
+				type="button"
+				className={`btn btn-link nav-link px-2 dropdown-toggle${openMenuKey === menuKey ? ' show' : ''}`}
+				aria-expanded={openMenuKey === menuKey}
+				onClick={(event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					setOpenMenuKey((currentKey) => currentKey === menuKey ? null : menuKey);
+				}}
+			>
+				{label}
+			</button>
+			<ul className={`dropdown-menu dropdown-menu-end${openMenuKey === menuKey ? ' show' : ''}`}>
+				{items.map((item) => (
+					<li key={item.to}>
+						<NavLink
+							className="dropdown-item"
+							to={item.to}
+							onClick={() => setOpenMenuKey(null)}
+						>
+							{item.label}
+						</NavLink>
+					</li>
+				))}
+				{actionItems.length > 0 && items.length > 0 && <li><hr className="dropdown-divider" /></li>}
+				{actionItems.map((item) => (
+					<li key={item.key}>
+						<button
+							type="button"
+							className="dropdown-item"
+							onClick={() => {
+								setOpenMenuKey(null);
+								item.onClick();
+							}}
+							disabled={item.disabled}
+						>
+							{item.label}
+						</button>
+					</li>
+				))}
+			</ul>
+		</li>
+	);
 }
 
 function Navbar({ onAddMessage }) {
@@ -16,12 +90,15 @@ function Navbar({ onAddMessage }) {
 	const location = useLocation();
 	const loginButtonRef = useRef(null);
 	const loginModalRef = useRef(null);
+	const carparkMenuRef = useRef(null);
+	const accountMenuRef = useRef(null);
 	const adminMenuRef = useRef(null);
+	const apiMenuRef = useRef(null);
 	const [formData, setFormData] = useState({ email: '', password: '' });
 	const [isAuthenticated, setIsAuthenticated] = useState(readAuthenticatedState);
 	const [isAdmin, setIsAdmin] = useState(false);
 	const [isBusiness, setIsBusiness] = useState(false);
-	const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
+	const [openMenuKey, setOpenMenuKey] = useState(null);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 	const [loginErrorMessage, setLoginErrorMessage] = useState('');
@@ -99,12 +176,11 @@ function Navbar({ onAddMessage }) {
 
 	useEffect(() => {
 		const handleClickOutside = (event) => {
-			if (!adminMenuRef.current) {
-				return;
-			}
+			const menuRefs = [carparkMenuRef, accountMenuRef, adminMenuRef, apiMenuRef];
+			const clickedInsideAnyMenu = menuRefs.some((menuRef) => menuRef.current?.contains(event.target));
 
-			if (!adminMenuRef.current.contains(event.target)) {
-				setIsAdminMenuOpen(false);
+			if (!clickedInsideAnyMenu) {
+				setOpenMenuKey(null);
 			}
 		};
 
@@ -210,7 +286,7 @@ function Navbar({ onAddMessage }) {
 			setIsAuthenticated(false);
 			setIsAdmin(false);
 			setIsBusiness(false);
-			setIsAdminMenuOpen(false);
+			setOpenMenuKey(null);
 			onAddMessage?.({
 				type: 'success',
 				title: 'Logout successful',
@@ -220,6 +296,15 @@ function Navbar({ onAddMessage }) {
 			setIsLoggingOut(false);
 		}
 	};
+
+	const accountActionItems = isAuthenticated
+		? [{
+			key: 'logout',
+			label: isLoggingOut ? 'Logging out...' : 'Logout',
+			onClick: handleLogout,
+			disabled: isLoggingOut,
+		}]
+		: [];
 
 	return (
 		<>
@@ -234,6 +319,15 @@ function Navbar({ onAddMessage }) {
 				<div className="collapse navbar-collapse" id="navbarNav">
 					<ul className="navbar-nav ms-auto">
 						<li className="nav-item"><NavLink className={getNavClassName} to="/">Home</NavLink></li>
+						<NavbarDropdown
+							label="Carparks"
+							menuKey="carparks"
+							items={CARPARK_MENU_ITEMS}
+							openMenuKey={openMenuKey}
+							setOpenMenuKey={setOpenMenuKey}
+							menuRef={carparkMenuRef}
+						/>
+						<li className="nav-item"><NavLink className={getNavClassName} to="/browse">Browse</NavLink></li>
 						<li className="nav-item"><NavLink className={getNavClassName} to="/carparks">Carparks</NavLink></li>
 						<li className="nav-item"><NavLink className={getNavClassName} to="/find-carpark">Find Carpark</NavLink></li>
 						{!isAuthenticated && (
@@ -249,63 +343,38 @@ function Navbar({ onAddMessage }) {
 							<li className="nav-item"><NavLink className={getNavClassName} to="/updateprofile">Update Profile</NavLink></li>
 						)}
 						{isAuthenticated && isAdmin && (
-							<li className="nav-item dropdown" ref={adminMenuRef} style={{ zIndex: 1030 }}>
-								<button
-									type="button"
-									className={`btn btn-link nav-link px-2 dropdown-toggle${isAdminMenuOpen ? ' show' : ''}`}
-									aria-expanded={isAdminMenuOpen}
-									onClick={(event) => {
-										event.preventDefault();
-										event.stopPropagation();
-										setIsAdminMenuOpen((prev) => !prev);
-									}}
-								>
-									Admin
-								</button>
-								<ul className={`dropdown-menu dropdown-menu-end${isAdminMenuOpen ? ' show' : ''}`}>
-									<li>
-										<NavLink
-											className="dropdown-item"
-											to="/admin/users"
-											onClick={() => setIsAdminMenuOpen(false)}
-										>
-											User Management
-										</NavLink>
-									</li>
-									<li>
-										<NavLink
-											className="dropdown-item"
-											to="/admin/reviews"
-											onClick={() => setIsAdminMenuOpen(false)}
-										>
-											Review Moderation
-										</NavLink>
-									</li>
-									<li>
-										<NavLink
-											className="dropdown-item"
-											to="/admin/ads"
-											onClick={() => setIsAdminMenuOpen(false)}
-										>
-											Ad Moderation
-										</NavLink>
-									</li>
-								</ul>
-							</li>
+							<NavbarDropdown
+								label="Admin"
+								menuKey="admin"
+								items={ADMIN_MENU_ITEMS}
+								openMenuKey={openMenuKey}
+								setOpenMenuKey={setOpenMenuKey}
+								menuRef={adminMenuRef}
+							/>
 						)}
-						<li className="nav-item"><NavLink className={getNavClassName} to="/api/carparks">Carpark API Explorer</NavLink></li>
-						<li className="nav-item"><NavLink className={getNavClassName} to="/api/auth">Auth API Explorer</NavLink></li>
+						<NavbarDropdown
+							label="Explore"
+							menuKey="explore"
+							items={API_MENU_ITEMS}
+							openMenuKey={openMenuKey}
+							setOpenMenuKey={setOpenMenuKey}
+							menuRef={apiMenuRef}
+						/>
 						{!isAuthenticated && (
 							<li className="nav-item">
 								<button type="button" className="btn btn-link nav-link px-2" onClick={openLoginModal} ref={loginButtonRef}>Login</button>
 							</li>
 						)}
 						{isAuthenticated && (
-							<li className="nav-item">
-								<button type="button" className="btn btn-link nav-link px-2" onClick={handleLogout} disabled={isLoggingOut}>
-									{isLoggingOut ? 'Logging out...' : 'Logout'}
-								</button>
-							</li>
+							<NavbarDropdown
+								label="Account"
+								menuKey="account"
+								items={AUTHENTICATED_ACCOUNT_MENU_ITEMS}
+								actionItems={accountActionItems}
+								openMenuKey={openMenuKey}
+								setOpenMenuKey={setOpenMenuKey}
+								menuRef={accountMenuRef}
+							/>
 						)}
 					</ul>
 				</div>

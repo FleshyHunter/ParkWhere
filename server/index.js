@@ -1,6 +1,8 @@
 require('dotenv').config({ path: '../.env' });
 
-const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'GOOGLE_PLACES_KEY', 'JWT_SECRET'];
+const { configureWebPush } = require('./config/webPush');
+
+const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'VITE_API_URL', 'VITE_WEB_PUSH_PUBLIC_KEY', 'WEB_PUSH_PRIVATE_KEY', 'WEB_PUSH_SUBJECT', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'GOOGLE_PLACES_KEY', 'URA_DATA_SERVICE_API_KEY', 'JWT_SECRET', 'GMAIL_ADDRESS', 'GMAIL_PASSWORD'];
 
 try {
     let missingEnvVars = [];
@@ -16,6 +18,13 @@ try {
 } catch (error) {
     console.error(error.message);
     process.exit(1);
+}
+
+const webPushConfig = configureWebPush();
+if (webPushConfig.configured) {
+    console.log('Web Push VAPID keys configured.');
+} else {
+    console.log('Web Push VAPID keys not configured. Set VITE_WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY to enable remote push delivery.');
 }
 
 // NodeJS uses the CommonJS module system (i.e. the "require()") 
@@ -101,6 +110,7 @@ app.set("view engine", "ejs");
 const path = require('path');
 app.set('views', path.join(__dirname, '/views'));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Enable express-ejs-layouts middleware
 app.use(expressLayouts);
@@ -124,6 +134,7 @@ const apiAdminUserRoutes = require('./routes/api_admin_user.routes');
 const apiCarparkRoutes = require('./routes/api_carpark.routes');
 const apiReviewRoutes = require('./routes/api_review.routes');
 const apiAdminReviewRoutes = require('./routes/api_admin_review.routes');
+const apiTrafficRoutes = require('./routes/api_traffic.routes');
 const apiBusinessAuthRoutes = require('./routes/api_business_auth.routes');
 const apiBusinessAdRoutes = require('./routes/api_business_ad.routes');
 const apiAdminAdRoutes = require('./routes/api_admin_ad.routes');
@@ -134,6 +145,7 @@ app.use('/api/admin/user', apiAdminUserRoutes);
 app.use('/api/carpark', apiCarparkRoutes);
 app.use('/api/review', apiReviewRoutes);
 app.use('/api/admin/review', apiAdminReviewRoutes);
+app.use('/api/traffic', apiTrafficRoutes);
 app.use('/api/business/auth', apiBusinessAuthRoutes);
 app.use('/api/business/ad', apiBusinessAdRoutes);
 app.use('/api/admin/ad', apiAdminAdRoutes);

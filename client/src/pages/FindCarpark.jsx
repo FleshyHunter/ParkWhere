@@ -159,14 +159,6 @@ function isPointWithinViewport(point, viewport) {
   return withinLatitude && withinLongitude;
 }
 
-function normalizeKey(value) {
-  return String(value || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function matchesCarparkQuery(carpark, query) {
   const normalizedQuery = normalizeKey(query);
   if (!normalizedQuery) {
@@ -941,6 +933,28 @@ function FindCarpark() {
   const endCarparkInputWrapperRef = useRef(null);
   const searchInputRef = useRef(null);
   const endCarparkInputRef = useRef(null);
+
+  // Accept hand-off from the carpark details page: if the URL carries
+  // lat/lng (and optionally a label), center the map on that point and
+  // pre-fill the search box — skipping Nominatim entirely.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const lat = Number.parseFloat(params.get('lat'));
+    const lng = Number.parseFloat(params.get('lng'));
+    const label = params.get('label') || params.get('q') || '';
+
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      setReferencePoint({
+        lat,
+        lng,
+        label: label || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+        source: 'detail',
+      });
+      if (label) setSearchQuery(label);
+    } else if (label) {
+      setSearchQuery(label);
+    }
+  }, []);
 
   useEffect(() => {
     let isMounted = true;

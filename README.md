@@ -26,6 +26,8 @@ A `.env` file is required at the base directory of this project, along with the 
 - FRONT_END_URL
 - VITE_API_URL (Optional in development mode, required when deployed)
 - VITE_WEB_PUSH_PUBLIC_KEY (Optional, required to create browser push subscriptions)
+- WEB_PUSH_PRIVATE_KEY (Optional, required on the server to sign remote push messages)
+- WEB_PUSH_SUBJECT (Optional, recommended `mailto:` contact used for VAPID configuration)
 - LTA_DATAMALL_KEY
 - DATA_GOV_SG_KEY
 - GOOGLE_PLACES_KEY
@@ -37,9 +39,22 @@ The client now includes a browser push notifications manager and a service worke
 To enable real push subscriptions in the browser:
 1. Generate a Web Push VAPID key pair.
 2. Add the public key to `.env` as `VITE_WEB_PUSH_PUBLIC_KEY`.
-3. Serve the client over `https` or `localhost`, since the Notifications and Service Worker APIs require a secure context.
+3. Add the private key to `.env` as `WEB_PUSH_PRIVATE_KEY`.
+4. Optionally add `WEB_PUSH_SUBJECT=mailto:your-email@example.com`.
+5. Serve the client over `https` or `localhost`, since the Notifications and Service Worker APIs require a secure context.
+
+You can generate a matching VAPID key pair with:
+```
+npm run generate:web-push-keys -w server
+```
+
+This prints the exact `.env` entries to paste into your local configuration.
 
 Without `VITE_WEB_PUSH_PUBLIC_KEY`, the UI can still request notification permission and send a local test notification, but it will not create a remote push subscription.
+
+Without `WEB_PUSH_PRIVATE_KEY`, the server cannot sign remote push messages even if the browser has an active subscription.
+
+Authenticated browsers now store their push subscriptions in MongoDB through `/api/user/push-subscription`, can remove them when unsubscribing, and can trigger a real remote test push through `/api/user/push-subscription/test`.
 
 ### Google Places API setup
 The Reviews feature pulls reviews from Google's **Places API (New)** using `GOOGLE_PLACES_KEY`. Before the integration will return data:

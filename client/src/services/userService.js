@@ -1,7 +1,24 @@
 import authTokenStore from './authTokenStore';
+import deviceIdentityStore from './deviceIdentityStore';
 import httpService from './httpService';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+
+function isUnauthorizedError(error) {
+  return error instanceof httpService.ApiRequestError && error.status === 401;
+}
+
+function buildDeviceHeaders() {
+  return {
+    'X-Device-Id': deviceIdentityStore.getDeviceId(),
+  };
+}
+
+// Module-level cache for carpark listings. Browsing away and back within the
+// TTL window returns instantly instead of re-fetching ~2000 rows over the
+// network. Keep the window short so live availability doesn't get too stale.
+const CARPARK_LISTINGS_TTL_MS = 60_000;
+let carparkListingsCache = null;
 
 const userService = {
   // Admin user CRUD
@@ -33,6 +50,37 @@ const userService = {
     });
     const data = result.data;
     return data?.user;
+  },
+
+  getUserDevices: async (id) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}/devices`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+
+    return result.data;
+  },
+
+  deleteUserDevice: async (id, deviceId) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}/devices/${deviceId}`,
+      method: 'DELETE',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+
+    return result.data;
+  },
+
+  sendUserNotification: async (id, payload) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}/notifications`,
+      method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload,
+    });
+
+    return result.data;
   },
 
   createUser: async (userData) => {
@@ -96,22 +144,41 @@ const userService = {
       const data = await userService.getProfile();
       authTokenStore.setAuthSession(null, data?.user || null);
       return data;
-    } catch {
+    } catch (error) {
+      if (!isUnauthorizedError(error)) {
+        throw error;
+      }
+
       authTokenStore.clearAuthSession();
       return null;
     }
   },
 
   getAuthSessionStatus: async () => {
-    if (!authTokenStore.hasAuthSession()) {
-      return { isAuthenticated: false, user: null };
-    }
+    const hasLocalSession = authTokenStore.hasAuthSession();
 
-    const data = await userService.hydrateAuthSession();
-    return {
-      isAuthenticated: Boolean(data?.user?.id || data?.user?._id),
-      user: data?.user || null,
-    };
+    try {
+      const data = await userService.hydrateAuthSession();
+
+      if (!data?.user) {
+        return { isAuthenticated: false, user: null };
+      }
+
+      return {
+        isAuthenticated: Boolean(data?.user?.id || data?.user?._id),
+        user: data?.user || null,
+      };
+    } catch {
+      if (!hasLocalSession) {
+        return { isAuthenticated: false, user: null };
+      }
+
+      const storedUserId = authTokenStore.getAuthUserId();
+      return {
+        isAuthenticated: true,
+        user: storedUserId ? { id: storedUserId, _id: storedUserId } : null,
+      };
+    }
   },
 
   getProfile: async () => {
@@ -215,6 +282,98 @@ const userService = {
     return result.data;
   },
 
+  getMappedDevices: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/mapped-devices`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  deleteMappedDevice: async (mappedDeviceId) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/mapped-devices/${encodeURIComponent(mappedDeviceId)}`,
+      method: 'DELETE',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  getNotificationHistory: async (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && `${value}`.trim() !== '') {
+        query.set(key, value);
+      }
+    });
+
+    const queryString = query.toString();
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/notifications${queryString ? `?${queryString}` : ''}`,
+      method: 'GET',
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+    });
+
+    return result.data;
+  },
+
+  setNotificationReadState: async (notificationId, isRead) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/notifications/${encodeURIComponent(notificationId)}/read`,
+      method: 'PATCH',
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+      payload: { isRead },
+    });
+
+    return result.data;
+  },
+
+  savePushSubscription: async (subscription) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/push-subscription`,
+      method: 'POST',
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+      payload: { subscription },
+    });
+    return result.data;
+  },
+
+  deletePushSubscription: async (endpoint) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/push-subscription`,
+      method: 'DELETE',
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+      payload: { endpoint },
+    });
+    return result.data;
+  },
+
+  sendPushSubscriptionTest: async (endpoint, delaySeconds = 0) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/push-subscription/test`,
+      method: 'POST',
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+      payload: { endpoint, delaySeconds },
+    });
+    return result.data;
+  },
+
   // Carpark APIs
   getLTALiveCarparkAvailability: async () => {
     const result = await httpService.request({
@@ -256,25 +415,42 @@ const userService = {
     return result.data;
   },
 
-  getCarparkListings: async () => {
+  getCarparkListings: async ({ bypassCache = false } = {}) => {
+    const now = Date.now();
+    if (
+      !bypassCache
+      && carparkListingsCache
+      && (now - carparkListingsCache.fetchedAt) < CARPARK_LISTINGS_TTL_MS
+    ) {
+      return carparkListingsCache.data;
+    }
+
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/carpark/listings`,
       method: 'GET',
     });
-    return result.data;
-  },
-
-  getEVChargingPoints: async () => {
-    const result = await httpService.request({
-      url: `${API_BASE_URL}/api/ev-charging`,
-      method: 'GET',
-    });
+    carparkListingsCache = { data: result.data, fetchedAt: now };
     return result.data;
   },
 
   getCarparkDetails: async (source, code) => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/carpark/details/${encodeURIComponent(source)}/${encodeURIComponent(code)}`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  getTrafficIncidents: async ({ lat, lng, limit = 5 } = {}) => {
+    const query = new URLSearchParams();
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      query.set('lat', String(lat));
+      query.set('lng', String(lng));
+    }
+    query.set('limit', String(limit));
+
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/traffic/incidents?${query.toString()}`,
       method: 'GET',
     });
     return result.data;

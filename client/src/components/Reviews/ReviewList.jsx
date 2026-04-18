@@ -1,11 +1,72 @@
 import { useMemo, useState } from 'react';
 import { REVIEW_TAGS } from './reviewTags';
 
-const GOOGLE_REVIEW_KEYWORDS = ['carpark', 'car park', 'parking'];
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+
+const GOOGLE_REVIEW_KEYWORDS = [
+  ...REVIEW_TAGS,
+  'carpark',
+  'car park',
+  'parking',
+  'parking lot',
+  'parking lots',
+  'parking space',
+  'parking spaces',
+  'parking spot',
+  'parking spots',
+  'season parking',
+  'hourly parking',
+  'coupon parking',
+  'street parking',
+  'roadside parking',
+  'parallel parking',
+  'valet parking',
+  'parking fee',
+  'parking fees',
+  'parking rate',
+  'parking rates',
+  'parking charge',
+  'parking charges',
+  'multi storey car park',
+  'multi-storey car park',
+  'multistorey car park',
+  'basement parking',
+  'covered parking',
+  'open air parking',
+  'garage',
+  'drop off point',
+  'drop-off point',
+  'pick up point',
+  'pick-up point',
+  'vehicle access',
+  'car lot',
+  'car lots',
+  'available lot',
+  'available lots',
+  'empty lot',
+  'empty lots',
+  'lot full',
+  'lots full',
+  'parked',
+  'park here',
+  'park your car',
+  'park the car',
+  'mscp',
+];
+
+const NORMALIZED_GOOGLE_REVIEW_KEYWORDS = GOOGLE_REVIEW_KEYWORDS.map((keyword) => keyword.toLowerCase());
+
+function normalizeGoogleReviewText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[-_/]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function googleReviewMentionsCarpark(review) {
-  const haystack = `${review.title || ''} ${review.body || ''}`.toLowerCase();
-  return GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
+  const haystack = normalizeGoogleReviewText(`${review.title || ''} ${review.body || ''}`);
+  return NORMALIZED_GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
 }
 
 function reviewMatchesKeywordTag(review, tag) {
@@ -26,6 +87,18 @@ function reviewMatchesKeywordTag(review, tag) {
   return review.tags.some((reviewTag) => String(reviewTag || '').trim().toLowerCase().includes(normalizedTag));
 }
 
+function shouldShowAppReview(review, currentUserId) {
+  if (!review?.flagged) {
+    return true;
+  }
+
+  if (!currentUserId) {
+    return false;
+  }
+
+  return String(review.userId) === String(currentUserId);
+}
+
 function StarRating({ value }) {
   const v = Math.round(Number(value) || 0);
   return (
@@ -37,9 +110,19 @@ function StarRating({ value }) {
   );
 }
 
+function getReviewImageUrl(review) {
+  const relativeUrl = review?.image?.url;
+  if (!relativeUrl) {
+    return null;
+  }
+
+  return new URL(relativeUrl, `${API_BASE_URL}/`).toString();
+}
+
 function ReviewItem({ review, currentUserId, onEdit, onDelete }) {
   const isApp = review.source === 'app';
   const isOwner = isApp && currentUserId && String(review.userId) === String(currentUserId);
+  const imageUrl = getReviewImageUrl(review);
 
   return (
     <div className="card mb-3 shadow-sm">
@@ -63,6 +146,16 @@ function ReviewItem({ review, currentUserId, onEdit, onDelete }) {
           {review.rating != null && <span className="ms-2 text-muted small">{Number(review.rating).toFixed(1)}</span>}
         </div>
         {review.title && <h6 className="mb-1">{review.title}</h6>}
+        {imageUrl && (
+          <div className="mb-3">
+            <img
+              src={imageUrl}
+              alt={review.title || 'Review image'}
+              className="img-fluid rounded border"
+              style={{ maxHeight: '320px', objectFit: 'cover' }}
+            />
+          </div>
+        )}
         <p className="mb-2 text-body" style={{ whiteSpace: 'pre-wrap' }}>{review.body}</p>
         {isApp && Array.isArray(review.tags) && review.tags.length > 0 && (
           <div className="d-flex flex-wrap gap-1 mb-2">
@@ -71,6 +164,19 @@ function ReviewItem({ review, currentUserId, onEdit, onDelete }) {
                 <i className="bi bi-tag me-1"></i>{tag}
               </span>
             ))}
+          </div>
+        )}
+        {!isApp && review.googleMapsUri && (
+          <div className="mb-2">
+            <a
+              href={review.googleMapsUri}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-sm btn-outline-secondary"
+            >
+              <i className="bi bi-box-arrow-up-right me-1"></i>
+              View On Google Maps
+            </a>
           </div>
         )}
         {isOwner && (
@@ -100,6 +206,7 @@ function ReviewList({
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTags, setSelectedTags] = useState([]);
+  const [showTagFilters, setShowTagFilters] = useState(false);
 
   const toggleTagFilter = (tag) => {
     setSelectedTags((prev) =>
@@ -112,12 +219,17 @@ function ReviewList({
     [googleReviews],
   );
 
+  const visibleAppReviews = useMemo(
+    () => appReviews.filter((review) => shouldShowAppReview(review, currentUserId)),
+    [appReviews, currentUserId],
+  );
+
   const combined = useMemo(
     () => [
-      ...appReviews.map((r) => ({ ...r, source: 'app' })),
+      ...visibleAppReviews.map((r) => ({ ...r, source: 'app' })),
       ...filteredGoogleReviews.map((r) => ({ ...r, source: 'google' })),
     ],
-    [appReviews, filteredGoogleReviews],
+    [filteredGoogleReviews, visibleAppReviews],
   );
 
   const normalizedSearchTerm = searchTerm.trim().toLowerCase();
@@ -149,6 +261,8 @@ function ReviewList({
     [activeSelectedTags, searchFiltered],
   );
 
+  const googlePlacePhotos = Array.isArray(googlePlace?.photos) ? googlePlace.photos : [];
+
   return (
     <div>
       <div className="row g-3 mb-3">
@@ -158,7 +272,7 @@ function ReviewList({
             <div className="d-flex align-items-center gap-2">
               <StarRating value={appAverageRating || 0} />
               <strong>{appAverageRating ? appAverageRating.toFixed(2) : 'No reviews yet'}</strong>
-              <span className="text-muted small">({appReviews.length})</span>
+              <span className="text-muted small">({visibleAppReviews.length})</span>
             </div>
           </div>
         </div>
@@ -175,6 +289,62 @@ function ReviewList({
           </div>
         </div>
       </div>
+
+      {googlePlacePhotos.length > 0 && (
+        <div className="mb-3 border rounded p-3">
+          <div className="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
+            <div>
+              <div className="text-muted small">Google place photos</div>
+              <div className="small">
+                Photos for {googlePlace?.displayName || 'this place'}
+              </div>
+            </div>
+            <div className="d-flex gap-2 flex-wrap">
+              {googlePlace?.photosUri && (
+                <a
+                  href={googlePlace.photosUri}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-sm btn-outline-secondary"
+                >
+                  <i className="bi bi-images me-1"></i>
+                  More Photos
+                </a>
+              )}
+              {googlePlace?.reviewsUri && (
+                <a
+                  href={googlePlace.reviewsUri}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-sm btn-outline-primary"
+                >
+                  <i className="bi bi-box-arrow-up-right me-1"></i>
+                  Google Reviews
+                </a>
+              )}
+            </div>
+          </div>
+          <div className="row g-3">
+            {googlePlacePhotos.map((photo, index) => (
+              <div key={photo.photoUri || `${index}`} className="col-6 col-md-3">
+                <a
+                  href={photo.googleMapsUri || photo.photoUri}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="d-block"
+                >
+                  <img
+                    src={photo.photoUri}
+                    alt={`Google place photo ${index + 1}`}
+                    className="img-fluid rounded border w-100"
+                    style={{ height: '160px', objectFit: 'cover' }}
+                  />
+                </a>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mb-3">
         <div className="input-group mb-2">
@@ -200,15 +370,21 @@ function ReviewList({
         </div>
         <div className="text-muted small">
           <i className="bi bi-info-circle me-1"></i>
-          Google reviews are filtered to those mentioning carpark / car park / parking.
+          Google reviews are filtered to those mentioning carpark or related parking terms.
         </div>
       </div>
 
       <div className="mb-3">
         <div className="d-flex justify-content-between align-items-center mb-2">
-          <div className="text-muted small">
-            <i className="bi bi-tags me-1"></i>Filter by keyword tag (in-app + Google reviews)
-          </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${showTagFilters || activeSelectedTags.length > 0 ? 'btn-primary' : 'btn-outline-primary'}`}
+            onClick={() => setShowTagFilters((prev) => !prev)}
+            aria-expanded={showTagFilters || activeSelectedTags.length > 0}
+          >
+            <i className="bi bi-funnel me-1"></i>
+            {showTagFilters || activeSelectedTags.length > 0 ? 'Hide Filters' : 'Show Filters'}
+          </button>
           {activeSelectedTags.length > 0 && (
             <button
               type="button"
@@ -219,27 +395,34 @@ function ReviewList({
             </button>
           )}
         </div>
-          <div className="d-flex flex-wrap gap-2">
-          {availableTags.map((tag) => {
-            const active = activeSelectedTags.includes(tag);
-            return (
-              <button
-                key={tag}
-                type="button"
-                className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline-primary'}`}
-                onClick={() => toggleTagFilter(tag)}
-                aria-pressed={active}
-              >
-                {active && <i className="bi bi-check-lg me-1"></i>}
-                {tag}
-              </button>
-            );
-          })}
-        </div>
-        {availableTags.length === 0 && (
-          <div className="text-muted small mt-2">
-            No matching keyword tags found in the current reviews.
-          </div>
+        {(showTagFilters || activeSelectedTags.length > 0) && (
+          <>
+            <div className="d-flex flex-wrap gap-2">
+              {availableTags.map((tag) => {
+                const active = activeSelectedTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline-primary'}`}
+                    onClick={() => toggleTagFilter(tag)}
+                    aria-pressed={active}
+                  >
+                    {active && <i className="bi bi-check-lg me-1"></i>}
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+            {availableTags.length === 0 && (
+              <div className="alert alert-light border d-flex align-items-start gap-2 py-2 px-3 mt-3 mb-0" role="status">
+                <i className="bi bi-info-circle text-secondary"></i>
+                <div>
+                  <div className="fw-semibold small text-dark">No matching keyword tags found</div>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
 

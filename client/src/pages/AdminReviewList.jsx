@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import BrowserTitle from '../components/BrowserTitle';
 import reviewService from '../services/reviewService';
 import PageHeader from '../components/PageHeader';
+import ReviewManagementList from '../components/Reviews/ReviewManagementList';
+import { censorProfanity, getDynamicReviewBoxStyle, getReviewImageUrl } from '../components/Reviews/reviewDisplay';
 
-const DEFAULT_LIMIT = 10;
+const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 200;
 
 const FLAG_FILTERS = [
@@ -30,6 +33,14 @@ const PROFANITY_DICTIONARY = [
 ];
 
 const SORTED_PROFANITY_TERMS = [...PROFANITY_DICTIONARY].sort((a, b) => b.length - a.length);
+
+const REVIEW_SOURCE_META = {
+  google: { badgeClass: 'bg-info text-dark', label: 'Google' },
+  internal: { badgeClass: 'bg-secondary', label: 'Internal' },
+  hdb: { badgeClass: 'bg-primary', label: 'HDB' },
+  ura: { badgeClass: 'bg-warning text-dark', label: 'URA' },
+  lta: { badgeClass: 'bg-success', label: 'LTA' },
+};
 
 function parsePositiveInt(value, fallback) {
   const parsed = Number.parseInt(value, 10);
@@ -72,37 +83,40 @@ function censorToken(token) {
   return censoredToken;
 }
 
-function censorProfanity(text) {
-  return String(text || '').replace(/\S+/g, (token) => censorToken(token));
-}
+function formatReviewDate(value) {
+  if (!value) return 'N/A';
 
-function getDynamicReviewBoxStyle(reviewBody) {
-  const text = String(reviewBody || '');
-  const explicitLineCount = text.split('\n').length;
-  const wrappedLineEstimate = Math.ceil(text.length / 95);
-  const estimatedLines = Math.max(1, explicitLineCount, wrappedLineEstimate);
-  const estimatedMinHeightPx = Math.max(88, Math.min(240, (estimatedLines * 22) + 16));
-
-  return {
-    whiteSpace: 'pre-wrap',
-    overflowWrap: 'anywhere',
-    wordBreak: 'break-word',
-    minHeight: `${estimatedMinHeightPx}px`,
-    maxHeight: '55vh',
-    overflowY: 'auto',
-    overflowX: 'hidden',
-  };
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value));
 }
 
 function AdminReviewList() {
   const [reviews, setReviews] = useState([]);
+  const [stats, setStats] = useState({
+    totalReviews: 0,
+    flaggedReviews: 0,
+    profaneReviews: 0,
+    averageRating: '0.0',
+  });
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: DEFAULT_LIMIT,
+    totalPages: 1,
+    totalRecords: 0,
+    hasPrev: false,
+    hasNext: false,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedFlagFilter, setSelectedFlagFilter] = useState('');
   const [selectedProfanityFilter, setSelectedProfanityFilter] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [flaggedReviewIds, setFlaggedReviewIds] = useState([]);
   const [selectedReview, setSelectedReview] = useState(null);
   const [limit, setLimit] = useState(DEFAULT_LIMIT);
   const [limitInput, setLimitInput] = useState(String(DEFAULT_LIMIT));
@@ -111,8 +125,31 @@ function AdminReviewList() {
   const fetchReviews = async () => {
     try {
       setLoading(true);
-      const data = await reviewService.adminListAll();
-      setReviews(data || []);
+      const data = await reviewService.adminListAll({
+        page: currentPage,
+        limit,
+        q: searchQuery,
+        flag: selectedFlagFilter,
+        profanity: selectedProfanityFilter,
+      });
+      setReviews(data?.reviews || []);
+      setStats(data?.stats || {
+        totalReviews: 0,
+        flaggedReviews: 0,
+        profaneReviews: 0,
+        averageRating: '0.0',
+      });
+      setPagination(data?.pagination || {
+        page: 1,
+        limit,
+        totalPages: 1,
+        totalRecords: 0,
+        hasPrev: false,
+        hasNext: false,
+      });
+      if (data?.pagination?.page && data.pagination.page !== currentPage) {
+        setCurrentPage(data.pagination.page);
+      }
       setError(null);
     } catch (err) {
       setError(err.message);
@@ -123,7 +160,7 @@ function AdminReviewList() {
 
   useEffect(() => {
     fetchReviews();
-  }, []);
+  }, [currentPage, limit, searchQuery, selectedFlagFilter, selectedProfanityFilter]);
 
   const handleSearchSubmit = (event) => {
     event.preventDefault();
@@ -146,70 +183,20 @@ function AdminReviewList() {
     setSelectedProfanityFilter(value);
     setCurrentPage(1);
   };
-
-  const filteredReviews = useMemo(
-    () => reviews.filter((review) => {
-      if (selectedFlagFilter === 'flagged' && !flaggedReviewIds.includes(review._id)) {
-        return false;
-      }
-
-      if (selectedProfanityFilter === 'profanity' && !containsProfanity(review.body)) {
-        return false;
-      }
-
-      if (searchQuery) {
-        const haystack = [
-          review.carparkName,
-          review.carparkId,
-          review.carparkSource,
-          review.userName,
-          review.userEmail,
-          review.title,
-          review.body,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-
-        if (!haystack.includes(searchQuery)) {
-          return false;
-        }
-      }
-
-      return true;
-    }),
-    [
-      reviews,
-      searchQuery,
-      selectedFlagFilter,
-      selectedProfanityFilter,
-      flaggedReviewIds,
-    ],
-  );
-
-  const totalPages = Math.max(1, Math.ceil(filteredReviews.length / limit));
-  const paginationPages = getPaginationWindow(currentPage, totalPages);
-
-  const visibleReviews = useMemo(() => {
-    const startIndex = (currentPage - 1) * limit;
-    return filteredReviews.slice(startIndex, startIndex + limit);
-  }, [currentPage, filteredReviews, limit]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  const paginationPages = getPaginationWindow(pagination.page, pagination.totalPages);
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this review? This cannot be undone.')) return;
     try {
       await reviewService.adminDelete(id);
-      setFlaggedReviewIds((prev) => prev.filter((reviewId) => reviewId !== id));
       if (selectedReview?._id === id) {
         setSelectedReview(null);
       }
-      fetchReviews();
+      if (reviews.length === 1 && pagination.page > 1) {
+        setCurrentPage((prev) => prev - 1);
+      } else {
+        fetchReviews();
+      }
     } catch (err) {
       setError(err.message);
     }
@@ -219,16 +206,32 @@ function AdminReviewList() {
     setSelectedReview(review);
   };
 
-  const handleFlagReview = (reviewId) => {
-    if (flaggedReviewIds.includes(reviewId)) {
+  const handleFlagReview = async (reviewId) => {
+    const isAlreadyFlagged = reviews.some((review) => review._id === reviewId && review.flagged)
+      || (selectedReview?._id === reviewId && selectedReview.flagged);
+
+    const confirmationMessage = isAlreadyFlagged
+      ? 'Unflag this review?'
+      : 'Flag this review for follow-up?';
+
+    if (!window.confirm(confirmationMessage)) {
       return;
     }
 
-    if (!window.confirm('Flag this review for follow-up?')) {
-      return;
-    }
+    try {
+      if (isAlreadyFlagged) {
+        await reviewService.adminUnflag(reviewId);
+      } else {
+        await reviewService.adminFlag(reviewId);
+      }
 
-    setFlaggedReviewIds((prev) => [...prev, reviewId]);
+      if (selectedReview?._id === reviewId) {
+        setSelectedReview((prev) => (prev ? { ...prev, flagged: !isAlreadyFlagged } : prev));
+      }
+      fetchReviews();
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   if (loading) {
@@ -242,11 +245,31 @@ function AdminReviewList() {
     );
   }
 
+  if (error) {
+    return (
+      <>
+        <BrowserTitle title="Admin Review List" />
+        <div className="container py-5">
+          <div className="alert alert-danger d-flex align-items-center" role="alert">
+            <i className="bi bi-exclamation-triangle-fill me-2"></i>
+            <div><strong>Error:</strong> {error}</div>
+          </div>
+          <button className="btn btn-primary" onClick={fetchReviews}>
+            <i className="bi bi-arrow-clockwise me-2"></i>
+            Retry
+          </button>
+        </div>
+      </>
+    );
+  }
+
   return (
-    <div className="container py-4">
+    <>
+      <BrowserTitle title="Admin Review List" />
+      <div className="container py-4">
       <PageHeader
         title="Reviews Moderation"
-        subtitle={`Total reviews: ${reviews.length}`}
+        subtitle={`Total reviews: ${stats.totalReviews}`}
         actions={(
           <button className="btn btn-outline-primary" onClick={fetchReviews}>
             <i className="bi bi-arrow-clockwise me-2"></i>Refresh
@@ -255,14 +278,78 @@ function AdminReviewList() {
         className="mb-4"
       />
 
-      {error && (
-        <div className="alert alert-danger d-flex align-items-center" role="alert">
-          <i className="bi bi-exclamation-triangle-fill me-2"></i>
-          <div><strong>Error:</strong> {error}</div>
+      <div className="row g-3 mb-4">
+        <div className="col-md-3">
+          <div className="card border-0 shadow-sm h-100">
+            <div className="card-body">
+              <div className="d-flex align-items-center">
+                <div className="flex-shrink-0">
+                  <div className="bg-primary bg-opacity-10 rounded p-3">
+                    <i className="bi bi-chat-square-text text-primary fs-4"></i>
+                  </div>
+                </div>
+                <div className="flex-grow-1 ms-3">
+                  <h6 className="text-muted mb-1">Total Reviews</h6>
+                  <h3 className="mb-0">{stats.totalReviews}</h3>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      )}
+        <div className="col-md-3">
+          <div className="card border-0 shadow-sm h-100">
+            <div className="card-body">
+              <div className="d-flex align-items-center">
+                <div className="flex-shrink-0">
+                  <div className="bg-danger bg-opacity-10 rounded p-3">
+                    <i className="bi bi-flag text-danger fs-4"></i>
+                  </div>
+                </div>
+                <div className="flex-grow-1 ms-3">
+                  <h6 className="text-muted mb-1">Flagged</h6>
+                  <h3 className="mb-0">{stats.flaggedReviews}</h3>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="col-md-3">
+          <div className="card border-0 shadow-sm h-100">
+            <div className="card-body">
+              <div className="d-flex align-items-center">
+                <div className="flex-shrink-0">
+                  <div className="bg-dark bg-opacity-10 rounded p-3">
+                    <i className="bi bi-shield-exclamation text-dark fs-4"></i>
+                  </div>
+                </div>
+                <div className="flex-grow-1 ms-3">
+                  <h6 className="text-muted mb-1">Profanity Matches</h6>
+                  <h3 className="mb-0">{stats.profaneReviews}</h3>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="col-md-3">
+          <div className="card border-0 shadow-sm h-100">
+            <div className="card-body">
+              <div className="d-flex align-items-center">
+                <div className="flex-shrink-0">
+                  <div className="bg-warning bg-opacity-10 rounded p-3">
+                    <i className="bi bi-star-fill text-warning fs-4"></i>
+                  </div>
+                </div>
+                <div className="flex-grow-1 ms-3">
+                  <h6 className="text-muted mb-1">Avg Rating</h6>
+                  <h3 className="mb-0">{stats.averageRating}</h3>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
-      {reviews.length > 0 && (
+      {stats.totalReviews > 0 && (
         <>
           <div className="card border-0 shadow-sm mb-4">
             <div className="card-body">
@@ -288,7 +375,7 @@ function AdminReviewList() {
                 </div>
                 <div className="col-12 col-md-6 col-lg-8 col-xxl-9 text-md-end">
                   <small className="text-muted">
-                    Page <strong>{currentPage}</strong> of <strong>{totalPages}</strong>
+                    Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong>
                   </small>
                 </div>
               </form>
@@ -298,13 +385,13 @@ function AdminReviewList() {
           <div className="card border-0 shadow-sm mb-4">
             <div className="card-body">
               <div className="row g-2 align-items-center mb-3">
-                <div className="col-12 col-lg-8">
-                  <div className="d-flex flex-nowrap gap-2 overflow-auto pb-1" role="group" aria-label="Review filters">
+                <div className="col-12 col-lg-6">
+                  <div className="d-flex flex-wrap gap-2" role="group" aria-label="Review status filters">
                     {FLAG_FILTERS.map((filter) => (
                       <button
                         key={filter.label}
                         type="button"
-                        className={`btn btn-sm text-nowrap flex-shrink-0 ${
+                        className={`btn text-nowrap flex-shrink-0 ${
                           selectedFlagFilter === filter.value
                             ? (filter.value === 'flagged' ? 'btn-danger' : 'btn-primary')
                             : filter.buttonClass
@@ -314,11 +401,15 @@ function AdminReviewList() {
                         {filter.label}
                       </button>
                     ))}
+                  </div>
+                </div>
+                <div className="col-12 col-lg-6">
+                  <div className="d-flex flex-wrap justify-content-lg-end gap-2" role="group" aria-label="Review profanity filters">
                     {PROFANITY_FILTERS.map((filter) => (
                       <button
                         key={filter.label}
                         type="button"
-                        className={`btn btn-sm text-nowrap flex-shrink-0 ${
+                        className={`btn text-nowrap flex-shrink-0 ${
                           selectedProfanityFilter === filter.value
                             ? (filter.value === 'profanity' ? 'btn-dark' : 'btn-primary')
                             : filter.buttonClass
@@ -329,11 +420,6 @@ function AdminReviewList() {
                       </button>
                     ))}
                   </div>
-                </div>
-                <div className="col-12 col-lg-4 text-lg-end">
-                  <small className="text-muted">
-                    Showing <strong>{visibleReviews.length}</strong> of <strong>{reviews.length}</strong> reviews
-                  </small>
                 </div>
               </div>
 
@@ -354,109 +440,140 @@ function AdminReviewList() {
         </>
       )}
 
-      {reviews.length === 0 ? (
-        <div className="text-center py-5">
-          <i className="bi bi-chat-square-text display-1 text-secondary"></i>
-          <p className="lead text-muted mt-3">No reviews yet.</p>
+      {stats.totalReviews === 0 ? (
+        <div className="card border-0 shadow-sm">
+          <div className="card-body text-center py-5">
+            <div className="mb-4">
+              <i className="bi bi-chat-square-text text-muted" style={{ fontSize: '5rem', opacity: 0.3 }}></i>
+            </div>
+            <h4 className="mb-3">No Reviews Yet</h4>
+            <p className="text-muted mb-0">Reviews will appear here once users start submitting them.</p>
+          </div>
         </div>
-      ) : filteredReviews.length === 0 ? (
-        <div className="text-center py-5">
-          <i className="bi bi-funnel display-1 text-secondary"></i>
-          <p className="lead text-muted mt-3">No reviews match the selected filters.</p>
+      ) : reviews.length === 0 ? (
+        <div className="card border-0 shadow-sm">
+          <div className="card-body text-center py-5">
+            <div className="mb-4">
+              <i className="bi bi-funnel text-muted" style={{ fontSize: '5rem', opacity: 0.3 }}></i>
+            </div>
+            <h4 className="mb-3">No Matching Reviews</h4>
+            <p className="text-muted mb-0">Try adjusting the search, filters, or page size.</p>
+          </div>
         </div>
       ) : (
         <>
-          <div className="table-responsive">
-            <table className="table table-striped table-hover align-middle">
-              <thead className="table-light">
-                <tr>
-                  <th>Carpark</th>
-                  <th>Source</th>
-                  <th>User</th>
-                  <th>Rating</th>
-                  <th>Title</th>
-                  <th style={{ width: 220 }}>Review</th>
-                  <th>Created</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleReviews.map((r) => {
-                  const censoredBody = censorProfanity(r.body);
+          <ReviewManagementList
+            reviews={reviews}
+            containerId="reviewsContainer"
+            cardClassName="review-card"
+            reviewSourceMeta={REVIEW_SOURCE_META}
+            renderSummary={(review, { formatReviewDate }) => (
+              <>
+                <div className="col-sm-6 col-lg-3">
+                  <div className="d-flex align-items-start">
+                    <i className="bi bi-person text-primary me-2 mt-1"></i>
+                    <div>
+                      <p className="text-muted small mb-1">User</p>
+                      <p className="mb-0 fw-semibold text-break">{review.userName || 'Unknown'}</p>
+                      <p className="mb-0 text-muted small text-break">{review.userEmail || 'N/A'}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-sm-6 col-lg-2">
+                  <div className="d-flex align-items-start">
+                    <i className="bi bi-star-fill text-warning me-2 mt-1"></i>
+                    <div>
+                      <p className="text-muted small mb-1">Rating</p>
+                      <p className="mb-0 fw-semibold">{review.rating ?? 'N/A'}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-sm-6 col-lg-3">
+                  <div className="d-flex align-items-start">
+                    <i className="bi bi-type text-success me-2 mt-1"></i>
+                    <div>
+                      <p className="text-muted small mb-1">Title</p>
+                      <p className="mb-0 fw-semibold text-break">{review.title || '—'}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-sm-6 col-lg-4">
+                  <div className="d-flex align-items-start">
+                    <i className="bi bi-calendar-plus text-info me-2 mt-1"></i>
+                    <div>
+                      <p className="text-muted small mb-1">Created</p>
+                      <p className="mb-0 fw-semibold">{formatReviewDate(review.createdAt)}</p>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+            renderHeaderBadges={(review) => (
+              review.flagged ? <span className="badge bg-danger">Flagged</span> : null
+            )}
+            renderActions={(review) => (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  onClick={() => handleViewReview(review)}
+                  title="View review"
+                >
+                  <i className="bi bi-eye"></i>
+                  <span className="d-none d-sm-inline ms-1">View</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${review.flagged ? 'btn-outline-secondary' : 'btn-outline-danger'}`}
+                  onClick={() => handleFlagReview(review._id)}
+                  aria-label={review.flagged ? 'Unflag review' : 'Flag review'}
+                  title={review.flagged ? 'Unflag review' : 'Flag review'}
+                >
+                  <i className="bi bi-flag"></i>
+                  <span className="d-none d-sm-inline ms-1">{review.flagged ? 'Unflag' : 'Flag'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-danger"
+                  onClick={() => handleDelete(review._id)}
+                  aria-label="Delete review"
+                  title="Delete review"
+                >
+                  <i className="bi bi-trash"></i>
+                  <span className="d-none d-sm-inline ms-1">Delete</span>
+                </button>
+              </>
+            )}
+            getBodyText={(review) => censorProfanity(review.body) || '—'}
+          />
 
-                  return (
-                    <tr key={r._id}>
-                      <td>
-                        <div className="fw-semibold">{r.carparkName || r.carparkId}</div>
-                      </td>
-                      <td><span className="badge bg-secondary">{r.carparkSource}</span></td>
-                      <td>
-                        <div>{r.userName}</div>
-                        <div className="text-muted small">{r.userEmail}</div>
-                      </td>
-                      <td>{r.rating} <i className="bi bi-star-fill text-warning"></i></td>
-                      <td>{r.title || <span className="text-muted">—</span>}</td>
-                      <td style={{ width: 220, maxWidth: 220 }}>
-                        <div
-                          className="text-truncate"
-                          style={{ maxWidth: 200 }}
-                          title={censoredBody}
-                        >
-                          {censoredBody}
-                        </div>
-                      </td>
-                      <td className="text-muted small">{r.createdAt ? new Date(r.createdAt).toLocaleString() : 'N/A'}</td>
-                      <td>
-                        <div className="d-flex flex-nowrap align-items-center gap-2">
-                          <button
-                            className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-nowrap"
-                            onClick={() => handleViewReview(r)}
-                          >
-                            <i className="bi bi-eye me-1"></i>
-                            View
-                          </button>
-                          <button
-                            className={`btn btn-sm ${flaggedReviewIds.includes(r._id) ? 'btn-danger' : 'btn-outline-danger'}`}
-                            onClick={() => handleFlagReview(r._id)}
-                            disabled={flaggedReviewIds.includes(r._id)}
-                            aria-label={flaggedReviewIds.includes(r._id) ? 'Flagged' : 'Flag review'}
-                            title={flaggedReviewIds.includes(r._id) ? 'Flagged' : 'Flag review'}
-                          >
-                            <i className="bi bi-flag"></i>
-                          </button>
-                          <button
-                            className="btn btn-sm btn-outline-danger"
-                            onClick={() => handleDelete(r._id)}
-                            aria-label="Delete review"
-                            title="Delete review"
-                          >
-                            <i className="bi bi-trash"></i>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="card border-0 shadow-sm mt-4">
+            <div className="card-footer bg-white border-top">
+              <div className="d-flex justify-content-end align-items-center flex-wrap gap-2">
+                <small className="text-muted">
+                  <i className="bi bi-info-circle me-1"></i>
+                  Use search and filters to find specific reviews
+                </small>
+              </div>
+            </div>
           </div>
 
-          {totalPages > 1 && (
+          {pagination.totalPages > 1 && (
             <nav aria-label="Reviews pagination" className="mt-4">
               <ul className="pagination justify-content-center flex-wrap">
-                <li className={`page-item ${currentPage > 1 ? '' : 'disabled'}`}>
+                <li className={`page-item ${pagination.hasPrev ? '' : 'disabled'}`}>
                   <button
                     type="button"
                     className="page-link"
                     onClick={() => setCurrentPage((prev) => prev - 1)}
-                    disabled={currentPage <= 1}
+                    disabled={!pagination.hasPrev}
                     aria-label="Previous"
                   >
                     <span aria-hidden="true">&laquo;</span>
                   </button>
                 </li>
                 {paginationPages.map((pageNumber) => (
-                  <li key={pageNumber} className={`page-item ${pageNumber === currentPage ? 'active' : ''}`}>
+                  <li key={pageNumber} className={`page-item ${pageNumber === pagination.page ? 'active' : ''}`}>
                     <button
                       type="button"
                       className="page-link"
@@ -466,12 +583,12 @@ function AdminReviewList() {
                     </button>
                   </li>
                 ))}
-                <li className={`page-item ${currentPage < totalPages ? '' : 'disabled'}`}>
+                <li className={`page-item ${pagination.hasNext ? '' : 'disabled'}`}>
                   <button
                     type="button"
                     className="page-link"
                     onClick={() => setCurrentPage((prev) => prev + 1)}
-                    disabled={currentPage >= totalPages}
+                    disabled={!pagination.hasNext}
                     aria-label="Next"
                   >
                     <span aria-hidden="true">&raquo;</span>
@@ -482,6 +599,8 @@ function AdminReviewList() {
           )}
         </>
       )}
+
+      </div>
 
       {selectedReview && (
         <div className="modal d-block bg-dark bg-opacity-50" onClick={() => setSelectedReview(null)}>
@@ -514,6 +633,23 @@ function AdminReviewList() {
                   <dt className="col-sm-3">Title</dt>
                   <dd className="col-sm-9">{selectedReview.title || '—'}</dd>
 
+                  <dt className="col-sm-3">Image</dt>
+                  <dd className="col-sm-9">
+                    {getReviewImageUrl(selectedReview) ? (
+                      <div>
+                        <img
+                          src={getReviewImageUrl(selectedReview)}
+                          alt={selectedReview.title || 'Review image'}
+                          className="img-fluid rounded border"
+                          style={{ maxHeight: '320px', objectFit: 'cover' }}
+                        />
+                        <div className="text-muted small mt-2">
+                          {selectedReview.image?.originalName || 'Uploaded image'}
+                        </div>
+                      </div>
+                    ) : '—'}
+                  </dd>
+
                   <dt className="col-sm-3">Created</dt>
                   <dd className="col-sm-9">{selectedReview.createdAt ? new Date(selectedReview.createdAt).toLocaleString() : 'N/A'}</dd>
 
@@ -534,14 +670,13 @@ function AdminReviewList() {
                 </button>
                 <button
                   type="button"
-                  className={`btn ${flaggedReviewIds.includes(selectedReview._id) ? 'btn-danger' : 'btn-outline-danger'}`}
+                  className={`btn ${selectedReview.flagged ? 'btn-outline-secondary' : 'btn-outline-danger'}`}
                   onClick={() => handleFlagReview(selectedReview._id)}
-                  disabled={flaggedReviewIds.includes(selectedReview._id)}
-                  aria-label={flaggedReviewIds.includes(selectedReview._id) ? 'Flagged' : 'Flag review'}
-                  title={flaggedReviewIds.includes(selectedReview._id) ? 'Flagged' : 'Flag review'}
+                  aria-label={selectedReview.flagged ? 'Unflag review' : 'Flag review'}
+                  title={selectedReview.flagged ? 'Unflag review' : 'Flag review'}
                 >
                   <i className="bi bi-flag me-1"></i>
-                  {flaggedReviewIds.includes(selectedReview._id) ? 'Flagged' : 'Flag'}
+                  {selectedReview.flagged ? 'Unflag' : 'Flag'}
                 </button>
                 <button
                   type="button"
@@ -556,7 +691,7 @@ function AdminReviewList() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { ensureApiUserAuthenticated } = require('../middleware/api_auth');
+const { attachApiUserIfAuthenticated, ensureApiUserAuthenticated } = require('../middleware/api_auth');
 const {
     loginHandlerJSON,
     getUserDetailsHandlerJSON,
@@ -14,6 +14,15 @@ const {
     resendVerifyEmailHandlerJSON,
     changeEmailHandlerJSON,
 } = require('../handlers/api_user.handlers');
+const {
+    getMappedDevicesHandlerJSON,
+    deleteMappedDeviceHandlerJSON,
+    getNotificationHistoryHandlerJSON,
+    setNotificationHistoryReadStateHandlerJSON,
+    savePushSubscriptionHandlerJSON,
+    deletePushSubscriptionHandlerJSON,
+    sendPushSubscriptionTestHandlerJSON,
+} = require('../handlers/api_push_subscription.handlers');
 
 router.post('/login', loginHandlerJSON);
 router.get('/', ensureApiUserAuthenticated, getUserDetailsHandlerJSON);
@@ -25,6 +34,13 @@ router.post('/resetpassword/:id/:token', resetPasswordPOSTHandlerJSON);
 router.get('/changeemail/:id/:token', changeEmailHandlerJSON);
 router.get('/verifyemail/:id/:token', verifyEmailHandlerJSON);
 router.post('/resendverifyemail', ensureApiUserAuthenticated, resendVerifyEmailHandlerJSON);
+router.get('/mapped-devices', ensureApiUserAuthenticated, getMappedDevicesHandlerJSON);
+router.delete('/mapped-devices/:mappedDeviceId', ensureApiUserAuthenticated, deleteMappedDeviceHandlerJSON);
+router.get('/notifications', attachApiUserIfAuthenticated, getNotificationHistoryHandlerJSON);
+router.patch('/notifications/:notificationId/read', attachApiUserIfAuthenticated, setNotificationHistoryReadStateHandlerJSON);
+router.post('/push-subscription', attachApiUserIfAuthenticated, savePushSubscriptionHandlerJSON);
+router.delete('/push-subscription', attachApiUserIfAuthenticated, deletePushSubscriptionHandlerJSON);
+router.post('/push-subscription/test', attachApiUserIfAuthenticated, sendPushSubscriptionTestHandlerJSON);
 router.post('/', createUserHandlerJSON);
 router.patch('/', ensureApiUserAuthenticated, updateUserHandlerJSON);
 router.patch('/:id', ensureApiUserAuthenticated, updateUserHandlerJSON);

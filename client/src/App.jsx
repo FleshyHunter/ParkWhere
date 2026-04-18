@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HelmetProvider } from 'react-helmet-async';
-import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Messages from './components/Messages';
+import BrowsePage from './pages/BrowsePage';
 import PushNotifications from './components/PushNotifications';
 import AdBanner from './components/AdBanner';
 import CarparkAPIsList from './pages/CarparkAPIsList';
@@ -12,9 +13,11 @@ import CarparksListingPage from './pages/CarparksListingPage';
 import FindCarpark from './pages/FindCarpark';
 import BusinessLoginPage from './pages/BusinessLoginPage';
 import BusinessDashboardPage from './pages/BusinessDashboardPage';
+import ActivityPage from './pages/ActivityPage';
 import CreateUserPage from './pages/CreateUserPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
+import NotificationHistoryPage from './pages/NotificationHistoryPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import UpdateProfilePage from './pages/UpdateProfilePage';
 import AdminUserForm from './pages/AdminUserForm';
@@ -26,6 +29,8 @@ import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
 import businessAuthService from './services/businessAuthService';
+
+const NOTIFICATION_READ_QUERY_PARAM = 'notificationReadId';
 
 function EditUserPage({ onAddMessage }) {
 	const navigate = useNavigate();
@@ -186,7 +191,10 @@ function BusinessRoute({ children, onAddMessage }) {
 }
 
 function App() {
+	const location = useLocation();
+	const navigate = useNavigate();
 	const [messages, setMessages] = useState([]);
+	const shouldRenderGlobalPushNotifications = location.pathname !== '/updateprofile';
 
 	const addMessage = useCallback((message) => {
 		const id = typeof crypto !== 'undefined' && crypto.randomUUID
@@ -217,22 +225,66 @@ function App() {
 		setMessages((prev) => prev.filter((message) => message.id !== id));
 	}, []);
 
+	useEffect(() => {
+		const searchParams = new URLSearchParams(location.search);
+		const notificationId = searchParams.get(NOTIFICATION_READ_QUERY_PARAM);
+
+		if (!notificationId) {
+			return;
+		}
+
+		let isActive = true;
+
+		const clearNotificationReadQueryParam = () => {
+			const nextSearchParams = new URLSearchParams(location.search);
+			nextSearchParams.delete(NOTIFICATION_READ_QUERY_PARAM);
+			navigate({
+				pathname: location.pathname,
+				search: nextSearchParams.toString() ? `?${nextSearchParams.toString()}` : '',
+				hash: location.hash,
+			}, { replace: true });
+		};
+
+		const markNotificationAsRead = async () => {
+			try {
+				await userService.setNotificationReadState(notificationId, true);
+			} catch {
+				// Ignore failures here so navigation still succeeds when a session is unavailable.
+			} finally {
+				if (isActive) {
+					clearNotificationReadQueryParam();
+				}
+			}
+		};
+
+		markNotificationAsRead();
+
+		return () => {
+			isActive = false;
+		};
+	}, [location.hash, location.pathname, location.search, navigate]);
+
 	return (
 		<HelmetProvider>
 			<div className="container d-flex flex-column min-vh-100">
 				<Navbar onAddMessage={addMessage} />
-				<PushNotifications onAddMessage={addMessage} onDismissMessage={dismissMessage} />
+				{shouldRenderGlobalPushNotifications && (
+					<PushNotifications onAddMessage={addMessage} onDismissMessage={dismissMessage} />
+				)}
 				<Messages messages={messages} onDismiss={dismissMessage} />
 				<main className="flex-grow-1 pb-5">
 					<Routes>
 						<Route path="/" element={<HomePage />} />
+						<Route path="/browse" element={<BrowsePage />} />
 						<Route path="/carparks" element={<CarparksListingPage />} />
 						<Route path="/find-carpark" element={<FindCarpark />} />
 						<Route path="/business/login" element={<BusinessLoginPage />} />
 						<Route path="/business/dashboard" element={<BusinessRoute onAddMessage={addMessage}><BusinessDashboardPage /></BusinessRoute>} />
+						<Route path="/activity" element={<ActivityPage />} />
 						<Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
 						<Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
 						<Route path="/forgetpassword" element={<ForgotPasswordPage onAddMessage={addMessage} />} />
+						<Route path="/notifications" element={<NotificationHistoryPage onAddMessage={addMessage} />} />
 						<Route path="/updateprofile" element={<UpdateProfilePage onAddMessage={addMessage} />} />
 						<Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
 						<Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />

@@ -17,6 +17,7 @@ export default defineConfig(({ mode }) => {
     ],
     define: {
       'import.meta.env.VITE_API_URL': JSON.stringify(env.VITE_API_URL || 'http://localhost:3000'),
+      'import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY': JSON.stringify(env.VITE_WEB_PUSH_PUBLIC_KEY || ''),
     },
   }
 })

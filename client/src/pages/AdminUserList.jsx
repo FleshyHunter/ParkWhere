@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import BrowserTitle from '../components/BrowserTitle';
 import userService from '../services/userService';
@@ -48,6 +48,29 @@ function getPaginationWindow(currentPage, totalPages) {
 	return Array.from({ length: endPage - startPage + 1 }, (_, index) => startPage + index);
 }
 
+function getMappedDeviceLabel(device) {
+	const trimmedDeviceId = typeof device?.deviceId === 'string' ? device.deviceId.trim() : '';
+	if (trimmedDeviceId && trimmedDeviceId !== 'undefined' && trimmedDeviceId !== 'null') {
+		return trimmedDeviceId;
+	}
+
+	const trimmedUserAgent = typeof device?.userAgent === 'string' ? device.userAgent.trim() : '';
+	if (trimmedUserAgent && trimmedUserAgent !== 'undefined' && trimmedUserAgent !== 'null') {
+		return trimmedUserAgent;
+	}
+
+	return 'selected device';
+}
+
+function getMappedDeviceTitle(device) {
+	const trimmedDeviceId = typeof device?.deviceId === 'string' ? device.deviceId.trim() : '';
+	if (trimmedDeviceId && trimmedDeviceId !== 'undefined' && trimmedDeviceId !== 'null') {
+		return trimmedDeviceId;
+	}
+
+	return 'Mapped device';
+}
+
 function AdminUserList() {
 	const navigate = useNavigate();
 	const [searchParams, setSearchParams] = useSearchParams();
@@ -64,6 +87,18 @@ function AdminUserList() {
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(null);
 	const [selectedUser, setSelectedUser] = useState(null);
+	const [selectedUserDevices, setSelectedUserDevices] = useState([]);
+	const [isLoadingUserDevices, setIsLoadingUserDevices] = useState(false);
+	const [deletingDeviceId, setDeletingDeviceId] = useState(null);
+	const [notificationForm, setNotificationForm] = useState({
+		title: '',
+		body: '',
+		url: '',
+		tag: '',
+		category: '',
+	});
+	const [isSendingNotification, setIsSendingNotification] = useState(false);
+	const [notificationResult, setNotificationResult] = useState(null);
 	const [deletingId, setDeletingId] = useState(null);
 	const [searchInput, setSearchInput] = useState('');
 	const [limitInput, setLimitInput] = useState(String(DEFAULT_LIMIT));
@@ -82,11 +117,7 @@ function AdminUserList() {
 		setLimitInput(String(limit));
 	}, [limit]);
 
-	useEffect(() => {
-		fetchUsers();
-	}, [page, limit, searchQuery, selectedRole, selectedStatus]);
-
-	const fetchUsers = async () => {
+	const fetchUsers = useCallback(async () => {
 		try {
 			setLoading(true);
 			const data = await userService.getAllUsers({
@@ -119,7 +150,11 @@ function AdminUserList() {
 		} finally {
 			setLoading(false);
 		}
-	};
+	}, [limit, page, searchParams, searchQuery, selectedRole, selectedStatus, setSearchParams]);
+
+	useEffect(() => {
+		fetchUsers();
+	}, [fetchUsers]);
 
 	const updateQueryParams = (updates, options = {}) => {
 		const nextParams = new URLSearchParams(searchParams);
@@ -156,10 +191,103 @@ function AdminUserList() {
 
 	const handleViewDetails = async (id) => {
 		try {
-			const user = await userService.getUserById(id);
+			setIsLoadingUserDevices(true);
+			setDeletingDeviceId(null);
+			setNotificationResult(null);
+			setNotificationForm({
+				title: '',
+				body: '',
+				url: '',
+				tag: '',
+				category: '',
+			});
+			const [user, devicesData] = await Promise.all([
+				userService.getUserById(id),
+				userService.getUserDevices(id),
+			]);
 			setSelectedUser(user);
+			setSelectedUserDevices(devicesData?.devices || []);
 		} catch (err) {
 			setError(err.message);
+			setSelectedUserDevices([]);
+		} finally {
+			setIsLoadingUserDevices(false);
+		}
+	};
+
+	const handleDeleteMappedDevice = async (device) => {
+		if (!selectedUser?._id || !device?.id || deletingDeviceId) {
+			return;
+		}
+
+		const mappedDeviceLabel = getMappedDeviceLabel(device);
+
+		if (!window.confirm(`Delete mapped device ${mappedDeviceLabel}?`)) {
+			return;
+		}
+
+		try {
+			setDeletingDeviceId(device.id);
+			setNotificationResult(null);
+			const result = await userService.deleteUserDevice(selectedUser._id, device.id);
+			const deletedDeviceId = result?.device?.deviceId || mappedDeviceLabel;
+			setNotificationResult({
+				type: 'success',
+				message: `Deleted mapped device ${deletedDeviceId}.`,
+				summary: null,
+				results: [],
+			});
+			setSelectedUserDevices((currentDevices) => currentDevices.filter((entry) => entry.id !== device.id));
+			setUsers((currentUsers) => currentUsers.map((entry) => (
+				entry._id === selectedUser._id
+					? { ...entry, mappedDevicesCount: Math.max((entry.mappedDevicesCount || 0) - 1, 0) }
+					: entry
+			)));
+		} catch (err) {
+			setError(err.message);
+		} finally {
+			setDeletingDeviceId(null);
+		}
+	};
+
+	const handleNotificationFormChange = (field, value) => {
+		setNotificationForm((currentForm) => ({
+			...currentForm,
+			[field]: value,
+		}));
+	};
+
+	const handleSendNotification = async (event) => {
+		event.preventDefault();
+
+		if (!selectedUser?._id || isSendingNotification) {
+			return;
+		}
+
+		try {
+			setIsSendingNotification(true);
+			setNotificationResult(null);
+
+			const payload = Object.fromEntries(
+				Object.entries(notificationForm).filter(([, value]) => typeof value === 'string' && value.trim() !== ''),
+			);
+
+			const result = await userService.sendUserNotification(selectedUser._id, payload);
+			setNotificationResult({
+				type: 'success',
+				message: result?.message || 'Notification sent.',
+				summary: result?.summary || null,
+				results: result?.results || [],
+			});
+		} catch (err) {
+			setNotificationResult({
+				type: 'danger',
+				message: err instanceof Error ? err.message : 'Unable to send notification.',
+				summary: null,
+				results: [],
+			});
+		} finally {
+			setIsSendingNotification(false);
 		}
 	};
 
@@ -449,6 +577,15 @@ function AdminUserList() {
 																	</div>
 																</div>
 															</div>
+																<div className="col-sm-4 col-md-4">
+																	<div className="d-flex align-items-start">
+																		<i className="bi bi-phone text-warning me-2 mt-1"></i>
+																		<div>
+																			<p className="text-muted small mb-1">Mapped Devices</p>
+																			<p className="mb-0 fw-semibold">{user.mappedDevicesCount || 0}</p>
+																		</div>
+																	</div>
+																</div>
 														</div>
 													</div>
 
@@ -553,7 +690,7 @@ function AdminUserList() {
 
 				{selectedUser && (
 					<div className="modal d-block bg-dark bg-opacity-50" onClick={() => setSelectedUser(null)}>
-						<div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+						<div className="modal-dialog modal-dialog-centered modal-lg" onClick={(e) => e.stopPropagation()}>
 							<div className="modal-content">
 								<div className="modal-header">
 									<h5 className="modal-title">
@@ -563,7 +700,7 @@ function AdminUserList() {
 									<button type="button" className="btn-close" onClick={() => setSelectedUser(null)}></button>
 								</div>
 								<div className="modal-body">
-									<dl className="row mb-0">
+									<dl className="row mb-4">
 										<dt className="col-sm-4">Name</dt>
 										<dd className="col-sm-8">{selectedUser.name}</dd>
 
@@ -593,6 +730,120 @@ function AdminUserList() {
 										<dt className="col-sm-4">Last Updated</dt>
 										<dd className="col-sm-8">{selectedUser.updatedAt ? new Date(selectedUser.updatedAt).toLocaleString() : 'N/A'}</dd>
 									</dl>
+
+									<div className="card border-0 bg-light mb-4">
+										<div className="card-body">
+											<div className="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-3">
+												<div>
+													<h6 className="mb-1">Mapped Devices</h6>
+													<p className="text-muted small mb-0">These devices will receive user-targeted push notifications.</p>
+												</div>
+												<span className="badge bg-primary-subtle text-primary-emphasis border">{selectedUserDevices.length} device{selectedUserDevices.length === 1 ? '' : 's'}</span>
+											</div>
+
+											{isLoadingUserDevices ? (
+												<div className="text-muted small">Loading mapped devices...</div>
+											) : selectedUserDevices.length === 0 ? (
+												<div className="text-muted small">No mapped devices found for this user.</div>
+											) : (
+												<div className="list-group list-group-flush">
+													{selectedUserDevices.map((device) => (
+														<div key={device.id} className="list-group-item bg-transparent px-0">
+															<div className="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+																<div>
+																	<div className="fw-semibold mb-1 text-break">{getMappedDeviceTitle(device)}</div>
+																	<div className="small text-muted text-break mb-1">User agent: {device.userAgent || 'Not available'}</div>
+																	<div className="text-muted small text-break mb-1">{device.endpoint}</div>
+																	<div className="small text-muted">Last used: {device.lastUsedAt ? new Date(device.lastUsedAt).toLocaleString() : 'Not available'}</div>
+																</div>
+																<button
+																	type="button"
+																	className="btn btn-sm btn-outline-danger"
+																	onClick={() => handleDeleteMappedDevice(device)}
+																	disabled={deletingDeviceId === device.id}
+																>
+																	{deletingDeviceId === device.id ? (
+																		<span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+																	) : (
+																		<>
+																			<i className="bi bi-trash me-1"></i>
+																			Delete
+																		</>
+																	)}
+																</button>
+															</div>
+														</div>
+													))}
+												</div>
+											)}
+										</div>
+									</div>
+
+									<div className="card border-0 shadow-sm">
+										<div className="card-body">
+											<h6 className="mb-3">Send Push Notification</h6>
+											<form onSubmit={handleSendNotification}>
+												<div className="row g-3">
+													<div className="col-12 col-md-6">
+														<label className="form-label">Title</label>
+														<input className="form-control" value={notificationForm.title} onChange={(event) => handleNotificationFormChange('title', event.target.value)} required />
+													</div>
+													<div className="col-12 col-md-6">
+														<label className="form-label">URL</label>
+														<input className="form-control" value={notificationForm.url} onChange={(event) => handleNotificationFormChange('url', event.target.value)} placeholder="Optional" />
+													</div>
+													<div className="col-12">
+														<label className="form-label">Body</label>
+														<textarea className="form-control" rows="3" value={notificationForm.body} onChange={(event) => handleNotificationFormChange('body', event.target.value)} required />
+													</div>
+													<div className="col-12 col-md-6">
+														<label className="form-label">Tag</label>
+														<input className="form-control" value={notificationForm.tag} onChange={(event) => handleNotificationFormChange('tag', event.target.value)} placeholder="Optional" />
+													</div>
+													<div className="col-12 col-md-6">
+														<label className="form-label">Category</label>
+														<input className="form-control" value={notificationForm.category} onChange={(event) => handleNotificationFormChange('category', event.target.value)} placeholder="Optional" />
+													</div>
+												</div>
+
+												{notificationResult && (
+													<div className={`alert alert-${notificationResult.type} mt-3 mb-0`} role="alert">
+														<div className="fw-semibold">{notificationResult.message}</div>
+														{notificationResult.summary && (
+															<div className="small mt-1">Sent: {notificationResult.summary.sentCount} | Failed: {notificationResult.summary.failedCount} | Devices: {notificationResult.summary.totalDevices}</div>
+														)}
+														{notificationResult.results?.length > 0 && (
+															<div className="mt-3">
+																<div className="small fw-semibold mb-2">Per-device results</div>
+																<div className="list-group list-group-flush rounded overflow-hidden border">
+																	{notificationResult.results.map((result) => (
+																		<div key={`${result.notificationId}-${result.deviceId}`} className="list-group-item">
+																			<div className="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+																				<div>
+																					<div className="fw-semibold text-break">{result.deviceId}</div>
+																					<div className="small text-muted text-break">{result.endpoint}</div>
+																					{result.errorMessage && (
+																						<div className="small text-danger mt-1">{result.errorMessage}</div>
+																					)}
+																				</div>
+																				<span className={`badge ${result.status === 'sent' ? 'bg-success' : 'bg-danger'}`}>{result.status}</span>
+																			</div>
+																		</div>
+																	))}
+																</div>
+															</div>
+														)}
+													</div>
+												)}
+
+												<div className="d-flex justify-content-end mt-3">
+													<button type="submit" className="btn btn-primary" disabled={isSendingNotification || isLoadingUserDevices || selectedUserDevices.length === 0}>
+														{isSendingNotification ? 'Sending...' : 'Send Notification'}
+													</button>
+												</div>
+											</form>
+										</div>
+									</div>
 								</div>
 								<div className="modal-footer">
 									<button

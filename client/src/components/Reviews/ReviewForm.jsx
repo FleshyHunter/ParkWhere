@@ -3,7 +3,18 @@ import reviewService from '../../services/reviewService';
 import authTokenStore from '../../services/authTokenStore';
 import { REVIEW_TAGS, MAX_TAGS_PER_REVIEW } from './reviewTags';
 
-const EMPTY_FORM = { rating: 5, title: '', body: '', tags: [] };
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+
+const EMPTY_FORM = { rating: 5, title: '', body: '', tags: [], image: null, removeImage: false };
+
+function getReviewImageUrl(review) {
+  const relativeUrl = review?.image?.url;
+  if (!relativeUrl) {
+    return null;
+  }
+
+  return new URL(relativeUrl, `${API_BASE_URL}/`).toString();
+}
 
 function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSaved, onCancel }) {
   const [formData, setFormData] = useState(EMPTY_FORM);
@@ -20,6 +31,8 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
         title: editingReview.title || '',
         body: editingReview.body || '',
         tags: Array.isArray(editingReview.tags) ? editingReview.tags : [],
+        image: null,
+        removeImage: false,
       });
     } else {
       setFormData(EMPTY_FORM);
@@ -29,6 +42,20 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: name === 'rating' ? Number(value) : value }));
+  };
+
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    setFormData((prev) => ({ ...prev, image: file, removeImage: false }));
+  };
+
+  const handleRemoveImageChange = (e) => {
+    const checked = e.target.checked;
+    setFormData((prev) => ({
+      ...prev,
+      removeImage: checked,
+      image: checked ? null : prev.image,
+    }));
   };
 
   const toggleTag = (tag) => {
@@ -60,6 +87,8 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
           title: formData.title,
           body: formData.body,
           tags: formData.tags,
+          image: formData.image,
+          removeImage: formData.removeImage,
         });
       } else {
         await reviewService.create({
@@ -70,6 +99,7 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
           title: formData.title,
           body: formData.body,
           tags: formData.tags,
+          image: formData.image,
         });
       }
       setFormData(EMPTY_FORM);
@@ -80,6 +110,8 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
       setLoading(false);
     }
   };
+
+  const currentImageUrl = isEditMode && !formData.removeImage ? getReviewImageUrl(editingReview) : null;
 
   return (
     <form onSubmit={handleSubmit} className="card shadow-sm mb-3">
@@ -140,6 +172,61 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
             required
           />
           <div className="form-text text-end">{formData.body.length} / 2000</div>
+        </div>
+
+        <div className="mb-3">
+          <label className="form-label">Image <span className="text-muted small">(optional)</span></label>
+          {currentImageUrl && (
+            <div className="mb-3">
+              <img
+                src={currentImageUrl}
+                alt={editingReview?.title || 'Current review image'}
+                className="img-fluid rounded border"
+                style={{ maxHeight: '240px', objectFit: 'cover' }}
+              />
+            </div>
+          )}
+          <input
+            type="file"
+            name="image"
+            className="form-control"
+            accept="image/png,image/jpeg,image/jpg,image/gif"
+            onChange={handleImageChange}
+            disabled={loading || !hasAuthSession || formData.removeImage}
+          />
+          <div className="form-text">
+            Upload 1 image up to 1 MB. {isEditMode ? 'Select a new file to replace the current image.' : ''}
+          </div>
+          {isEditMode && editingReview?.image?.url && (
+            <div className="form-check mt-2">
+              <input
+                id="removeReviewImage"
+                type="checkbox"
+                className="form-check-input"
+                checked={formData.removeImage}
+                onChange={handleRemoveImageChange}
+                disabled={loading || !hasAuthSession}
+              />
+              <label className="form-check-label" htmlFor="removeReviewImage">
+                Remove current image
+              </label>
+            </div>
+          )}
+          {isEditMode && editingReview?.image?.url && !formData.image && !formData.removeImage && (
+            <div className="mt-2 small text-muted">
+              Current image: {editingReview.image.originalName || 'Uploaded image'}
+            </div>
+          )}
+          {formData.removeImage && (
+            <div className="mt-2 small text-muted">
+              The current image will be removed when you save.
+            </div>
+          )}
+          {formData.image && (
+            <div className="mt-2 small text-muted">
+              Selected file: {formData.image.name}
+            </div>
+          )}
         </div>
 
         <div className="mb-3">
