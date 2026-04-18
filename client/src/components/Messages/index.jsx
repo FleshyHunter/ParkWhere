@@ -12,8 +12,18 @@ function Messages({ messages = [], onDismiss }) {
 
     messages.forEach((message, index) => {
       const key = message.id ?? `${message.type ?? 'info'}-${index}`;
+      const shouldAutoDismiss = message.autoDismiss !== false;
 
       activeKeys.add(key);
+
+      if (!shouldAutoDismiss) {
+        const existingTimeoutId = timeoutIdsRef.current.get(key);
+        if (existingTimeoutId) {
+          window.clearTimeout(existingTimeoutId);
+          timeoutIdsRef.current.delete(key);
+        }
+        return;
+      }
 
       if (timeoutIdsRef.current.has(key)) {
         return;
@@ -57,6 +67,7 @@ function Messages({ messages = [], onDismiss }) {
         const key = message.id ?? `${message.type ?? 'info'}-${index}`;
         const type = message.type ?? 'info';
         const canBeDismissed = Boolean(message.canBeDismissed);
+        const actions = Array.isArray(message.actions) ? message.actions.filter(Boolean) : [];
 
         const alertClassName = [
           'alert',
@@ -71,9 +82,33 @@ function Messages({ messages = [], onDismiss }) {
 
         return (
           <div key={key} className={alertClassName} role="alert">
-            {message.icon && <i className={`${message.icon} me-2`}></i>}
-            {message.title && <strong className="me-2">{message.title}</strong>}
-            {message.content && <span>{message.content}</span>}
+            <div className="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+              <div>
+                {message.icon && <i className={`${message.icon} me-2`}></i>}
+                {message.title && <strong className="me-2">{message.title}</strong>}
+                {message.content && <span>{message.content}</span>}
+              </div>
+              {actions.length > 0 && (
+                <div className="d-flex flex-wrap gap-2">
+                  {actions.map((action, actionIndex) => {
+                    const actionKey = action.id ?? `${key}-action-${actionIndex}`;
+                    const buttonClassName = action.className || 'btn btn-sm btn-outline-dark';
+
+                    return (
+                      <button
+                        key={actionKey}
+                        type="button"
+                        className={buttonClassName}
+                        onClick={action.onClick}
+                        disabled={Boolean(action.disabled)}
+                      >
+                        {action.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
             {canBeDismissed && (
               <button
                 type="button"
