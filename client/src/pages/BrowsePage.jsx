@@ -12,6 +12,11 @@ import {
 
 const NEARBY_MAX_CARDS = 8;
 const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+// Progressive-render settings for the A–Z table: show the first chunk right
+// away, then fill in the rest during browser idle time so the page feels
+// instant even with ~2000 rows.
+const INITIAL_RENDER_COUNT = 50;
+const RENDER_BATCH_SIZE = 200;
 const TABLE_SCROLL_STYLE = {
   maxHeight: 'calc(100dvh - 280px)',
   minHeight: 360,
@@ -558,17 +563,49 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
   // react-hooks/set-state-in-effect lint rule.
   const pendingLetterRef = useRef(null);
 
-  // When the rail is clicked under a non-alphabetical sort, we request a sort
-  // switch first, then scroll once the alphabetized items re-render.
+  // Progressive render: show the first chunk immediately, then fill in the
+  // rest in idle-time batches. Keeps the page responsive with ~2000 rows.
+  const [renderCount, setRenderCount] = useState(
+    () => Math.min(INITIAL_RENDER_COUNT, items.length),
+  );
+
+  // Reset render count whenever the list changes (new filter/sort/data).
   useEffect(() => {
-    if (pendingLetterRef.current && letterSectionsInBody) {
-      const target = containerRef.current?.querySelector(`[data-letter-anchor="${pendingLetterRef.current}"]`);
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setRenderCount(Math.min(INITIAL_RENDER_COUNT, items.length));
+  }, [items]);
+
+  // Schedule more rows until we've rendered everything.
+  useEffect(() => {
+    if (renderCount >= items.length) return undefined;
+    let cancelled = false;
+    const bump = () => {
+      if (cancelled) return;
+      setRenderCount((c) => Math.min(c + RENDER_BATCH_SIZE, items.length));
+    };
+    const handle = typeof window.requestIdleCallback === 'function'
+      ? window.requestIdleCallback(bump, { timeout: 200 })
+      : window.setTimeout(bump, 16);
+    return () => {
+      cancelled = true;
+      if (typeof window.cancelIdleCallback === 'function' && typeof handle === 'number') {
+        try { window.cancelIdleCallback(handle); } catch { /* noop */ }
+      } else {
+        window.clearTimeout(handle);
       }
+    };
+  }, [renderCount, items.length]);
+
+  // When the rail is clicked under a non-alphabetical sort (or before the
+  // target letter has been rendered yet), we remember the target and scroll
+  // once the alphabetized items are actually on screen.
+  useEffect(() => {
+    if (!pendingLetterRef.current || !letterSectionsInBody) return;
+    const target = containerRef.current?.querySelector(`[data-letter-anchor="${pendingLetterRef.current}"]`);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       pendingLetterRef.current = null;
     }
-  }, [letterSectionsInBody]);
+  }, [letterSectionsInBody, renderCount]);
 
   const lettersPresent = useMemo(() => {
     if (!railEnabled) return new Set();
@@ -578,29 +615,35 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
   }, [items, railEnabled]);
 
   const scrollToLetter = (letter) => {
-    if (letterSectionsInBody) {
-      const target = containerRef.current?.querySelector(`[data-letter-anchor="${letter}"]`);
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+    if (!letterSectionsInBody) {
+      // Sorted by something else (e.g. availability). Flip back to title-asc
+      // and defer the scroll until the table re-renders in alphabetical order.
+      pendingLetterRef.current = letter;
+      // Calling onSortChange('title') either switches columns (resets to asc)
+      // or toggles title-desc back to title-asc.
+      onSortChange('title');
       return;
     }
-    // Sorted by something else (e.g. availability). Flip back to title-asc and
-    // defer the scroll until the table re-renders in alphabetical order.
+    const target = containerRef.current?.querySelector(`[data-letter-anchor="${letter}"]`);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    // Anchor isn't rendered yet — force full render and scroll once mounted.
     pendingLetterRef.current = letter;
-    // Calling onSortChange('title') either switches columns (resets to asc) or
-    // toggles title-desc back to title-asc.
-    onSortChange('title');
+    setRenderCount(items.length);
   };
 
   const goToDetails = (item) => {
     navigate(`/carparks/${encodeURIComponent(item.source)}/${encodeURIComponent(item.code)}`);
   };
 
-  // Build rows with letter-section separators
+  // Build rows with letter-section separators. Only walk up to renderCount
+  // so the first paint happens quickly; the rest are added in idle batches.
+  const itemsToRender = items.slice(0, renderCount);
   let lastLetter = null;
   const renderedRows = [];
-  items.forEach((item, idx) => {
+  itemsToRender.forEach((item, idx) => {
     const letter = getFirstLetter(item.title);
     if (letterSectionsInBody && letter !== lastLetter) {
       renderedRows.push(
