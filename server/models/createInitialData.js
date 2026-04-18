@@ -7,12 +7,14 @@ const HDBCarparkInformation = require('./hdbCarparkInformation.models');
 const HDBSpecialCarparkRate = require('./hdbSpecialCarparkRate.models');
 const URAParkingPlace = require('./uraParkingPlace.models');
 const LTACarpark = require('./ltaCarpark.models');
+const EVChargingPoint = require('./evChargingPoint.models');
 const GenericCarpark = require('./genericcarpark.models');
 const LTACarparkRate = require('./ltaCarparkRate.models');
 const URACarparkRate = require('./uraCarparkRate.models');
 const fetchURAParkingPlaces = require('../middleware/fetchURAParkingPlaces');
 const fetchLtaRatesDataset = require('../middleware/fetchLtaRatesDataset');
 const fetchUraRates = require('../middleware/fetchUraRates');
+const fetchEVChargingPointsBatch = require('../middleware/fetchEVChargingPointsBatch');
 
 async function ensureMockAdminAccount() {
     const mockAdminName = ('Admin').trim();
@@ -91,6 +93,209 @@ function normalizeLTACarparkCode(value) {
 function normalizeLTAAgency(value) {
     const normalized = normalizeLTAString(value);
     return normalized ? normalized.toUpperCase() : null;
+}
+
+function toFiniteNumber(value) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+function normalizeEVString(value) {
+    return String(value || '').trim();
+}
+
+function resolveEVLatitude(item = {}) {
+    return toFiniteNumber(
+        item.latitude
+        ?? item.Latitude
+        ?? item.lat
+    );
+}
+
+function resolveEVLongitude(item = {}) {
+    return toFiniteNumber(
+        item.longitude
+        ?? item.Longitude
+        ?? item.lng
+        ?? item.lon
+        ?? item.longtitude
+        ?? item.Longtitude
+    );
+}
+
+function resolveEVAddress(item = {}) {
+    return normalizeEVString(
+        item.address
+        || item.Address
+        || item.location
+        || item.Location
+    );
+}
+
+function resolveEVName(item = {}) {
+    return normalizeEVString(item.name || item.Name);
+}
+
+function resolveEVPostalCode(item = {}) {
+    return normalizeEVString(item.postalCode || item.PostalCode || item.postal_code || item.postcode);
+}
+
+function resolveEVStatus(value) {
+    return normalizeEVString(value);
+}
+
+function normalizeEVEvId(item = {}) {
+    const evCpId = normalizeEVString(item.evCpId || item.EVCpId || item.evCPId);
+
+    return {
+        // Per LTA docs, evIds.id refers to evCpId.
+        id: normalizeEVString(item.id || item.ID || evCpId),
+        evCpId,
+        status: resolveEVStatus(item.status || item.Status),
+    };
+}
+
+function normalizeEVPlugType(item = {}) {
+    const evIdsSource = item.evIds || item.EvIds || item.EVIds;
+    const evIds = Array.isArray(evIdsSource)
+        ? evIdsSource.map((evId) => normalizeEVEvId(evId))
+        : [];
+
+    return {
+        plugType: normalizeEVString(item.plugType || item.PlugType),
+        // LTA EVCBatch currently exposes current (AC/DC) + powerRating (kW).
+        // Persist using EVChargingPoints naming: powerRating (AC/DC), chargingSpeed (kW).
+        powerRating: normalizeEVString(item.current || item.Current || item.powerRating || item.PowerRating),
+        chargingSpeed: normalizeEVString(item.chargingSpeed || item.ChargingSpeed || item.powerRating || item.PowerRating),
+        price: normalizeEVString(item.price || item.Price),
+        priceType: normalizeEVString(item.priceType || item.PriceType),
+        evIds,
+    };
+}
+
+function normalizeEVChargingPoint(item = {}) {
+    const plugTypesSource = item.plugTypes || item.PlugTypes;
+    const plugTypes = Array.isArray(plugTypesSource)
+        ? plugTypesSource.map((plugType) => normalizeEVPlugType(plugType))
+        : [];
+
+    return {
+        status: resolveEVStatus(item.status || item.Status),
+        operationHours: normalizeEVString(item.operationHours || item.OperationHours || item.operatingHours || item.OperatingHours),
+        operator: normalizeEVString(item.operator || item.Operator),
+        position: normalizeEVString(item.position || item.Position),
+        name: normalizeEVString(item.name || item.Name),
+        id: normalizeEVString(item.id || item.ID),
+        plugTypes,
+    };
+}
+
+function resolveEVChargingPoints(item = {}) {
+    const chargingPointsSource = item.chargingPoints || item.ChargingPoints;
+    if (!Array.isArray(chargingPointsSource)) {
+        return [];
+    }
+
+    return chargingPointsSource.map((point) => normalizeEVChargingPoint(point));
+}
+
+function resolveEVLocationId(item = {}, fallbackIndex = 0) {
+    const locationId = normalizeEVString(item.locationId || item.LocationId || item.locationID);
+    if (locationId) {
+        return locationId;
+    }
+
+    const latitude = resolveEVLatitude(item);
+    const longitude = resolveEVLongitude(item);
+    const address = resolveEVAddress(item);
+
+    if (latitude !== null && longitude !== null && address) {
+        return `${address.toUpperCase()}::${latitude}::${longitude}`;
+    }
+
+    if (latitude !== null && longitude !== null) {
+        return `EV::${latitude}::${longitude}`;
+    }
+
+    return `EV::UNKNOWN::${fallbackIndex}`;
+}
+
+function normalizeEVChargingLocation(item = {}, index = 0) {
+    const latitude = resolveEVLatitude(item);
+    const longtitude = resolveEVLongitude(item);
+
+    return {
+        locationId: resolveEVLocationId(item, index),
+        address: resolveEVAddress(item),
+        name: resolveEVName(item),
+        longtitude,
+        latitude,
+        postalCode: resolveEVPostalCode(item),
+        status: resolveEVStatus(item.status || item.Status),
+        chargingPoints: resolveEVChargingPoints(item),
+    };
+}
+
+function hasValidEVCoordinates(item = {}) {
+    return Number.isFinite(item.latitude) && Number.isFinite(item.longtitude);
+}
+
+async function syncEVChargingPointsFull() {
+    let items = [];
+
+    try {
+        const batchResult = await fetchEVChargingPointsBatch();
+        items = Array.isArray(batchResult?.items) ? batchResult.items : [];
+    } catch (error) {
+        console.error(`[EVChargingPointsSeed] EVCBatch full-load failed: ${error.message}`);
+        return { updated: 0, skipped: false };
+    }
+
+    if (items.length === 0) {
+        console.log('[EVChargingPointsSeed] No EV charging point records fetched from LTA.');
+        return { updated: 0, skipped: false };
+    }
+
+    const normalizedItems = items
+        .map((item, index) => normalizeEVChargingLocation(item, index))
+        .filter((item) => item.locationId && hasValidEVCoordinates(item));
+
+    if (normalizedItems.length === 0) {
+        console.log('[EVChargingPointsSeed] No valid EV charging point records after normalization.');
+        return { updated: 0, skipped: false };
+    }
+
+    // Deduplicate by locationId so only the latest record per location is upserted.
+    const deduplicatedItems = Array.from(
+        normalizedItems.reduce((map, item) => {
+            map.set(item.locationId, item);
+            return map;
+        }, new Map()).values()
+    );
+
+    await EVChargingPoint.bulkWrite(
+        deduplicatedItems.map((item) => ({
+            updateOne: {
+                filter: { locationId: item.locationId },
+                update: {
+                    $set: {
+                        locationId: item.locationId,
+                        address: item.address,
+                        name: item.name,
+                        longtitude: item.longtitude,
+                        latitude: item.latitude,
+                        postalCode: item.postalCode,
+                        status: item.status,
+                        chargingPoints: item.chargingPoints,
+                    }
+                },
+                upsert: true,
+            }
+        })),
+        { ordered: false }
+    );
+
+    return { updated: deduplicatedItems.length, skipped: false };
 }
 
 async function readCsvRecords(fileName) {
@@ -381,10 +586,29 @@ async function syncCarparkRatesData() {
     };
 }
 
+async function ensureEVChargingPointsData() {
+    const existingCount = await EVChargingPoint.estimatedDocumentCount();
+    if (existingCount > 0) {
+        console.log(`EVChargingPoint collection already has data (${existingCount} records).`);
+        return { skipped: true, updated: 0, existingCount };
+    }
+
+    const result = await syncEVChargingPointsFull();
+    const latestCount = await EVChargingPoint.estimatedDocumentCount();
+    console.log(`[EVChargingPointsSeed] completed with ${latestCount} records in DB.`);
+
+    return {
+        ...result,
+        totalRecords: latestCount
+    };
+}
+
 module.exports = {
     ensureMockAdminAccount,
     ensureCarparkCsvData,
     ensureURAParkingPlacesData,
+    ensureEVChargingPointsData,
+    syncEVChargingPointsFull,
     ensureCarparkProviderRateData,
     syncLTACarparkData,
     syncGenericCarparkData,

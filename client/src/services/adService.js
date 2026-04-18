@@ -77,14 +77,19 @@ const adService = {
     return parsed.data;
   },
 
-  createCheckoutSession: async (adId) => {
+  createCheckoutSession: async (adId, billingPlan = undefined) => {
+    const payload = {};
+    if (billingPlan) {
+      payload.billingPlan = billingPlan;
+    }
+
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/business/ad/${encodeURIComponent(adId)}/checkout`,
       method: 'POST',
       headers: {
         ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
       },
-      payload: {},
+      payload,
     });
 
     return result.data;

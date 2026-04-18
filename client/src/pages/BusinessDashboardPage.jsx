@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import BrowserTitle from '../components/BrowserTitle';
 import PageHeader from '../components/PageHeader';
@@ -45,9 +45,6 @@ const INITIAL_FORM = {
   ctaLabel: 'Learn More',
   billingPlan: 'monthly',
   targetLocationName: '',
-  targetLatitude: '',
-  targetLongitude: '',
-  targetRadiusKm: '5',
 };
 
 const STATUS_META = {
@@ -59,13 +56,52 @@ const STATUS_META = {
   paused: { className: 'text-bg-dark', label: 'Paused' },
 };
 
-function toNumberOrNull(value) {
-  if (value === '' || value === null || value === undefined) {
-    return null;
-  }
-
+function toFiniteNumber(value) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+async function searchSingaporeLocations(query) {
+  const endpoint = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=sg&limit=5&q=${encodeURIComponent(query)}`;
+  const response = await fetch(endpoint, {
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error('Unable to search locations right now.');
+  }
+
+  const payload = await response.json();
+  if (!Array.isArray(payload)) {
+    return [];
+  }
+
+  return payload
+    .map((item) => {
+      const lat = toFiniteNumber(item?.lat);
+      const lng = toFiniteNumber(item?.lon);
+      const displayName = String(item?.display_name || '').trim();
+      const displayNameParts = displayName
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean);
+      const name = String(item?.name || displayNameParts[0] || 'Unknown location').trim();
+      const address = displayNameParts.length > 1 ? displayNameParts.slice(1).join(', ') : displayName;
+
+      if (lat === null || lng === null || !displayName) {
+        return null;
+      }
+
+      return {
+        id: String(item?.place_id || `${lat}-${lng}`),
+        label: displayName,
+        name,
+        address,
+      };
+    })
+    .filter(Boolean);
 }
 
 function BusinessDashboardPage() {
@@ -76,6 +112,11 @@ function BusinessDashboardPage() {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
+  const [locationSuggestions, setLocationSuggestions] = useState([]);
+  const [isLocationAutocompleteLoading, setIsLocationAutocompleteLoading] = useState(false);
+  const [isLocationInputFocused, setIsLocationInputFocused] = useState(false);
+
+  const locationInputWrapperRef = useRef(null);
 
   const checkoutSessionId = searchParams.get('session_id');
   const checkoutState = searchParams.get('checkout');
@@ -155,17 +196,6 @@ function BusinessDashboardPage() {
         targetLocationName: formData.targetLocationName,
       };
 
-      const lat = toNumberOrNull(formData.targetLatitude);
-      const lng = toNumberOrNull(formData.targetLongitude);
-      const radiusKm = toNumberOrNull(formData.targetRadiusKm);
-      const hasLocationTargeting = lat !== null && lng !== null;
-
-      if (hasLocationTargeting) {
-        payload.targetLatitude = lat;
-        payload.targetLongitude = lng;
-        payload.targetRadiusKm = radiusKm || 5;
-      }
-
       const result = await adService.createAdAndCheckout(payload);
       if (result?.checkoutUrl) {
         window.location.href = result.checkoutUrl;
@@ -208,9 +238,9 @@ function BusinessDashboardPage() {
     }
   };
 
-  const handleRetryPayment = async (adId) => {
+  const handleRetryPayment = async (ad) => {
     try {
-      const result = await adService.createCheckoutSession(adId);
+      const result = await adService.createCheckoutSession(ad.id, ad.billingPlan);
       if (result?.checkoutUrl) {
         window.location.href = result.checkoutUrl;
       }
@@ -218,6 +248,59 @@ function BusinessDashboardPage() {
       setFeedback({ type: 'danger', message: error instanceof Error ? error.message : 'Unable to start checkout.' });
     }
   };
+
+  const handlePickLocationSuggestion = (suggestion) => {
+    setFormData((prev) => ({ ...prev, targetLocationName: suggestion.label }));
+    setLocationSuggestions([]);
+    setIsLocationInputFocused(false);
+  };
+
+  useEffect(() => {
+    const normalizedQuery = formData.targetLocationName.trim();
+    if (normalizedQuery.length < 2) {
+      setLocationSuggestions([]);
+      setIsLocationAutocompleteLoading(false);
+      return undefined;
+    }
+
+    let isCancelled = false;
+    const timeoutId = setTimeout(async () => {
+      setIsLocationAutocompleteLoading(true);
+
+      try {
+        const results = await searchSingaporeLocations(normalizedQuery);
+        if (!isCancelled) {
+          setLocationSuggestions(results);
+        }
+      } catch {
+        if (!isCancelled) {
+          setLocationSuggestions([]);
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLocationAutocompleteLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [formData.targetLocationName]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (locationInputWrapperRef.current && !locationInputWrapperRef.current.contains(event.target)) {
+        setIsLocationInputFocused(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   return (
     <section className="py-4">
@@ -319,21 +402,43 @@ function BusinessDashboardPage() {
               <hr className="my-1" />
               <div className="small text-muted">Optional location targeting</div>
             </div>
-            <div className="col-12 col-lg-4">
+            <div className="col-12 col-lg-6">
               <label className="form-label">Location Name</label>
-              <input className="form-control" placeholder="e.g. Orchard Road" value={formData.targetLocationName} onChange={(event) => setFormData((prev) => ({ ...prev, targetLocationName: event.target.value }))} />
-            </div>
-            <div className="col-12 col-sm-6 col-lg-3">
-              <label className="form-label">Latitude</label>
-              <input className="form-control" type="number" step="0.000001" value={formData.targetLatitude} onChange={(event) => setFormData((prev) => ({ ...prev, targetLatitude: event.target.value }))} />
-            </div>
-            <div className="col-12 col-sm-6 col-lg-3">
-              <label className="form-label">Longitude</label>
-              <input className="form-control" type="number" step="0.000001" value={formData.targetLongitude} onChange={(event) => setFormData((prev) => ({ ...prev, targetLongitude: event.target.value }))} />
-            </div>
-            <div className="col-12 col-lg-2">
-              <label className="form-label">Radius (km)</label>
-              <input className="form-control" type="number" step="0.1" value={formData.targetRadiusKm} onChange={(event) => setFormData((prev) => ({ ...prev, targetRadiusKm: event.target.value }))} />
+              <div className="position-relative" ref={locationInputWrapperRef}>
+                <input
+                  className="form-control"
+                  placeholder="e.g. Orchard Road"
+                  value={formData.targetLocationName}
+                  onChange={(event) => {
+                    setFormData((prev) => ({ ...prev, targetLocationName: event.target.value }));
+                  }}
+                  onFocus={() => setIsLocationInputFocused(true)}
+                />
+                {isLocationInputFocused && formData.targetLocationName.trim().length >= 2 && (
+                  <div className="position-absolute top-100 start-0 end-0 mt-1" style={{ zIndex: 1060 }}>
+                    <div className="list-group shadow-sm">
+                      {isLocationAutocompleteLoading && (
+                        <div className="list-group-item text-muted small">Searching locations...</div>
+                      )}
+                      {!isLocationAutocompleteLoading && locationSuggestions.map((suggestion) => (
+                        <button
+                          key={suggestion.id}
+                          type="button"
+                          className="list-group-item list-group-item-action text-start"
+                          onClick={() => handlePickLocationSuggestion(suggestion)}
+                        >
+                          <div className="fw-semibold">{suggestion.name}</div>
+                          <div className="small text-muted">{suggestion.address}</div>
+                        </button>
+                      ))}
+                      {!isLocationAutocompleteLoading && locationSuggestions.length === 0 && (
+                        <div className="list-group-item text-muted small">No matching location found in Singapore.</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="form-text">If provided, this ad is auto-matched to users searching within 3km of this location.</div>
             </div>
 
             <div className="col-12">
@@ -392,7 +497,7 @@ function BusinessDashboardPage() {
                         <td className="small text-muted">{ad.updatedAt ? new Date(ad.updatedAt).toLocaleString() : 'N/A'}</td>
                         <td>
                           {ad.workflowStatus !== 'approved' && ad.paymentStatus !== 'paid' && (
-                            <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => handleRetryPayment(ad.id)}>
+                            <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => handleRetryPayment(ad)}>
                               Retry Payment
                             </button>
                           )}

@@ -9,8 +9,6 @@ const adSchema = new mongoose.Schema({
     ctaLabel: { type: String, trim: true, maxlength: 40, default: 'Learn More' },
 
     targetLocationName: { type: String, trim: true, default: '' },
-    targetLatitude: { type: Number, default: null },
-    targetLongitude: { type: Number, default: null },
     targetRadiusKm: { type: Number, default: null },
 
     billingPlan: {

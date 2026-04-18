@@ -3,6 +3,8 @@ const validator = require('validator');
 const Advertisement = require('../models/ad.models');
 const { getStripeClient, getMonthlyPriceCents, getMonthlyCurrency } = require('../middleware/stripe');
 
+const LOCATION_TARGET_RADIUS_KM = 3;
+
 const BILLING_PLAN_META = {
     monthly: {
         label: 'Monthly',
@@ -23,11 +25,6 @@ const BILLING_PLAN_META = {
         discount: 0.2,
     },
 };
-
-function toFiniteNumber(value) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-}
 
 function isStoredAdImagePath(value) {
     return /^\/uploads\/ad-images\/[a-zA-Z0-9._-]+$/.test(String(value || '').trim());
@@ -68,8 +65,6 @@ function sanitizeAd(adDoc, req) {
         targetUrl: ad.targetUrl,
         ctaLabel: ad.ctaLabel,
         targetLocationName: ad.targetLocationName,
-        targetLatitude: ad.targetLatitude,
-        targetLongitude: ad.targetLongitude,
         targetRadiusKm: ad.targetRadiusKm,
         billingPlan: ad.billingPlan || 'monthly',
         workflowStatus: ad.workflowStatus,
@@ -92,9 +87,6 @@ function normalizeAdPayload(payload) {
         targetUrl: String(payload?.targetUrl || '').trim(),
         ctaLabel: String(payload?.ctaLabel || 'Learn More').trim() || 'Learn More',
         targetLocationName: String(payload?.targetLocationName || '').trim(),
-        targetLatitude: toFiniteNumber(payload?.targetLatitude),
-        targetLongitude: toFiniteNumber(payload?.targetLongitude),
-        targetRadiusKm: toFiniteNumber(payload?.targetRadiusKm),
         billingPlan: String(payload?.billingPlan || 'monthly').trim().toLowerCase(),
     };
 }
@@ -118,17 +110,8 @@ function validateAdPayload(adData) {
         errors.push('Ad target URL must be a valid absolute URL (including protocol).');
     }
 
-    const hasLat = adData.targetLatitude !== null;
-    const hasLng = adData.targetLongitude !== null;
-    const hasRadius = adData.targetRadiusKm !== null;
-    const hasAnyLocation = hasLat || hasLng || hasRadius;
-
-    if (hasAnyLocation && (!hasLat || !hasLng || !hasRadius)) {
-        errors.push('Location targeting requires targetLatitude, targetLongitude, and targetRadiusKm together.');
-    }
-
-    if (hasRadius && adData.targetRadiusKm <= 0) {
-        errors.push('Location radius must be greater than 0.');
+    if (adData.targetLocationName.length > 160) {
+        errors.push('Location name must be 160 characters or fewer.');
     }
 
     if (!Object.prototype.hasOwnProperty.call(BILLING_PLAN_META, adData.billingPlan)) {
@@ -241,6 +224,7 @@ const createAdAndCheckoutHandlerJSON = async (req, res) => {
 
         let ad = await Advertisement.create({
             ...adData,
+            targetRadiusKm: adData.targetLocationName ? LOCATION_TARGET_RADIUS_KM : null,
             billingPlan: adData.billingPlan,
             businessUserId: req.user._id,
             workflowStatus: 'pending_payment',

@@ -41,8 +41,6 @@ function sanitizeAdminAd(adDoc, req) {
         targetUrl: ad.targetUrl,
         ctaLabel: ad.ctaLabel,
         targetLocationName: ad.targetLocationName,
-        targetLatitude: ad.targetLatitude,
-        targetLongitude: ad.targetLongitude,
         targetRadiusKm: ad.targetRadiusKm,
         billingPlan: ad.billingPlan || 'monthly',
         workflowStatus: ad.workflowStatus,

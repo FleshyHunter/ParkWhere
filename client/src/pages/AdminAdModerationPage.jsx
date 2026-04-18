@@ -176,7 +176,7 @@ function AdminAdModerationPage() {
                       </td>
                       <td>
                         <div>{ad.targetLocationName || 'All locations'}</div>
-                        <div className="small text-muted">Radius: {ad.targetRadiusKm || 'N/A'} km</div>
+                        <div className="small text-muted">Radius: {ad.targetLocationName ? (ad.targetRadiusKm || 3) : 'N/A'} km</div>
                       </td>
                       <td>
                         <span className={`badge ${STATUS_CLASS[ad.workflowStatus] || 'text-bg-secondary'}`}>
