@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import BrowserTitle from '../components/BrowserTitle';
 import PageHeader from '../components/PageHeader';
+import ReviewManagementList from '../components/Reviews/ReviewManagementList';
 import reviewService from '../services/reviewService';
+import { getDynamicReviewBoxStyle, getReviewImageUrl } from '../components/Reviews/reviewDisplay';
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 200;
@@ -27,43 +29,13 @@ function getPaginationWindow(currentPage, totalPages) {
 	return Array.from({ length: endPage - startPage + 1 }, (_, index) => startPage + index);
 }
 
-function getDynamicReviewBoxStyle(reviewBody) {
-	const text = String(reviewBody || '');
-	const explicitLineCount = text.split('\n').length;
-	const wrappedLineEstimate = Math.ceil(text.length / 95);
-	const estimatedLines = Math.max(1, explicitLineCount, wrappedLineEstimate);
-	const estimatedMinHeightPx = Math.max(88, Math.min(240, (estimatedLines * 22) + 16));
-
-	return {
-		whiteSpace: 'pre-wrap',
-		overflowWrap: 'anywhere',
-		wordBreak: 'break-word',
-		minHeight: `${estimatedMinHeightPx}px`,
-		maxHeight: '55vh',
-		overflowY: 'auto',
-		overflowX: 'hidden',
-	};
-}
-
-function formatReviewDate(value) {
-	if (!value) return 'N/A';
-
-	return new Intl.DateTimeFormat('en-GB', {
-		day: '2-digit',
-		month: 'short',
-		year: 'numeric',
-		hour: '2-digit',
-		minute: '2-digit',
-	}).format(new Date(value));
-}
-
 function ActivityPage() {
 	const [reviews, setReviews] = useState([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(null);
 	const [selectedReview, setSelectedReview] = useState(null);
 	const [editingReview, setEditingReview] = useState(null);
-	const [editForm, setEditForm] = useState({ rating: 5, title: '', body: '' });
+	const [editForm, setEditForm] = useState({ rating: 5, title: '', body: '', image: null, removeImage: false });
 	const [savingEdit, setSavingEdit] = useState(false);
 	const [deletingId, setDeletingId] = useState(null);
 	const [searchInput, setSearchInput] = useState('');
@@ -179,6 +151,8 @@ function ActivityPage() {
 			rating: Number(review.rating) || 5,
 			title: review.title || '',
 			body: review.body || '',
+			image: null,
+			removeImage: false,
 		});
 	};
 
@@ -187,6 +161,24 @@ function ActivityPage() {
 		setEditForm((prev) => ({
 			...prev,
 			[name]: name === 'rating' ? Number(value) : value,
+		}));
+	};
+
+	const handleEditImageChange = (event) => {
+		const file = event.target.files?.[0] || null;
+		setEditForm((prev) => ({
+			...prev,
+			image: file,
+			removeImage: false,
+		}));
+	};
+
+	const handleEditRemoveImageChange = (event) => {
+		const checked = event.target.checked;
+		setEditForm((prev) => ({
+			...prev,
+			removeImage: checked,
+			image: checked ? null : prev.image,
 		}));
 	};
 
@@ -207,6 +199,8 @@ function ActivityPage() {
 				title: String(editForm.title || '').trim(),
 				body: trimmedBody,
 				tags: Array.isArray(editingReview.tags) ? editingReview.tags : [],
+				image: editForm.image,
+				removeImage: editForm.removeImage,
 			});
 			setEditingReview(null);
 			await fetchReviews();
@@ -407,114 +401,81 @@ function ActivityPage() {
 					</div>
 				) : (
 					<>
-						<div className="row g-4" id="activityReviewsContainer">
-							{reviews.map((review) => {
-								const reviewSourceKey = String(review.carparkSource || '').toLowerCase();
-								const sourceMeta = REVIEW_SOURCE_META[reviewSourceKey] || {
-									badgeClass: 'bg-secondary',
-									label: review.carparkSource || 'Unknown',
-								};
-
-								return (
-									<div key={review._id} className="col-12 activity-review-card">
-										<div className="card border-0 shadow-sm h-100">
-											<div className="card-header bg-white">
-												<div className="d-flex justify-content-between align-items-center gap-3 flex-wrap">
-													<h5 className="mb-0 text-break">
-														<i className="bi bi-car-front me-2"></i>
-														{review.carparkName || review.carparkId}
-													</h5>
-													<div className="d-flex align-items-center gap-2 flex-wrap">
-														<span className={`badge ${sourceMeta.badgeClass}`}>{sourceMeta.label}</span>
-													</div>
-												</div>
-											</div>
-											<div className="card-body">
-												<div className="row g-3 align-items-start">
-													<div className="col-sm-12 col-md-9">
-														<div className="row g-3 mb-3 mb-md-0">
-															<div className="col-sm-6 col-lg-2">
-																<div className="d-flex align-items-start">
-																	<i className="bi bi-star-fill text-warning me-2 mt-1"></i>
-																	<div>
-																		<p className="text-muted small mb-1">Rating</p>
-																		<p className="mb-0 fw-semibold">{review.rating ?? 'N/A'}</p>
-																	</div>
-																</div>
-															</div>
-															<div className="col-sm-6 col-lg-4">
-																<div className="d-flex align-items-start">
-																	<i className="bi bi-type text-success me-2 mt-1"></i>
-																	<div>
-																		<p className="text-muted small mb-1">Title</p>
-																		<p className="mb-0 fw-semibold text-break">{review.title || '—'}</p>
-																	</div>
-																</div>
-															</div>
-															<div className="col-sm-6 col-lg-3">
-																<div className="d-flex align-items-start">
-																	<i className="bi bi-hash text-primary me-2 mt-1"></i>
-																	<div>
-																		<p className="text-muted small mb-1">Carpark ID</p>
-																		<p className="mb-0 fw-semibold text-break">{review.carparkId || 'N/A'}</p>
-																	</div>
-																</div>
-															</div>
-															<div className="col-sm-6 col-lg-3">
-																<div className="d-flex align-items-start">
-																	<i className="bi bi-calendar-plus text-info me-2 mt-1"></i>
-																	<div>
-																		<p className="text-muted small mb-1">Created</p>
-																		<p className="mb-0 fw-semibold">{formatReviewDate(review.createdAt)}</p>
-																	</div>
-																</div>
-															</div>
-														</div>
-													</div>
-
-													<div className="col-sm-12 col-md-3 d-flex align-items-center justify-content-md-end">
-														<div className="btn-group flex-wrap" role="group">
-															<button
-																type="button"
-																className="btn btn-outline-secondary"
-																onClick={() => setSelectedReview(review)}
-															>
-																<i className="bi bi-eye me-1"></i>
-																View
-															</button>
-															<button
-																type="button"
-																className="btn btn-outline-primary"
-																onClick={() => handleEditOpen(review)}
-															>
-																<i className="bi bi-pencil me-1"></i>
-																Edit
-															</button>
-															<button
-																type="button"
-																className="btn btn-outline-danger"
-																onClick={() => handleDelete(review._id)}
-																disabled={deletingId === review._id}
-															>
-																<i className="bi bi-trash me-1"></i>
-																{deletingId === review._id ? 'Deleting...' : 'Delete'}
-															</button>
-														</div>
-													</div>
-
-													<div className="col-12">
-														<div className="border rounded-3 p-3 bg-body-tertiary h-100">
-															<p className="text-muted small mb-2">Review</p>
-															<p className="mb-0" style={getDynamicReviewBoxStyle(review.body)}>{review.body || '—'}</p>
-														</div>
-													</div>
-												</div>
+						<ReviewManagementList
+							reviews={reviews}
+							containerId="activityReviewsContainer"
+							cardClassName="activity-review-card"
+							reviewSourceMeta={REVIEW_SOURCE_META}
+							renderSummary={(review, { formatReviewDate }) => (
+								<>
+									<div className="col-sm-6 col-lg-2">
+										<div className="d-flex align-items-start">
+											<i className="bi bi-star-fill text-warning me-2 mt-1"></i>
+											<div>
+												<p className="text-muted small mb-1">Rating</p>
+												<p className="mb-0 fw-semibold">{review.rating ?? 'N/A'}</p>
 											</div>
 										</div>
 									</div>
-								);
-							})}
-						</div>
+									<div className="col-sm-6 col-lg-4">
+										<div className="d-flex align-items-start">
+											<i className="bi bi-type text-success me-2 mt-1"></i>
+											<div>
+												<p className="text-muted small mb-1">Title</p>
+												<p className="mb-0 fw-semibold text-break">{review.title || '—'}</p>
+											</div>
+										</div>
+									</div>
+									<div className="col-sm-6 col-lg-3">
+										<div className="d-flex align-items-start">
+											<i className="bi bi-hash text-primary me-2 mt-1"></i>
+											<div>
+												<p className="text-muted small mb-1">Carpark ID</p>
+												<p className="mb-0 fw-semibold text-break">{review.carparkId || 'N/A'}</p>
+											</div>
+										</div>
+									</div>
+									<div className="col-sm-6 col-lg-3">
+										<div className="d-flex align-items-start">
+											<i className="bi bi-calendar-plus text-info me-2 mt-1"></i>
+											<div>
+												<p className="text-muted small mb-1">Created</p>
+												<p className="mb-0 fw-semibold">{formatReviewDate(review.createdAt)}</p>
+											</div>
+										</div>
+									</div>
+								</>
+							)}
+							renderActions={(review) => (
+								<>
+									<button
+										type="button"
+										className="btn btn-outline-secondary"
+										onClick={() => setSelectedReview(review)}
+									>
+										<i className="bi bi-eye me-1"></i>
+										View
+									</button>
+									<button
+										type="button"
+										className="btn btn-outline-primary"
+										onClick={() => handleEditOpen(review)}
+									>
+										<i className="bi bi-pencil me-1"></i>
+										Edit
+									</button>
+									<button
+										type="button"
+										className="btn btn-outline-danger"
+										onClick={() => handleDelete(review._id)}
+										disabled={deletingId === review._id}
+									>
+										<i className="bi bi-trash me-1"></i>
+										{deletingId === review._id ? 'Deleting...' : 'Delete'}
+									</button>
+								</>
+							)}
+						/>
 
 						<div className="card border-0 shadow-sm mt-4">
 							<div className="card-footer bg-white border-top">
@@ -588,6 +549,23 @@ function ActivityPage() {
 
 									<dt className="col-sm-3">Source</dt>
 									<dd className="col-sm-9">{selectedReview.carparkSource || 'N/A'}</dd>
+
+									<dt className="col-sm-3">Image</dt>
+									<dd className="col-sm-9">
+										{getReviewImageUrl(selectedReview) ? (
+											<div>
+												<img
+													src={getReviewImageUrl(selectedReview)}
+													alt={selectedReview.title || 'Review image'}
+													className="img-fluid rounded border"
+													style={{ maxHeight: '320px', objectFit: 'cover' }}
+												/>
+												<div className="text-muted small mt-2">
+													{selectedReview.image?.originalName || 'Uploaded image'}
+												</div>
+											</div>
+										) : '—'}
+									</dd>
 
 									<dt className="col-sm-3">Rating</dt>
 									<dd className="col-sm-9">{selectedReview.rating ?? 'N/A'}</dd>
@@ -696,6 +674,50 @@ function ActivityPage() {
 											required
 										/>
 										<div className="form-text text-end">{String(editForm.body || '').length} / 2000</div>
+									</div>
+
+									<div className="mb-3">
+										<label className="form-label" htmlFor="editReviewImage">Image</label>
+										{editingReview?.image?.url && !editForm.removeImage && (
+											<div className="mb-3">
+												<img
+													src={getReviewImageUrl(editingReview)}
+													alt={editingReview.title || 'Current review image'}
+													className="img-fluid rounded border"
+													style={{ maxHeight: '240px', objectFit: 'cover' }}
+												/>
+											</div>
+										)}
+										<input
+											id="editReviewImage"
+											type="file"
+											className="form-control"
+											accept="image/png,image/jpeg,image/jpg,image/gif"
+											onChange={handleEditImageChange}
+											disabled={savingEdit || editForm.removeImage}
+										/>
+										<div className="form-text">Upload 1 image up to 1 MB. Select a new image to replace the current one.</div>
+										{editingReview?.image?.url && (
+											<div className="form-check mt-2">
+												<input
+													id="editReviewRemoveImage"
+													type="checkbox"
+													className="form-check-input"
+													checked={editForm.removeImage}
+													onChange={handleEditRemoveImageChange}
+													disabled={savingEdit}
+												/>
+												<label className="form-check-label" htmlFor="editReviewRemoveImage">
+													Remove current image
+												</label>
+											</div>
+										)}
+										{editForm.removeImage && (
+											<div className="mt-2 small text-muted">The current image will be removed when you save.</div>
+										)}
+										{editForm.image && (
+											<div className="mt-2 small text-muted">Selected file: {editForm.image.name}</div>
+										)}
 									</div>
 								</div>
 								<div className="modal-footer">

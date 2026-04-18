@@ -83,11 +83,15 @@ async function request({
   };
 
   if (normalizedMethod !== 'GET' && typeof payload !== 'undefined') {
-    options.headers = {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    };
-    options.body = JSON.stringify(payload);
+    if (payload instanceof FormData) {
+      options.body = payload;
+    } else {
+      options.headers = {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      };
+      options.body = JSON.stringify(payload);
+    }
   }
 
   const response = await fetch(url, options);

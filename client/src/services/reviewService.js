@@ -3,6 +3,39 @@ import httpService from './httpService';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
+function buildReviewPayload(payload) {
+  const formData = new FormData();
+
+  Object.entries(payload || {}).forEach(([key, value]) => {
+    if (value === undefined || value === null) {
+      return;
+    }
+
+    if (key === 'tags' && Array.isArray(value)) {
+      value.forEach((tag) => {
+        formData.append('tags', tag);
+      });
+      return;
+    }
+
+    if (key === 'image') {
+      if (value instanceof File) {
+        formData.append('image', value);
+      }
+      return;
+    }
+
+    if (typeof value === 'boolean') {
+      formData.append(key, value ? 'true' : 'false');
+      return;
+    }
+
+    formData.append(key, value);
+  });
+
+  return formData;
+}
+
 const reviewService = {
   listForCarpark: async ({ carparkId, carparkSource, carparkName }) => {
     const params = new URLSearchParams({ carparkId, carparkSource });
@@ -40,7 +73,7 @@ const reviewService = {
       headers: {
         ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
       },
-      payload,
+      payload: buildReviewPayload(payload),
     });
     return result.data;
   },
@@ -52,7 +85,7 @@ const reviewService = {
       headers: {
         ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
       },
-      payload,
+      payload: buildReviewPayload(payload),
     });
     return result.data;
   },
