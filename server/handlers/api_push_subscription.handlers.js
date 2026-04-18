@@ -18,14 +18,26 @@ const TEST_NOTIFICATION_PAYLOAD = {
     tag: 'parkwhere-notification-test',
 };
 
+function normalizeDeviceId(value) {
+    if (typeof value !== 'string') {
+        return '';
+    }
+
+    const trimmedValue = value.trim();
+    if (!trimmedValue || trimmedValue === 'undefined' || trimmedValue === 'null') {
+        return '';
+    }
+
+    return trimmedValue;
+}
+
 function readDeviceId(req) {
-    const headerDeviceId = typeof req.get('x-device-id') === 'string' ? req.get('x-device-id').trim() : '';
+    const headerDeviceId = normalizeDeviceId(req.get('x-device-id'));
     if (headerDeviceId) {
         return headerDeviceId;
     }
 
-    const bodyDeviceId = typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim() : '';
-    return bodyDeviceId;
+    return normalizeDeviceId(req.body?.deviceId);
 }
 
 function resolveMappedUserId(req, subscription = null) {

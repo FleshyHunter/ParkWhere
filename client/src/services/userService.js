@@ -52,6 +52,16 @@ const userService = {
     return result.data;
   },
 
+  deleteUserDevice: async (id, deviceId) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}/devices/${deviceId}`,
+      method: 'DELETE',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+
+    return result.data;
+  },
+
   sendUserNotification: async (id, payload) => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/admin/user/${id}/notifications`,

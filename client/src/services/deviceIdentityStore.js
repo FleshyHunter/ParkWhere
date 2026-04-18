@@ -1,5 +1,18 @@
 const DEVICE_ID_STORAGE_KEY = 'carpark-device-id';
 
+function normalizeDeviceId(value) {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const trimmedValue = value.trim();
+  if (!trimmedValue || trimmedValue === 'undefined' || trimmedValue === 'null') {
+    return null;
+  }
+
+  return trimmedValue;
+}
+
 function canUseStorage() {
   return typeof window !== 'undefined' && Boolean(window.localStorage);
 }
@@ -9,8 +22,13 @@ function readStoredDeviceId() {
     return null;
   }
 
-  const storedDeviceId = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
-  return typeof storedDeviceId === 'string' && storedDeviceId.trim() ? storedDeviceId.trim() : null;
+  const storedDeviceId = normalizeDeviceId(window.localStorage.getItem(DEVICE_ID_STORAGE_KEY));
+
+  if (!storedDeviceId) {
+    window.localStorage.removeItem(DEVICE_ID_STORAGE_KEY);
+  }
+
+  return storedDeviceId;
 }
 
 function generateDeviceId() {
@@ -26,7 +44,13 @@ function writeStoredDeviceId(deviceId) {
     return;
   }
 
-  window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, deviceId);
+  const normalizedDeviceId = normalizeDeviceId(deviceId);
+  if (!normalizedDeviceId) {
+    window.localStorage.removeItem(DEVICE_ID_STORAGE_KEY);
+    return;
+  }
+
+  window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, normalizedDeviceId);
 }
 
 let deviceId = readStoredDeviceId();
