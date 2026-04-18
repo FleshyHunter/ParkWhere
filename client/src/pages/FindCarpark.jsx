@@ -900,14 +900,17 @@ function FindCarpark() {
   const [evTypeFilter, setEvTypeFilter] = useState('all');
   const [evCostFilter, setEvCostFilter] = useState('all');
   const [endCarparkQuery, setEndCarparkQuery] = useState('');
+  const [destinationSearchResults, setDestinationSearchResults] = useState([]);
+  const [isDestinationAutocompleteLoading, setIsDestinationAutocompleteLoading] = useState(false);
   const [isEndCarparkInputFocused, setIsEndCarparkInputFocused] = useState(false);
 
   const [selectedCarparkId, setSelectedCarparkId] = useState('');
   const [routeDestinationType, setRouteDestinationType] = useState('carpark');
   const [selectedEVRouteId, setSelectedEVRouteId] = useState('');
+  const [customRouteDestination, setCustomRouteDestination] = useState(null);
   const [selectedMapPoint, setSelectedMapPoint] = useState(null);
   const [hasUserSelectedCarpark, setHasUserSelectedCarpark] = useState(false);
-  const [routeMode, setRouteMode] = useState('driving');
+  const routeMode = 'driving';
   const [routeOptions, setRouteOptions] = useState([]);
   const [activeRouteIndex, setActiveRouteIndex] = useState(0);
   const [routeLoading, setRouteLoading] = useState(false);
@@ -1394,12 +1397,20 @@ function FindCarpark() {
       return selectedEVRoutePoint || null;
     }
 
+    if (routeDestinationType === 'custom') {
+      return customRouteDestination || null;
+    }
+
     return selectedCarpark;
-  }, [routeDestinationType, selectedEVRoutePoint, selectedCarpark]);
+  }, [customRouteDestination, routeDestinationType, selectedEVRoutePoint, selectedCarpark]);
 
   const routeDestinationLabel = useMemo(() => {
     if (routeDestinationType === 'ev') {
       return selectedEVRoutePoint?.name || selectedEVRoutePoint?.address || '';
+    }
+
+    if (routeDestinationType === 'custom') {
+      return customRouteDestination?.label || customRouteDestination?.name || customRouteDestination?.address || '';
     }
 
     if (!selectedCarpark) {
@@ -1407,7 +1418,7 @@ function FindCarpark() {
     }
 
     return selectedCarpark.title || selectedCarpark.code || 'Selected carpark';
-  }, [routeDestinationType, selectedCarpark, selectedEVRoutePoint]);
+  }, [customRouteDestination, routeDestinationType, selectedCarpark, selectedEVRoutePoint]);
 
   const selectedMapPointDistanceKm = useMemo(() => {
     const selectedPoint = selectedCarparkPoint || selectedEVPoint;
@@ -1559,6 +1570,7 @@ function FindCarpark() {
     setSelectedCarparkId(carpark.id);
     setRouteDestinationType('carpark');
     setSelectedEVRouteId('');
+    setCustomRouteDestination(null);
     setIsSearchInputFocused(false);
 
     if (mapRef.current) {
@@ -1596,6 +1608,7 @@ function FindCarpark() {
     setIsRoutePlannerVisible(true);
     setRouteDestinationType('ev');
     setSelectedEVRouteId(evPoint.id);
+    setCustomRouteDestination(null);
     setSelectedMapPoint({ type: 'ev', id: evPoint.id });
     setEndCarparkQuery(evPoint.name || evPoint.address || 'Selected EV charging point');
     setIsEndCarparkInputFocused(false);
@@ -1610,8 +1623,10 @@ function FindCarpark() {
     setEndCarparkQuery('');
     setSelectedCarparkId('');
     setSelectedEVRouteId('');
+    setCustomRouteDestination(null);
     setRouteDestinationType(isEVMapFilterActive ? 'ev' : 'carpark');
     setHasUserSelectedCarpark(false);
+    setDestinationSearchResults([]);
   };
 
   const handleSearch = async (event) => {
@@ -1712,6 +1727,7 @@ function FindCarpark() {
     setSelectedCarparkId(carpark.id);
     setRouteDestinationType('carpark');
     setSelectedEVRouteId('');
+    setCustomRouteDestination(null);
     setEndCarparkQuery(carpark.title || carpark.code || 'Selected carpark');
     setIsEndCarparkInputFocused(false);
     persistAdTargetLocation({
@@ -1729,6 +1745,7 @@ function FindCarpark() {
 
     setRouteDestinationType('ev');
     setSelectedEVRouteId(evPoint.id);
+    setCustomRouteDestination(null);
     setEndCarparkQuery(evPoint.name || evPoint.address || 'Selected EV charging point');
     setIsEndCarparkInputFocused(false);
     setSelectedMapPoint({ type: 'ev', id: evPoint.id });
@@ -1745,6 +1762,42 @@ function FindCarpark() {
     }
   };
 
+  const handlePickEndSearchResult = (result) => {
+    if (!result) {
+      return;
+    }
+
+    const nextDestination = {
+      id: `custom-${result.id}`,
+      name: result.name,
+      address: result.address,
+      label: result.label,
+      lat: result.lat,
+      lng: result.lng,
+    };
+
+    setRouteDestinationType('custom');
+    setSelectedCarparkId('');
+    setSelectedEVRouteId('');
+    setCustomRouteDestination(nextDestination);
+    setEndCarparkQuery(result.label);
+    setDestinationSearchResults([]);
+    setIsEndCarparkInputFocused(false);
+    setSelectedMapPoint(null);
+
+    persistAdTargetLocation({
+      lat: result.lat,
+      lng: result.lng,
+      label: result.label,
+      source: 'search',
+    });
+
+    if (mapRef.current) {
+      const nextZoom = Math.max(mapRef.current.getZoom(), 15);
+      mapRef.current.setView([result.lat, result.lng], nextZoom, { animate: true });
+    }
+  };
+
   const handleToggleRoutePlanner = () => {
     setIsRoutePlannerVisible((current) => !current);
     setIsSearchInputFocused(false);
@@ -1758,6 +1811,7 @@ function FindCarpark() {
 
     setRouteDestinationType('carpark');
     setSelectedEVRouteId('');
+    setCustomRouteDestination(null);
 
     const previousStartPoint = referencePoint;
     const nextStartPoint = {
@@ -1809,8 +1863,7 @@ function FindCarpark() {
   };
 
   useEffect(() => {
-    if (!isRoutePlannerVisible) {
-      setSearchResults([]);
+    if (!isSearchInputFocused) {
       setIsAutocompleteLoading(false);
       return undefined;
     }
@@ -1846,7 +1899,46 @@ function FindCarpark() {
       isCancelled = true;
       clearTimeout(timeoutId);
     };
-  }, [isRoutePlannerVisible, searchQuery]);
+  }, [isSearchInputFocused, searchQuery]);
+
+  useEffect(() => {
+    if (!isRoutePlannerVisible || !isEndCarparkInputFocused) {
+      setIsDestinationAutocompleteLoading(false);
+      return undefined;
+    }
+
+    const normalizedQuery = endCarparkQuery.trim();
+    if (normalizedQuery.length < 2) {
+      setDestinationSearchResults([]);
+      setIsDestinationAutocompleteLoading(false);
+      return undefined;
+    }
+
+    let isCancelled = false;
+    const timeoutId = setTimeout(async () => {
+      setIsDestinationAutocompleteLoading(true);
+
+      try {
+        const results = await searchSingaporeLocations(normalizedQuery);
+        if (!isCancelled) {
+          setDestinationSearchResults(results);
+        }
+      } catch {
+        if (!isCancelled) {
+          setDestinationSearchResults([]);
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsDestinationAutocompleteLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [endCarparkQuery, isEndCarparkInputFocused, isRoutePlannerVisible]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -1866,7 +1958,7 @@ function FindCarpark() {
   }, []);
 
   useEffect(() => {
-    if (!selectedCarpark || isEndCarparkInputFocused || routeDestinationType === 'ev') {
+    if (!selectedCarpark || isEndCarparkInputFocused || routeDestinationType === 'ev' || routeDestinationType === 'custom') {
       return;
     }
 
@@ -1990,6 +2082,7 @@ function FindCarpark() {
             setSelectedCarparkId(item.id);
             setRouteDestinationType('carpark');
             setSelectedEVRouteId('');
+            setCustomRouteDestination(null);
             mapRef.current?.panTo([item.lat, item.lng], { animate: true });
           })
           .addTo(markerLayer);
@@ -2017,6 +2110,7 @@ function FindCarpark() {
             setIsRoutePlannerVisible(true);
             setRouteDestinationType('ev');
             setSelectedEVRouteId(item.id);
+            setCustomRouteDestination(null);
             setEndCarparkQuery(item.name || item.address || 'Selected EV charging point');
             setIsEndCarparkInputFocused(false);
             mapRef.current?.panTo([item.lat, item.lng], { animate: true });
@@ -2307,6 +2401,23 @@ function FindCarpark() {
                           <div className="fw-semibold">Your location</div>
                           <div className="small text-muted">Use your current location</div>
                         </button>
+                        {isAutocompleteLoading && searchQuery.trim().length >= 2 && (
+                          <div className="list-group-item text-muted small">Searching locations...</div>
+                        )}
+                        {!isAutocompleteLoading && searchQuery.trim().length >= 2 && searchResults.map((result) => (
+                          <button
+                            key={result.id}
+                            type="button"
+                            className="list-group-item list-group-item-action text-start"
+                            onClick={() => handlePickSearchResult(result)}
+                          >
+                            <div className="fw-semibold">{result.name}</div>
+                            <div className="small text-muted">{result.address}</div>
+                          </button>
+                        ))}
+                        {!isAutocompleteLoading && searchQuery.trim().length >= 2 && searchResults.length === 0 && (
+                          <div className="list-group-item text-muted small">No matching location found in Singapore.</div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -2475,6 +2586,28 @@ function FindCarpark() {
                             {!isEVMapFilterActive && endCarparkSuggestions.length === 0 && (
                               <div className="list-group-item text-muted small">No carparks found for this search.</div>
                             )}
+                            {endCarparkQuery.trim().length >= 2 && (
+                              <div className="list-group-item py-2 bg-light text-muted small fw-semibold">
+                                Places in Singapore
+                              </div>
+                            )}
+                            {isDestinationAutocompleteLoading && endCarparkQuery.trim().length >= 2 && (
+                              <div className="list-group-item text-muted small">Searching locations...</div>
+                            )}
+                            {!isDestinationAutocompleteLoading && endCarparkQuery.trim().length >= 2 && destinationSearchResults.map((result) => (
+                              <button
+                                key={`destination-place-${result.id}`}
+                                type="button"
+                                className="list-group-item list-group-item-action text-start"
+                                onClick={() => handlePickEndSearchResult(result)}
+                              >
+                                <div className="fw-semibold">{result.name}</div>
+                                <div className="small text-muted">{result.address}</div>
+                              </button>
+                            ))}
+                            {!isDestinationAutocompleteLoading && endCarparkQuery.trim().length >= 2 && destinationSearchResults.length === 0 && (
+                              <div className="list-group-item text-muted small">No matching location found in Singapore.</div>
+                            )}
                           </div>
                         </div>
                       )}
@@ -2604,19 +2737,10 @@ function FindCarpark() {
                     <div className="btn-group" role="group" aria-label="Route mode">
                       <button
                         type="button"
-                        className={`btn btn-sm ${routeMode === 'driving' ? 'btn-primary' : 'btn-outline-primary'}`}
-                        onClick={() => setRouteMode('driving')}
+                        className="btn btn-sm btn-primary"
                       >
                         <i className="bi bi-car-front-fill me-1"></i>
                         By Car
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${routeMode === 'walking' ? 'btn-primary' : 'btn-outline-primary'}`}
-                        onClick={() => setRouteMode('walking')}
-                      >
-                        <i className="bi bi-person-walking me-1"></i>
-                        Walking
                       </button>
                     </div>
 
@@ -2626,20 +2750,18 @@ function FindCarpark() {
                           className="btn btn-sm btn-outline-secondary"
                           target="_blank"
                           rel="noreferrer"
-                          href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${referencePoint.lat},${referencePoint.lng}`)}&destination=${encodeURIComponent(`${routeDestination.lat},${routeDestination.lng}`)}&travelmode=${routeMode}`}
+                          href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${referencePoint.lat},${referencePoint.lng}`)}&destination=${encodeURIComponent(`${routeDestination.lat},${routeDestination.lng}`)}&travelmode=driving`}
                         >
                           Google Maps
                         </a>
-                        {routeMode === 'driving' && (
-                          <a
-                            className="btn btn-sm btn-outline-secondary"
-                            target="_blank"
-                            rel="noreferrer"
-                            href={`https://www.waze.com/live-map/directions?from=${encodeURIComponent(`ll.${referencePoint.lat},${referencePoint.lng}`)}&to=${encodeURIComponent(`ll.${routeDestination.lat},${routeDestination.lng}`)}&navigate=yes`}
-                          >
-                            Waze
-                          </a>
-                        )}
+                        <a
+                          className="btn btn-sm btn-outline-secondary"
+                          target="_blank"
+                          rel="noreferrer"
+                          href={`https://www.waze.com/live-map/directions?from=${encodeURIComponent(`ll.${referencePoint.lat},${referencePoint.lng}`)}&to=${encodeURIComponent(`ll.${routeDestination.lat},${routeDestination.lng}`)}&navigate=yes`}
+                        >
+                          Waze
+                        </a>
                       </div>
                     )}
                   </div>

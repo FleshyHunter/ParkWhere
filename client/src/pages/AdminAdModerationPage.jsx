@@ -31,6 +31,62 @@ function getStatusLabel(status) {
     .join(' ');
 }
 
+function formatBillingPlanLabel(plan) {
+  if (plan === 'six_month') {
+    return '6 Months';
+  }
+
+  if (plan === 'yearly') {
+    return '1 Year';
+  }
+
+  return 'Monthly';
+}
+
+function getPlanMonths(plan) {
+  if (plan === 'six_month') {
+    return 6;
+  }
+
+  if (plan === 'yearly') {
+    return 12;
+  }
+
+  return 1;
+}
+
+function formatDateTime(value) {
+  if (!value) {
+    return 'TBD';
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return 'TBD';
+  }
+
+  return date.toLocaleString();
+}
+
+function resolveCampaignSchedule(ad) {
+  const startDate = ad?.reviewedAt ? new Date(ad.reviewedAt) : null;
+
+  if (!startDate || Number.isNaN(startDate.getTime())) {
+    return {
+      startLabel: 'Starts after approval',
+      endLabel: 'TBD',
+    };
+  }
+
+  const endDate = new Date(startDate);
+  endDate.setMonth(endDate.getMonth() + getPlanMonths(ad?.billingPlan));
+
+  return {
+    startLabel: formatDateTime(startDate),
+    endLabel: formatDateTime(endDate),
+  };
+}
+
 function AdminAdModerationPage() {
   const [ads, setAds] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -154,18 +210,36 @@ function AdminAdModerationPage() {
               <table className="table table-sm align-middle mb-0">
                 <thead className="table-light">
                   <tr>
+                    <th>Poster</th>
                     <th>Business</th>
                     <th>Ad</th>
-                    <th>Target</th>
+                    <th>Target Location</th>
+                    <th>Plan</th>
+                    <th>Campaign Schedule</th>
                     <th>Status</th>
-                    <th>Display</th>
+                    <th>Visibility</th>
                     <th>Payment</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredAds.map((ad) => (
+                  {filteredAds.map((ad) => {
+                    const campaignSchedule = resolveCampaignSchedule(ad);
+
+                    return (
                     <tr key={ad.id}>
+                      <td>
+                        {ad.imageUrl ? (
+                          <img
+                            src={adService.resolveAdImageUrl(ad.imageUrl)}
+                            alt={`${ad.title} poster`}
+                            className="rounded border"
+                            style={{ width: '96px', height: '56px', objectFit: 'cover' }}
+                          />
+                        ) : (
+                          <span className="small text-muted">No image</span>
+                        )}
+                      </td>
                       <td>
                         <div className="fw-semibold">{ad.business?.name || 'Business User'}</div>
                         <div className="small text-muted">{ad.business?.email || 'N/A'}</div>
@@ -177,6 +251,13 @@ function AdminAdModerationPage() {
                       <td>
                         <div>{ad.targetLocationName || 'All locations'}</div>
                         <div className="small text-muted">Radius: {ad.targetLocationName ? (ad.targetRadiusKm || 3) : 'N/A'} km</div>
+                      </td>
+                      <td>
+                        <span className="badge text-bg-light border">{formatBillingPlanLabel(ad.billingPlan)}</span>
+                      </td>
+                      <td>
+                        <div className="small"><strong>Start:</strong> {campaignSchedule.startLabel}</div>
+                        <div className="small"><strong>End:</strong> {campaignSchedule.endLabel}</div>
                       </td>
                       <td>
                         <span className={`badge ${STATUS_CLASS[ad.workflowStatus] || 'text-bg-secondary'}`}>
@@ -201,7 +282,7 @@ function AdminAdModerationPage() {
                                 onClick={() => handleApprove(ad.id)}
                                 disabled={updatingId === ad.id}
                               >
-                                Display
+                                Approve
                               </button>
                               <button
                                 type="button"
@@ -243,7 +324,7 @@ function AdminAdModerationPage() {
                                 onClick={() => handleUpdateStatus(ad.id, 'approved', 'Ad reactivated successfully.')}
                                 disabled={updatingId === ad.id}
                               >
-                                Display
+                                Resume
                               </button>
                               <button
                                 type="button"
@@ -263,7 +344,7 @@ function AdminAdModerationPage() {
                               onClick={() => handleUpdateStatus(ad.id, 'approved', 'Rejected ad re-approved successfully.')}
                               disabled={updatingId === ad.id}
                             >
-                              Display
+                              Approve
                             </button>
                           )}
 
@@ -273,7 +354,8 @@ function AdminAdModerationPage() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

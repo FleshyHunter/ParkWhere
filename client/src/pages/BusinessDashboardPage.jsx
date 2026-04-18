@@ -115,6 +115,7 @@ function BusinessDashboardPage() {
   const [locationSuggestions, setLocationSuggestions] = useState([]);
   const [isLocationAutocompleteLoading, setIsLocationAutocompleteLoading] = useState(false);
   const [isLocationInputFocused, setIsLocationInputFocused] = useState(false);
+  const [isCreateAdFormVisible, setIsCreateAdFormVisible] = useState(false);
 
   const locationInputWrapperRef = useRef(null);
 
@@ -306,10 +307,21 @@ function BusinessDashboardPage() {
     <section className="py-4">
       <BrowserTitle title="Business Dashboard" />
       <PageHeader
-        title="Business Ad Dashboard"
+        title="Business Advertisement Dashboard"
         subtitle="Create location-based ads and choose Monthly, 6-Month (10% off), or 1-Year (20% off) billing plans."
         className="mb-4"
       />
+
+      <div className="d-flex justify-content-end mb-3">
+        <button
+          type="button"
+          className={`btn btn-sm ${isCreateAdFormVisible ? 'btn-outline-secondary' : 'btn-primary'}`}
+          onClick={() => setIsCreateAdFormVisible((current) => !current)}
+        >
+          <i className={`bi ${isCreateAdFormVisible ? 'bi-eye-slash' : 'bi-plus-circle'} me-1`}></i>
+          {isCreateAdFormVisible ? 'Hide Form' : 'Create New Advertisement'}
+        </button>
+      </div>
 
       {feedback.message && (
         <div className={`alert alert-${feedback.type || 'info'}`} role="alert">{feedback.message}</div>
@@ -322,10 +334,11 @@ function BusinessDashboardPage() {
         <div className="col-6 col-lg-3"><div className="card shadow-sm border-0"><div className="card-body"><div className="small text-muted">Rejected</div><div className="h4 mb-0 text-danger">{stats.rejected}</div></div></div></div>
       </div>
 
-      <div className="card shadow-sm mb-4">
-        <div className="card-header bg-white"><strong>Create New Ad</strong></div>
-        <div className="card-body">
-          <form className="row g-3" onSubmit={handleSubmit}>
+      {isCreateAdFormVisible && (
+        <div className="card shadow-sm mb-4">
+          <div className="card-header bg-white"><strong>Create New Ad</strong></div>
+          <div className="card-body">
+            <form className="row g-3" onSubmit={handleSubmit}>
             <div className="col-12 col-lg-6">
               <label className="form-label">Ad Title</label>
               <input className="form-control" value={formData.title} onChange={(event) => setFormData((prev) => ({ ...prev, title: event.target.value }))} required />
@@ -441,14 +454,15 @@ function BusinessDashboardPage() {
               <div className="form-text">If provided, this ad is auto-matched to users searching within 3km of this location.</div>
             </div>
 
-            <div className="col-12">
-              <button type="submit" className="btn btn-primary" disabled={isSubmitting || isUploadingImage}>
-                {isSubmitting ? 'Preparing Checkout...' : `Create Ad & Subscribe (${formatBillingPlanLabel(formData.billingPlan)})`}
-              </button>
-            </div>
-          </form>
+              <div className="col-12">
+                <button type="submit" className="btn btn-primary" disabled={isSubmitting || isUploadingImage}>
+                  {isSubmitting ? 'Preparing Checkout...' : `Create Ad & Subscribe (${formatBillingPlanLabel(formData.billingPlan)})`}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="card shadow-sm">
         <div className="card-header bg-white d-flex justify-content-between align-items-center">
