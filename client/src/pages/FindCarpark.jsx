@@ -159,6 +159,14 @@ function isPointWithinViewport(point, viewport) {
   return withinLatitude && withinLongitude;
 }
 
+function normalizeKey(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function matchesCarparkQuery(carpark, query) {
   const normalizedQuery = normalizeKey(query);
   if (!normalizedQuery) {
@@ -1024,12 +1032,12 @@ function FindCarpark() {
           source: 'current',
         };
 
+        persistAdTargetLocation(nextReferencePoint);
+
         setReferencePoint((current) => {
           if (current) {
             return current;
           }
-
-          persistAdTargetLocation(nextReferencePoint);
           return nextReferencePoint;
         });
       },
