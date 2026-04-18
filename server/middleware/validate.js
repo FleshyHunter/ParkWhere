@@ -30,7 +30,7 @@ function validateName(name) {
 
 function validateRole(role) {
     const errors = [];
-    const validRoles = ['user', 'admin'];
+    const validRoles = ['user', 'admin', 'business'];
 
     if (role !== undefined && !validRoles.includes(role)) {
         errors.push('Please select a valid role.');

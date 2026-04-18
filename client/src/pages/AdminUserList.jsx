@@ -15,12 +15,14 @@ const STATUS_META = {
 
 const ROLE_META = {
 	admin: { badgeClass: 'bg-danger', label: 'Admin' },
+	business: { badgeClass: 'bg-warning text-dark', label: 'Business' },
 	user: { badgeClass: 'bg-info text-dark', label: 'User' },
 };
 
 const ROLE_FILTERS = [
 	{ value: '', label: 'All Roles' },
 	{ value: 'admin', label: 'Admin' },
+	{ value: 'business', label: 'Business' },
 	{ value: 'user', label: 'User' },
 ];
 

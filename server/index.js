@@ -57,6 +57,7 @@ app.set("view engine", "ejs");
 
 const path = require('path');
 app.set('views', path.join(__dirname, '/views'));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Enable express-ejs-layouts middleware
 app.use(expressLayouts);
@@ -80,8 +81,16 @@ const apiAdminUserRoutes = require('./routes/api_admin_user.routes');
 const apiCarparkRoutes = require('./routes/api_carpark.routes');
 const apiReviewRoutes = require('./routes/api_review.routes');
 const apiAdminReviewRoutes = require('./routes/api_admin_review.routes');
+const apiBusinessAuthRoutes = require('./routes/api_business_auth.routes');
+const apiBusinessAdRoutes = require('./routes/api_business_ad.routes');
+const apiAdminAdRoutes = require('./routes/api_admin_ad.routes');
+const apiAdRoutes = require('./routes/api_ad.routes');
 app.use('/api/user', apiUserRoutes);
 app.use('/api/admin/user', apiAdminUserRoutes);
 app.use('/api/carpark', apiCarparkRoutes);
 app.use('/api/review', apiReviewRoutes);
 app.use('/api/admin/review', apiAdminReviewRoutes);
+app.use('/api/business/auth', apiBusinessAuthRoutes);
+app.use('/api/business/ad', apiBusinessAdRoutes);
+app.use('/api/admin/ad', apiAdminAdRoutes);
+app.use('/api/ad', apiAdRoutes);

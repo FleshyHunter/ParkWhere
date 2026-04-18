@@ -6,6 +6,9 @@ import userService from '../services/userService';
 import carparkMarkerRedUrl from '../assets/carpark-marker-red.svg';
 import carparkMarkerBlueUrl from '../assets/carpark-marker-blue.svg';
 
+const AD_TARGET_LOCATION_STORAGE_KEY = 'parkwhere-ad-target-location';
+const AD_TARGET_LOCATION_EVENT_NAME = 'parkwhere:location-updated';
+
 const carparkMarkerRedIcon = L.icon({
   iconUrl: carparkMarkerRedUrl,
   iconSize: [36, 48],
@@ -299,6 +302,24 @@ function createPopupHtml(item, distanceLabel) {
   return lines.join('');
 }
 
+function persistAdTargetLocation(point) {
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) {
+    return;
+  }
+
+  const payload = {
+    lat: point.lat,
+    lng: point.lng,
+    label: point.label || '',
+    updatedAt: Date.now(),
+  };
+
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(AD_TARGET_LOCATION_STORAGE_KEY, JSON.stringify(payload));
+    window.dispatchEvent(new CustomEvent(AD_TARGET_LOCATION_EVENT_NAME, { detail: payload }));
+  }
+}
+
 async function searchSingaporeLocations(query) {
   const endpoint = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=sg&limit=5&q=${encodeURIComponent(query)}`;
   const response = await fetch(endpoint, {
@@ -524,14 +545,17 @@ function FindCarpark() {
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setHasUserSelectedCarpark(false);
-        setSelectedCarparkId('');
-        setReferencePoint({
+        const nextReferencePoint = {
           lat: position.coords.latitude,
           lng: position.coords.longitude,
           label: 'Current location',
           source: 'current',
-        });
+        };
+
+        setHasUserSelectedCarpark(false);
+        setSelectedCarparkId('');
+        setReferencePoint(nextReferencePoint);
+        persistAdTargetLocation(nextReferencePoint);
         setIsLocating(false);
       },
       (geoError) => {
@@ -567,14 +591,17 @@ function FindCarpark() {
       }
 
       const first = results[0];
-      setHasUserSelectedCarpark(false);
-      setSelectedCarparkId('');
-      setReferencePoint({
+      const nextReferencePoint = {
         lat: first.lat,
         lng: first.lng,
         label: first.label,
         source: 'search',
-      });
+      };
+
+      setHasUserSelectedCarpark(false);
+      setSelectedCarparkId('');
+      setReferencePoint(nextReferencePoint);
+      persistAdTargetLocation(nextReferencePoint);
     } catch (err) {
       setSearchError(err instanceof Error ? err.message : 'Unable to search location.');
     } finally {
@@ -583,18 +610,21 @@ function FindCarpark() {
   };
 
   const handlePickSearchResult = (result) => {
+    const nextReferencePoint = {
+      lat: result.lat,
+      lng: result.lng,
+      label: result.label,
+      source: 'search',
+    };
+
     setHasUserSelectedCarpark(false);
     setSelectedCarparkId('');
     setSearchError('');
     setSearchQuery(result.label);
     setSearchResults([]);
     setIsSearchInputFocused(false);
-    setReferencePoint({
-      lat: result.lat,
-      lng: result.lng,
-      label: result.label,
-      source: 'search',
-    });
+    setReferencePoint(nextReferencePoint);
+    persistAdTargetLocation(nextReferencePoint);
   };
 
   useEffect(() => {
