@@ -1,11 +1,69 @@
 import { useMemo, useState } from 'react';
 import { REVIEW_TAGS } from './reviewTags';
 
-const GOOGLE_REVIEW_KEYWORDS = ['carpark', 'car park', 'parking'];
+const GOOGLE_REVIEW_KEYWORDS = [
+  'carpark',
+  'car park',
+  'parking',
+  'parking lot',
+  'parking lots',
+  'parking space',
+  'parking spaces',
+  'parking spot',
+  'parking spots',
+  'season parking',
+  'hourly parking',
+  'coupon parking',
+  'street parking',
+  'roadside parking',
+  'parallel parking',
+  'valet parking',
+  'parking fee',
+  'parking fees',
+  'parking rate',
+  'parking rates',
+  'parking charge',
+  'parking charges',
+  'multi storey car park',
+  'multi-storey car park',
+  'multistorey car park',
+  'basement parking',
+  'covered parking',
+  'open air parking',
+  'garage',
+  'drop off point',
+  'drop-off point',
+  'pick up point',
+  'pick-up point',
+  'vehicle access',
+  'car lot',
+  'car lots',
+  'available lot',
+  'available lots',
+  'empty lot',
+  'empty lots',
+  'lot full',
+  'lots full',
+  'parked',
+  'park here',
+  'park your car',
+  'park the car',
+  'mscp',
+];
+
+const NORMALIZED_GOOGLE_REVIEW_KEYWORDS = GOOGLE_REVIEW_KEYWORDS.map((keyword) => keyword.toLowerCase());
+
+function normalizeGoogleReviewText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[-_/]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function googleReviewMentionsCarpark(review) {
-  const haystack = `${review.title || ''} ${review.body || ''}`.toLowerCase();
-  return GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
+  const haystack = normalizeGoogleReviewText(`${review.title || ''} ${review.body || ''}`);
+  return NORMALIZED_GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
 }
 
 function reviewMatchesKeywordTag(review, tag) {
@@ -200,7 +258,7 @@ function ReviewList({
         </div>
         <div className="text-muted small">
           <i className="bi bi-info-circle me-1"></i>
-          Google reviews are filtered to those mentioning carpark / car park / parking.
+          Google reviews are filtered to those mentioning carpark or related parking terms.
         </div>
       </div>
 
