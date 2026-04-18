@@ -420,16 +420,87 @@ function buildStepInstruction(step) {
   return capitalize(action);
 }
 
+function toRouteLatLngs(geometry) {
+  return (Array.isArray(geometry) ? geometry : [])
+    .map((coordinate) => {
+      if (!Array.isArray(coordinate) || coordinate.length < 2) {
+        return null;
+      }
+
+      const lng = Number(coordinate[0]);
+      const lat = Number(coordinate[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return null;
+      }
+
+      return [lat, lng];
+    })
+    .filter(Boolean);
+}
+
+function createPointKey(point) {
+  if (!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lng)) {
+    return 'default';
+  }
+
+  return `${point.lat.toFixed(6)},${point.lng.toFixed(6)}`;
+}
+
+function pickDistanceMapForTargets(distancesById, targets) {
+  return targets.reduce((accumulator, target) => {
+    if (Object.prototype.hasOwnProperty.call(distancesById, target.id)) {
+      accumulator[target.id] = distancesById[target.id];
+    }
+
+    return accumulator;
+  }, {});
+}
+
+function areDistanceMapsEqual(left, right) {
+  const leftKeys = Object.keys(left || {});
+  const rightKeys = Object.keys(right || {});
+
+  if (leftKeys.length !== rightKeys.length) {
+    return false;
+  }
+
+  return leftKeys.every((key) => left[key] === right[key]);
+}
+
+function areViewportsEqual(left, right) {
+  if (left === right) {
+    return true;
+  }
+
+  if (!left || !right) {
+    return false;
+  }
+
+  return left.north === right.north
+    && left.south === right.south
+    && left.east === right.east
+    && left.west === right.west;
+}
+
 function getRoutingProfile(routeMode) {
   return routeMode === 'walking' ? 'foot' : 'driving';
 }
 
-async function fetchJSONWithFallback(urls, signal, errorMessage) {
+async function fetchJSONWithFallback(urls, signal, errorMessage, perUrlTimeoutMs = 8000) {
   let lastError = null;
 
   for (const url of urls) {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const localController = new AbortController();
+    const timeoutId = setTimeout(() => localController.abort(), perUrlTimeoutMs);
+    const onExternalAbort = () => localController.abort();
+    signal?.addEventListener('abort', onExternalAbort, { once: true });
+
     try {
-      const response = await fetch(url, { signal });
+      const response = await fetch(url, { signal: localController.signal });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
@@ -441,6 +512,9 @@ async function fetchJSONWithFallback(urls, signal, errorMessage) {
       }
 
       lastError = error;
+    } finally {
+      clearTimeout(timeoutId);
+      signal?.removeEventListener('abort', onExternalAbort);
     }
   }
 
@@ -480,12 +554,24 @@ async function fetchRoutingDistanceOnly({ from, to, routeMode, signal }) {
 
   const averageSpeedMetersPerSecond = routeMode === 'walking' ? 1.4 : 11.1;
   const estimatedDurationSeconds = Math.max(60, Math.round(distanceMeters / averageSpeedMetersPerSecond));
+  const fallbackInstruction = routeMode === 'walking'
+    ? 'Walk directly toward the destination.'
+    : 'Drive toward the destination using the most suitable roads.';
 
   return [{
     distanceMeters,
     durationSeconds: estimatedDurationSeconds,
-    geometry: [],
-    steps: [],
+    geometry: [
+      [from.lng, from.lat],
+      [to.lng, to.lat],
+    ],
+    steps: [{
+      id: 'approximate-route',
+      instruction: fallbackInstruction,
+      distanceMeters,
+      durationSeconds: estimatedDurationSeconds,
+    }],
+    isApproximate: true,
   }];
 }
 
@@ -514,9 +600,14 @@ async function fetchDirections({ from, to, routeMode, signal }) {
           distanceMeters: Number(step?.distance) || 0,
           durationSeconds: Number(step?.duration) || 0,
         })),
+        isApproximate: false,
       };
     });
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) {
+      throw err;
+    }
+
     return fetchRoutingDistanceOnly({ from, to, routeMode, signal });
   }
 }
@@ -526,7 +617,7 @@ async function fetchDrivingDistanceByPoints({ from, points, signal }) {
     return {};
   }
 
-  const chunkSize = 60;
+  const chunkSize = 25;
   const distancesById = {};
 
   for (let startIndex = 0; startIndex < points.length; startIndex += chunkSize) {
@@ -840,6 +931,9 @@ function FindCarpark() {
   const markerLayerRef = useRef(null);
   const routeLayerRef = useRef(null);
   const markerByIdRef = useRef(new Map());
+  const markerMetaByIdRef = useRef(new Map());
+  const drivingDistanceCarparkCacheRef = useRef({ referenceKey: 'default', values: {} });
+  const drivingDistanceEVCacheRef = useRef({ referenceKey: 'default', values: {} });
   const searchInputWrapperRef = useRef(null);
   const endCarparkInputWrapperRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -1180,8 +1274,7 @@ function FindCarpark() {
     showEVMarkers,
   ]);
 
-  const drivingDistanceTargets = useMemo(() => carparksForMap, [carparksForMap]);
-  const drivingDistanceEVTargets = useMemo(() => evChargingPointsForMap, [evChargingPointsForMap]);
+  const referencePointKey = useMemo(() => createPointKey(referencePoint), [referencePoint]);
 
   const carparksForTable = useMemo(() => {
     const byDistanceMeters = (left, right) => {
@@ -1256,8 +1349,21 @@ function FindCarpark() {
       return sortedNearestCarparks[0] || null;
     }
 
-    return sortedNearestCarparks.find((item) => item.id === selectedCarparkId) || sortedNearestCarparks[0] || null;
-  }, [selectedCarparkId, sortedNearestCarparks]);
+    const nearbySelectedCarpark = sortedNearestCarparks.find((item) => item.id === selectedCarparkId);
+    if (nearbySelectedCarpark) {
+      return nearbySelectedCarpark;
+    }
+
+    const selectedCarparkFromAll = mapCarparks.find((item) => item.id === selectedCarparkId);
+    if (!selectedCarparkFromAll) {
+      return sortedNearestCarparks[0] || null;
+    }
+
+    return {
+      ...selectedCarparkFromAll,
+      distanceKm: calculateDistanceKm(distanceOrigin, selectedCarparkFromAll),
+    };
+  }, [distanceOrigin, mapCarparks, selectedCarparkId, sortedNearestCarparks]);
 
   const selectedCarparkPoint = useMemo(() => {
     if (selectedMapPoint?.type !== 'carpark') {
@@ -1768,70 +1874,22 @@ function FindCarpark() {
   }, [isEndCarparkInputFocused, routeDestinationType, selectedCarpark]);
 
   useEffect(() => {
-    if (!referencePoint || !drivingDistanceTargets.length) {
-      setDrivingDistanceByCarparkId({});
+    if (!referencePoint) {
+      setDrivingDistanceByCarparkId((current) => (Object.keys(current).length === 0 ? current : {}));
       return undefined;
     }
-
-    const controller = new AbortController();
-
-    const loadDrivingDistances = async () => {
-      try {
-        const distancesByCarparkId = await fetchDrivingDistanceByCarpark({
-          from: referencePoint,
-          carparks: drivingDistanceTargets,
-          signal: controller.signal,
-        });
-
-        if (!controller.signal.aborted) {
-          setDrivingDistanceByCarparkId(distancesByCarparkId);
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setDrivingDistanceByCarparkId({});
-        }
-      }
-    };
-
-    loadDrivingDistances();
-
-    return () => {
-      controller.abort();
-    };
-  }, [drivingDistanceTargets, referencePoint]);
+    setDrivingDistanceByCarparkId((current) => (Object.keys(current).length === 0 ? current : {}));
+    return undefined;
+  }, [referencePoint, referencePointKey]);
 
   useEffect(() => {
-    if (!referencePoint || !drivingDistanceEVTargets.length) {
-      setDrivingDistanceByEVId({});
+    if (!referencePoint) {
+      setDrivingDistanceByEVId((current) => (Object.keys(current).length === 0 ? current : {}));
       return undefined;
     }
-
-    const controller = new AbortController();
-
-    const loadDrivingDistances = async () => {
-      try {
-        const distancesByEVId = await fetchDrivingDistanceByEV({
-          from: referencePoint,
-          chargingPoints: drivingDistanceEVTargets,
-          signal: controller.signal,
-        });
-
-        if (!controller.signal.aborted) {
-          setDrivingDistanceByEVId(distancesByEVId);
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setDrivingDistanceByEVId({});
-        }
-      }
-    };
-
-    loadDrivingDistances();
-
-    return () => {
-      controller.abort();
-    };
-  }, [drivingDistanceEVTargets, referencePoint]);
+    setDrivingDistanceByEVId((current) => (Object.keys(current).length === 0 ? current : {}));
+    return undefined;
+  }, [referencePoint, referencePointKey]);
 
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) {
@@ -1851,7 +1909,8 @@ function FindCarpark() {
     mapRef.current = map;
 
     const handleViewportChanged = () => {
-      setMapViewport(toViewportBounds(map.getBounds()));
+      const nextViewport = toViewportBounds(map.getBounds());
+      setMapViewport((current) => (areViewportsEqual(current, nextViewport) ? current : nextViewport));
 
       if (hasProcessedViewportMoveRef.current) {
         setVisibleMapPointsLimit((current) => Math.min(current + MAP_POINTS_REVEAL_STEP, MAX_VISIBLE_MAP_POINTS));
@@ -1872,6 +1931,7 @@ function FindCarpark() {
       markerLayerRef.current = null;
       routeLayerRef.current = null;
       markerByIdRef.current.clear();
+      markerMetaByIdRef.current.clear();
     };
   }, []);
 
@@ -1886,7 +1946,8 @@ function FindCarpark() {
     mapRef.current.setView([target.lat, target.lng], targetZoom, {
       animate: Boolean(referencePoint),
     });
-    setMapViewport(toViewportBounds(mapRef.current.getBounds()));
+    const nextViewport = toViewportBounds(mapRef.current.getBounds());
+    setMapViewport((current) => (areViewportsEqual(current, nextViewport) ? current : nextViewport));
   }, [referencePoint]);
 
   useEffect(() => {
@@ -1897,6 +1958,7 @@ function FindCarpark() {
     const markerLayer = markerLayerRef.current;
     markerLayer.clearLayers();
     markerByIdRef.current.clear();
+    markerMetaByIdRef.current.clear();
 
     if (referencePoint) {
       const referenceMarker = L.circleMarker([referencePoint.lat, referencePoint.lng], {
@@ -1910,6 +1972,7 @@ function FindCarpark() {
         .addTo(markerLayer);
 
       markerByIdRef.current.set('reference', referenceMarker);
+      markerMetaByIdRef.current.set('reference', { type: 'reference' });
     }
 
     if (showCarparkMarkers) {
@@ -1932,6 +1995,10 @@ function FindCarpark() {
           .addTo(markerLayer);
 
         markerByIdRef.current.set(item.id, marker);
+        markerMetaByIdRef.current.set(item.id, {
+          type: 'carpark',
+          isOccupied: false,
+        });
       });
     }
 
@@ -1957,16 +2024,45 @@ function FindCarpark() {
           .addTo(markerLayer);
 
         markerByIdRef.current.set(item.id, marker);
+        markerMetaByIdRef.current.set(item.id, {
+          type: 'ev',
+          isOccupied: item.isOccupied,
+        });
       });
     }
   }, [
     carparksForMap,
     evChargingPointsForMap,
     referencePoint,
-    selectedMapPoint,
     showCarparkMarkers,
     showEVMarkers,
   ]);
+
+  useEffect(() => {
+    markerMetaByIdRef.current.forEach((meta, markerId) => {
+      if (meta.type === 'reference') {
+        return;
+      }
+
+      const marker = markerByIdRef.current.get(markerId);
+      if (!marker) {
+        return;
+      }
+
+      if (meta.type === 'carpark') {
+        const nextIcon = selectedMapPoint?.type === 'carpark' && selectedMapPoint.id === markerId
+          ? carparkMarkerRedIcon
+          : carparkMarkerBlueIcon;
+        marker.setIcon(nextIcon);
+        return;
+      }
+
+      const nextIcon = selectedMapPoint?.type === 'ev' && selectedMapPoint.id === markerId
+        ? evChargingPinSelectedIcon
+        : (meta.isOccupied ? evChargingPinRedIcon : evChargingPinBlueIcon);
+      marker.setIcon(nextIcon);
+    });
+  }, [selectedMapPoint]);
 
   useEffect(() => {
     if (!isRoutePlannerVisible || !referencePoint || !routeDestination) {
@@ -2030,22 +2126,8 @@ function FindCarpark() {
     const bounds = [];
 
     routeOptions.forEach((routeOption, index) => {
-      const latLngs = routeOption.geometry
-        .map((coordinate) => {
-          if (!Array.isArray(coordinate) || coordinate.length < 2) {
-            return null;
-          }
-
-          const lng = Number(coordinate[0]);
-          const lat = Number(coordinate[1]);
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-            return null;
-          }
-
-          bounds.push([lat, lng]);
-          return [lat, lng];
-        })
-        .filter(Boolean);
+      const latLngs = toRouteLatLngs(routeOption.geometry);
+      latLngs.forEach((latLng) => bounds.push(latLng));
 
       if (!latLngs.length) {
         return;
@@ -2073,6 +2155,32 @@ function FindCarpark() {
   }, [activeRouteIndex, routeOptions]);
 
   useEffect(() => {
+    if (!mapRef.current) {
+      return undefined;
+    }
+
+    const activeRouteLatLngs = toRouteLatLngs(activeRoute?.geometry);
+    const animationFrameId = window.requestAnimationFrame(() => {
+      if (!mapRef.current) {
+        return;
+      }
+
+      mapRef.current.invalidateSize();
+
+      if (activeRouteLatLngs.length) {
+        mapRef.current.fitBounds(activeRouteLatLngs, {
+          padding: [24, 24],
+          maxZoom: 15,
+        });
+      }
+    });
+
+    return () => {
+      window.cancelAnimationFrame(animationFrameId);
+    };
+  }, [activeRoute, isRoutePlannerVisible, routeDestination]);
+
+  useEffect(() => {
     if (!selectedCarpark || !mapRef.current || selectedMapPoint?.type === 'ev') {
       return;
     }
@@ -2086,8 +2194,15 @@ function FindCarpark() {
   }, [selectedCarpark, selectedMapPoint]);
 
   useEffect(() => {
-    if (!sortedNearestCarparks.length) {
+    if (!mapCarparks.length) {
       setSelectedCarparkId('');
+      return;
+    }
+
+    if (!sortedNearestCarparks.length) {
+      if (!hasUserSelectedCarpark) {
+        setSelectedCarparkId('');
+      }
       return;
     }
 
@@ -2096,10 +2211,17 @@ function FindCarpark() {
       return;
     }
 
+    if (hasUserSelectedCarpark) {
+      if (selectedCarparkId && !mapCarparks.some((item) => item.id === selectedCarparkId)) {
+        setSelectedCarparkId(sortedNearestCarparks[0].id);
+      }
+      return;
+    }
+
     if (!sortedNearestCarparks.some((item) => item.id === selectedCarparkId)) {
       setSelectedCarparkId(sortedNearestCarparks[0].id);
     }
-  }, [hasUserSelectedCarpark, selectedCarparkId, sortedNearestCarparks]);
+  }, [hasUserSelectedCarpark, mapCarparks, selectedCarparkId, sortedNearestCarparks]);
 
   return (
     <section className="py-4">
@@ -2548,6 +2670,12 @@ function FindCarpark() {
                           <div className="fw-semibold">{formatDistanceFromMeters(activeRoute.distanceMeters)}</div>
                         </div>
                       </div>
+
+                      {activeRoute.isApproximate && (
+                        <div className="alert alert-secondary py-2 small" role="alert">
+                          Exact turn-by-turn routing is temporarily unavailable. Showing an approximate path and travel estimate.
+                        </div>
+                      )}
 
                       {routeOptions.length > 1 && (
                         <div className="mb-3">
