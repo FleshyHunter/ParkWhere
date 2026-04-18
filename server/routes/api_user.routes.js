@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { ensureApiUserAuthenticated } = require('../middleware/api_auth');
+const { attachApiUserIfAuthenticated, ensureApiUserAuthenticated } = require('../middleware/api_auth');
 const {
     loginHandlerJSON,
     getUserDetailsHandlerJSON,
@@ -15,6 +15,8 @@ const {
     changeEmailHandlerJSON,
 } = require('../handlers/api_user.handlers');
 const {
+    getNotificationHistoryHandlerJSON,
+    setNotificationHistoryReadStateHandlerJSON,
     savePushSubscriptionHandlerJSON,
     deletePushSubscriptionHandlerJSON,
     sendPushSubscriptionTestHandlerJSON,
@@ -30,9 +32,11 @@ router.post('/resetpassword/:id/:token', resetPasswordPOSTHandlerJSON);
 router.get('/changeemail/:id/:token', changeEmailHandlerJSON);
 router.get('/verifyemail/:id/:token', verifyEmailHandlerJSON);
 router.post('/resendverifyemail', ensureApiUserAuthenticated, resendVerifyEmailHandlerJSON);
-router.post('/push-subscription', ensureApiUserAuthenticated, savePushSubscriptionHandlerJSON);
-router.delete('/push-subscription', ensureApiUserAuthenticated, deletePushSubscriptionHandlerJSON);
-router.post('/push-subscription/test', ensureApiUserAuthenticated, sendPushSubscriptionTestHandlerJSON);
+router.get('/notifications', attachApiUserIfAuthenticated, getNotificationHistoryHandlerJSON);
+router.patch('/notifications/:notificationId/read', attachApiUserIfAuthenticated, setNotificationHistoryReadStateHandlerJSON);
+router.post('/push-subscription', attachApiUserIfAuthenticated, savePushSubscriptionHandlerJSON);
+router.delete('/push-subscription', attachApiUserIfAuthenticated, deletePushSubscriptionHandlerJSON);
+router.post('/push-subscription/test', attachApiUserIfAuthenticated, sendPushSubscriptionTestHandlerJSON);
 router.post('/', createUserHandlerJSON);
 router.patch('/', ensureApiUserAuthenticated, updateUserHandlerJSON);
 router.patch('/:id', ensureApiUserAuthenticated, updateUserHandlerJSON);

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import BrowserTitle from '../components/BrowserTitle';
 import reviewService from '../services/reviewService';
 import PageHeader from '../components/PageHeader';
+import ReviewManagementList from '../components/Reviews/ReviewManagementList';
+import { censorProfanity, getDynamicReviewBoxStyle, getReviewImageUrl } from '../components/Reviews/reviewDisplay';
 
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 200;
@@ -79,28 +81,6 @@ function censorToken(token) {
   });
 
   return censoredToken;
-}
-
-function censorProfanity(text) {
-  return String(text || '').replace(/\S+/g, (token) => censorToken(token));
-}
-
-function getDynamicReviewBoxStyle(reviewBody) {
-  const text = String(reviewBody || '');
-  const explicitLineCount = text.split('\n').length;
-  const wrappedLineEstimate = Math.ceil(text.length / 95);
-  const estimatedLines = Math.max(1, explicitLineCount, wrappedLineEstimate);
-  const estimatedMinHeightPx = Math.max(88, Math.min(240, (estimatedLines * 22) + 16));
-
-  return {
-    whiteSpace: 'pre-wrap',
-    overflowWrap: 'anywhere',
-    wordBreak: 'break-word',
-    minHeight: `${estimatedMinHeightPx}px`,
-    maxHeight: '55vh',
-    overflowY: 'auto',
-    overflowX: 'hidden',
-  };
 }
 
 function formatReviewDate(value) {
@@ -477,122 +457,90 @@ function AdminReviewList() {
         </div>
       ) : (
         <>
-          <div className="row g-4" id="reviewsContainer">
-            {reviews.map((review) => {
-              const censoredBody = censorProfanity(review.body);
-              const reviewSourceKey = String(review.carparkSource || '').toLowerCase();
-              const sourceMeta = REVIEW_SOURCE_META[reviewSourceKey] || {
-                badgeClass: 'bg-secondary',
-                label: review.carparkSource || 'Unknown',
-              };
-
-              return (
-                <div key={review._id} className="col-12 review-card">
-                  <div className="card border-0 shadow-sm h-100">
-                    <div className="card-header bg-white">
-                      <div className="d-flex justify-content-between align-items-center gap-3 flex-wrap">
-                        <h5 className="mb-0 text-break">
-                          <i className="bi bi-car-front me-2"></i>
-                          {review.carparkName || review.carparkId}
-                        </h5>
-                        <div className="d-flex align-items-center gap-2 flex-wrap">
-                          <span className={`badge ${sourceMeta.badgeClass}`}>{sourceMeta.label}</span>
-                          {review.flagged && (
-                            <span className="badge bg-danger">Flagged</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="card-body">
-                      <div className="row g-3 align-items-start">
-                        <div className="col-sm-12 col-md-9">
-                          <div className="row g-3 mb-3 mb-md-0">
-                            <div className="col-sm-6 col-lg-3">
-                              <div className="d-flex align-items-start">
-                                <i className="bi bi-person text-primary me-2 mt-1"></i>
-                                <div>
-                                  <p className="text-muted small mb-1">User</p>
-                                  <p className="mb-0 fw-semibold text-break">{review.userName || 'Unknown'}</p>
-                                  <p className="mb-0 text-muted small text-break">{review.userEmail || 'N/A'}</p>
-                                </div>
-                              </div>
-                            </div>
-                            <div className="col-sm-6 col-lg-2">
-                              <div className="d-flex align-items-start">
-                                <i className="bi bi-star-fill text-warning me-2 mt-1"></i>
-                                <div>
-                                  <p className="text-muted small mb-1">Rating</p>
-                                  <p className="mb-0 fw-semibold">{review.rating ?? 'N/A'}</p>
-                                </div>
-                              </div>
-                            </div>
-                            <div className="col-sm-6 col-lg-3">
-                              <div className="d-flex align-items-start">
-                                <i className="bi bi-type text-success me-2 mt-1"></i>
-                                <div>
-                                  <p className="text-muted small mb-1">Title</p>
-                                  <p className="mb-0 fw-semibold text-break">{review.title || '—'}</p>
-                                </div>
-                              </div>
-                            </div>
-                            <div className="col-sm-6 col-lg-4">
-                              <div className="d-flex align-items-start">
-                                <i className="bi bi-calendar-plus text-info me-2 mt-1"></i>
-                                <div>
-                                  <p className="text-muted small mb-1">Created</p>
-                                  <p className="mb-0 fw-semibold">{formatReviewDate(review.createdAt)}</p>
-                                </div>
-                              </div>
-                            </div>
-                            <div className="col-12">
-                              <div className="border rounded-3 p-3 bg-body-tertiary h-100">
-                                <p className="text-muted small mb-2">Review</p>
-                                <p className="mb-0" style={getDynamicReviewBoxStyle(censoredBody)}>{censoredBody || '—'}</p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="col-sm-12 col-md-3 d-flex align-items-center justify-content-md-end">
-                          <div className="btn-group flex-wrap" role="group">
-                            <button
-                              type="button"
-                              className="btn btn-outline-secondary"
-                              onClick={() => handleViewReview(review)}
-                            >
-                              <i className="bi bi-eye me-1"></i>
-                              View
-                            </button>
-                            <button
-                              type="button"
-                              className={`btn ${review.flagged ? 'btn-danger' : 'btn-outline-danger'}`}
-                              onClick={() => handleFlagReview(review._id)}
-                              disabled={review.flagged}
-                              aria-label={review.flagged ? 'Flagged' : 'Flag review'}
-                              title={review.flagged ? 'Flagged' : 'Flag review'}
-                            >
-                              <i className="bi bi-flag me-1"></i>
-                              {review.flagged ? 'Flagged' : 'Flag'}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-outline-danger"
-                              onClick={() => handleDelete(review._id)}
-                              aria-label="Delete review"
-                              title="Delete review"
-                            >
-                              <i className="bi bi-trash me-1"></i>
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-                      </div>
+          <ReviewManagementList
+            reviews={reviews}
+            containerId="reviewsContainer"
+            cardClassName="review-card"
+            reviewSourceMeta={REVIEW_SOURCE_META}
+            renderSummary={(review, { formatReviewDate }) => (
+              <>
+                <div className="col-sm-6 col-lg-3">
+                  <div className="d-flex align-items-start">
+                    <i className="bi bi-person text-primary me-2 mt-1"></i>
+                    <div>
+                      <p className="text-muted small mb-1">User</p>
+                      <p className="mb-0 fw-semibold text-break">{review.userName || 'Unknown'}</p>
+                      <p className="mb-0 text-muted small text-break">{review.userEmail || 'N/A'}</p>
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+                <div className="col-sm-6 col-lg-2">
+                  <div className="d-flex align-items-start">
+                    <i className="bi bi-star-fill text-warning me-2 mt-1"></i>
+                    <div>
+                      <p className="text-muted small mb-1">Rating</p>
+                      <p className="mb-0 fw-semibold">{review.rating ?? 'N/A'}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-sm-6 col-lg-3">
+                  <div className="d-flex align-items-start">
+                    <i className="bi bi-type text-success me-2 mt-1"></i>
+                    <div>
+                      <p className="text-muted small mb-1">Title</p>
+                      <p className="mb-0 fw-semibold text-break">{review.title || '—'}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="col-sm-6 col-lg-4">
+                  <div className="d-flex align-items-start">
+                    <i className="bi bi-calendar-plus text-info me-2 mt-1"></i>
+                    <div>
+                      <p className="text-muted small mb-1">Created</p>
+                      <p className="mb-0 fw-semibold">{formatReviewDate(review.createdAt)}</p>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+            renderHeaderBadges={(review) => (
+              review.flagged ? <span className="badge bg-danger">Flagged</span> : null
+            )}
+            renderActions={(review) => (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => handleViewReview(review)}
+                >
+                  <i className="bi bi-eye me-1"></i>
+                  View
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${review.flagged ? 'btn-danger' : 'btn-outline-danger'}`}
+                  onClick={() => handleFlagReview(review._id)}
+                  disabled={review.flagged}
+                  aria-label={review.flagged ? 'Flagged' : 'Flag review'}
+                  title={review.flagged ? 'Flagged' : 'Flag review'}
+                >
+                  <i className="bi bi-flag me-1"></i>
+                  {review.flagged ? 'Flagged' : 'Flag'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline-danger"
+                  onClick={() => handleDelete(review._id)}
+                  aria-label="Delete review"
+                  title="Delete review"
+                >
+                  <i className="bi bi-trash me-1"></i>
+                  Delete
+                </button>
+              </>
+            )}
+            getBodyText={(review) => censorProfanity(review.body) || '—'}
+          />
 
           <div className="card border-0 shadow-sm mt-4">
             <div className="card-footer bg-white border-top">
@@ -679,6 +627,23 @@ function AdminReviewList() {
 
                   <dt className="col-sm-3">Title</dt>
                   <dd className="col-sm-9">{selectedReview.title || '—'}</dd>
+
+                  <dt className="col-sm-3">Image</dt>
+                  <dd className="col-sm-9">
+                    {getReviewImageUrl(selectedReview) ? (
+                      <div>
+                        <img
+                          src={getReviewImageUrl(selectedReview)}
+                          alt={selectedReview.title || 'Review image'}
+                          className="img-fluid rounded border"
+                          style={{ maxHeight: '320px', objectFit: 'cover' }}
+                        />
+                        <div className="text-muted small mt-2">
+                          {selectedReview.image?.originalName || 'Uploaded image'}
+                        </div>
+                      </div>
+                    ) : '—'}
+                  </dd>
 
                   <dt className="col-sm-3">Created</dt>
                   <dd className="col-sm-9">{selectedReview.createdAt ? new Date(selectedReview.createdAt).toLocaleString() : 'N/A'}</dd>

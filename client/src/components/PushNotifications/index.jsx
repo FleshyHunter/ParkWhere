@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import authTokenStore from '../../services/authTokenStore';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import userService from '../../services/userService';
 
 const DISMISS_STORAGE_KEY = 'parkwhere-push-notifications-dismissed';
@@ -52,6 +51,7 @@ function buildNotificationOptions(notification) {
         badge: notification.badge || '/favicon.ico',
         tag: notification.tag || 'parkwhere-notification',
         data: {
+            notificationId: notification.notificationId || null,
             url: notification.url || '/',
         },
     };
@@ -65,13 +65,8 @@ function readBrowserNotificationPermission() {
     return Notification.permission;
 }
 
-function isUnauthorizedError(error) {
-    return Boolean(error && typeof error === 'object' && error.status === 401);
-}
-
 function PushNotifications({ onAddMessage, onDismissMessage, renderInline = false }) {
     const publicKey = import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY?.trim() || '';
-    const hasAuthenticatedSession = authTokenStore.hasAuthSession();
     const [isSupported, setIsSupported] = useState(false);
     const [isSecureContextReady, setIsSecureContextReady] = useState(true);
     const [permission, setPermission] = useState('default');
@@ -86,41 +81,34 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
     const [isDismissed, setIsDismissed] = useState(readDismissedState);
     const [errorMessage, setErrorMessage] = useState('');
 
-    const persistSubscription = async (subscription, { suppressUnauthorizedMessage = true } = {}) => {
-        if (!subscription || !hasAuthenticatedSession) {
+    const persistSubscription = useCallback(async (subscription) => {
+        if (!subscription) {
             return false;
         }
 
-        try {
-            await userService.savePushSubscription(subscription.toJSON ? subscription.toJSON() : subscription);
-            return true;
-        } catch (error) {
-            if (isUnauthorizedError(error) && suppressUnauthorizedMessage) {
-                return false;
-            }
+        await userService.savePushSubscription(subscription.toJSON ? subscription.toJSON() : subscription);
+        return true;
+    }, []);
 
-            throw error;
-        }
-    };
-
-    const removeStoredSubscription = async (endpoint, { suppressUnauthorizedMessage = true } = {}) => {
-        if (!endpoint || !hasAuthenticatedSession) {
+    const removeStoredSubscription = useCallback(async (endpoint) => {
+        if (!endpoint) {
             return false;
         }
 
-        try {
-            await userService.deletePushSubscription(endpoint);
-            return true;
-        } catch (error) {
-            if (isUnauthorizedError(error) && suppressUnauthorizedMessage) {
-                return false;
-            }
+        await userService.deletePushSubscription(endpoint);
+        return true;
+    }, []);
 
-            throw error;
-        }
-    };
+    const resetDismissedState = useCallback(() => {
+        writeDismissedState(false);
+        setIsDismissed(false);
+    }, []);
 
-    const unsubscribeFromPush = async ({ notifyUser = true } = {}) => {
+    const dismissPromptMessage = useCallback(() => {
+        onDismissMessage?.(PUSH_NOTIFICATION_MESSAGE_ID);
+    }, [onDismissMessage]);
+
+    const unsubscribeFromPush = useCallback(async ({ notifyUser = true } = {}) => {
         if (!registration) {
             return false;
         }
@@ -133,7 +121,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
 
         const endpoint = existingSubscription.endpoint;
 
-        await removeStoredSubscription(endpoint, { suppressUnauthorizedMessage: true });
+        await removeStoredSubscription(endpoint);
         await existingSubscription.unsubscribe();
         setHasSubscription(false);
         resetDismissedState();
@@ -147,7 +135,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         }
 
         return true;
-    };
+    }, [onAddMessage, registration, removeStoredSubscription, resetDismissedState]);
 
     useEffect(() => {
         let isMounted = true;
@@ -177,7 +165,9 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
             }
 
             try {
-                const serviceWorkerRegistration = await navigator.serviceWorker.register(SERVICE_WORKER_URL);
+                const existingRegistration = await navigator.serviceWorker.getRegistration(SERVICE_WORKER_URL)
+                    || await navigator.serviceWorker.getRegistration('/');
+                const serviceWorkerRegistration = existingRegistration || await navigator.serviceWorker.register(SERVICE_WORKER_URL);
                 const readyRegistration = await navigator.serviceWorker.ready;
                 const activeRegistration = readyRegistration || serviceWorkerRegistration;
                 const existingSubscription = pushManagerSupport
@@ -242,7 +232,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
                 const existingSubscription = await registration.pushManager.getSubscription();
 
                 if (nextPermission !== 'granted' && existingSubscription) {
-                    await removeStoredSubscription(existingSubscription.endpoint, { suppressUnauthorizedMessage: true });
+                    await removeStoredSubscription(existingSubscription.endpoint);
                     await existingSubscription.unsubscribe();
                 }
 
@@ -309,7 +299,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
             window.removeEventListener('focus', syncPermissionState);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
-    }, [hasPushManager, registration]);
+    }, [hasPushManager, registration, removeStoredSubscription]);
 
     useEffect(() => {
         if (typeof window === 'undefined' || !registration || permission !== 'granted') {
@@ -345,17 +335,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         };
     }, [onAddMessage, permission, registration]);
 
-    const resetDismissedState = () => {
-        writeDismissedState(false);
-        setIsDismissed(false);
-    };
-
-    const dismissBanner = () => {
-        writeDismissedState(true);
-        setIsDismissed(true);
-    };
-
-    const requestPermission = async () => {
+    const requestPermission = useCallback(async () => {
         if (typeof window === 'undefined' || !registration || isRequestingPermission) {
             return;
         }
@@ -409,16 +389,14 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
                 applicationServerKey: decodeBase64Url(publicKey),
             });
 
-            await persistSubscription(subscription, { suppressUnauthorizedMessage: false });
+            await persistSubscription(subscription);
 
             setHasSubscription(true);
             resetDismissedState();
             onAddMessage?.({
                 type: 'success',
                 title: 'Notifications enabled',
-                content: hasAuthenticatedSession
-                    ? 'This browser is now subscribed for push notifications.'
-                    : 'This browser is subscribed locally. Sign in to store the subscription for remote delivery.',
+                content: 'This device is now subscribed for push notifications. If you are signed in, it is also mapped to your account.',
             });
         } catch (error) {
             const nextErrorMessage = error instanceof Error ? error.message : 'Unable to enable push notifications.';
@@ -431,13 +409,9 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         } finally {
             setIsRequestingPermission(false);
         }
-    };
+    }, [hasPushManager, isRequestingPermission, onAddMessage, persistSubscription, publicKey, registration, resetDismissedState]);
 
-    const dismissPromptMessage = () => {
-        onDismissMessage?.(PUSH_NOTIFICATION_MESSAGE_ID);
-    };
-
-    const sendTestNotification = async () => {
+    const sendTestNotification = useCallback(async () => {
         if (!registration || permission !== 'granted' || isSendingTest) {
             return;
         }
@@ -450,7 +424,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
                 ? await registration.pushManager.getSubscription()
                 : null;
 
-            if (publicKey && existingSubscription && hasAuthenticatedSession) {
+            if (publicKey && existingSubscription) {
                 await userService.sendPushSubscriptionTest(existingSubscription.endpoint);
             } else {
                 await registration.showNotification(
@@ -466,8 +440,8 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
             onAddMessage?.({
                 type: 'success',
                 title: 'Test notification sent',
-                content: publicKey && hasAuthenticatedSession
-                    ? 'A remote test push was sent to this browser.'
+                content: publicKey && existingSubscription
+                    ? 'A remote test push was sent to this device.'
                     : 'Check your browser or operating system notification tray.',
             });
         } catch (error) {
@@ -481,9 +455,9 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         } finally {
             setIsSendingTest(false);
         }
-    };
+    }, [hasPushManager, isSendingTest, onAddMessage, permission, publicKey, registration]);
 
-    const scheduleDelayedTestNotification = async () => {
+    const scheduleDelayedTestNotification = useCallback(async () => {
         if (!registration || permission !== 'granted' || isSchedulingTest) {
             return;
         }
@@ -496,7 +470,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
                 ? await registration.pushManager.getSubscription()
                 : null;
 
-            if (!publicKey || !existingSubscription || !hasAuthenticatedSession) {
+            if (!publicKey || !existingSubscription) {
                 throw new Error('A saved remote push subscription is required before a delayed test can be scheduled.');
             }
 
@@ -518,7 +492,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         } finally {
             setIsSchedulingTest(false);
         }
-    };
+    }, [hasPushManager, isSchedulingTest, onAddMessage, permission, publicKey, registration]);
 
     const hasActionableSetup = permission !== 'granted' || (hasPushManager && publicKey && !hasSubscription);
     const variant = errorMessage
@@ -555,68 +529,94 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         content = 'This browser can show notifications, but push subscriptions are not supported here.';
     }
 
-    const actions = [];
+    const actions = useMemo(() => {
+        const nextActions = [];
 
-    if (isSecureContextReady && hasActionableSetup) {
-        actions.push({
-            id: 'enable-notifications',
-            label: isRequestingPermission ? 'Enabling...' : 'Enable notifications',
-            className: 'btn btn-sm btn-primary',
-            disabled: isInitializing || isRequestingPermission,
-            onClick: requestPermission,
-        });
-    }
-
-    if (permission === 'granted' && registration) {
-        actions.push({
-            id: 'send-test-notification',
-            label: isSendingTest ? 'Sending...' : 'Send test',
-            className: 'btn btn-sm btn-outline-dark',
-            disabled: isSendingTest,
-            onClick: sendTestNotification,
-        });
-
-        if (publicKey && hasPushManager && hasSubscription && hasAuthenticatedSession) {
-            actions.push({
-                id: 'send-delayed-test-notification',
-                label: isSchedulingTest ? 'Scheduling...' : 'Send test in 10s',
-                className: 'btn btn-sm btn-outline-primary',
-                disabled: isSchedulingTest,
-                onClick: scheduleDelayedTestNotification,
+        if (isSecureContextReady && hasActionableSetup) {
+            nextActions.push({
+                id: 'enable-notifications',
+                label: isRequestingPermission ? 'Enabling...' : 'Enable notifications',
+                className: 'btn btn-sm btn-primary',
+                disabled: isInitializing || isRequestingPermission,
+                onClick: requestPermission,
             });
         }
 
-        if (hasPushManager && hasSubscription) {
-            actions.push({
-                id: 'disable-notifications',
-                label: isUnsubscribing ? 'Disabling...' : 'Disable push',
-                className: 'btn btn-sm btn-outline-secondary',
-                disabled: isUnsubscribing,
-                onClick: async () => {
-                    if (isUnsubscribing) {
-                        return;
-                    }
-
-                    setIsUnsubscribing(true);
-                    setErrorMessage('');
-
-                    try {
-                        await unsubscribeFromPush();
-                    } catch (error) {
-                        const nextErrorMessage = error instanceof Error ? error.message : 'Unable to disable push notifications.';
-                        setErrorMessage(nextErrorMessage);
-                        onAddMessage?.({
-                            type: 'danger',
-                            title: 'Unable to disable push notifications',
-                            content: nextErrorMessage,
-                        });
-                    } finally {
-                        setIsUnsubscribing(false);
-                    }
-                },
+        if (permission === 'granted' && registration) {
+            nextActions.push({
+                id: 'send-test-notification',
+                label: isSendingTest ? 'Sending...' : 'Send test',
+                className: 'btn btn-sm btn-outline-dark',
+                disabled: isSendingTest,
+                onClick: sendTestNotification,
             });
+
+            if (publicKey && hasPushManager && hasSubscription) {
+                nextActions.push({
+                    id: 'send-delayed-test-notification',
+                    label: isSchedulingTest ? 'Scheduling...' : 'Send test in 10s',
+                    className: 'btn btn-sm btn-outline-primary',
+                    disabled: isSchedulingTest,
+                    onClick: scheduleDelayedTestNotification,
+                });
+            }
+
+            if (hasPushManager && hasSubscription) {
+                nextActions.push({
+                    id: 'disable-notifications',
+                    label: isUnsubscribing ? 'Disabling...' : 'Disable push',
+                    className: 'btn btn-sm btn-outline-secondary',
+                    disabled: isUnsubscribing,
+                    onClick: async () => {
+                        if (isUnsubscribing) {
+                            return;
+                        }
+
+                        setIsUnsubscribing(true);
+                        setErrorMessage('');
+
+                        try {
+                            await unsubscribeFromPush();
+                        } catch (error) {
+                            const nextErrorMessage = error instanceof Error ? error.message : 'Unable to disable push notifications.';
+                            setErrorMessage(nextErrorMessage);
+                            onAddMessage?.({
+                                type: 'danger',
+                                title: 'Unable to disable push notifications',
+                                content: nextErrorMessage,
+                            });
+                        } finally {
+                            setIsUnsubscribing(false);
+                        }
+                    },
+                });
+            }
         }
-    }
+
+        return nextActions;
+    }, [
+        hasActionableSetup,
+        hasPushManager,
+        hasSubscription,
+        isInitializing,
+        isRequestingPermission,
+        isSchedulingTest,
+        isSecureContextReady,
+        isSendingTest,
+        isUnsubscribing,
+        onAddMessage,
+        permission,
+        publicKey,
+        registration,
+        requestPermission,
+        scheduleDelayedTestNotification,
+        sendTestNotification,
+        unsubscribeFromPush,
+    ]);
+    const shouldShowGlobalPrompt = !renderInline
+        && isSupported
+        && !isDismissed
+        && !(permission === 'granted' && hasPushManager && hasSubscription && !errorMessage);
 
     useEffect(() => {
         if (renderInline) {
@@ -624,7 +624,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
             return;
         }
 
-        if (!isSupported || isDismissed) {
+        if (!shouldShowGlobalPrompt) {
             dismissPromptMessage();
             return;
         }
@@ -639,6 +639,9 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
             autoDismiss: false,
         });
     }, [
+        actions,
+        content,
+        dismissPromptMessage,
         errorMessage,
         hasPushManager,
         hasSubscription,
@@ -650,23 +653,25 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         isSchedulingTest,
         isSupported,
         isUnsubscribing,
-        hasAuthenticatedSession,
+        shouldShowGlobalPrompt,
         onAddMessage,
         renderInline,
         permission,
         publicKey,
         registration,
+        title,
+        variant,
     ]);
 
     useEffect(() => () => {
         dismissPromptMessage();
-    }, []);
+    }, [dismissPromptMessage]);
 
     useEffect(() => {
         if (!isSupported) {
             dismissPromptMessage();
         }
-    }, [isSupported]);
+    }, [dismissPromptMessage, isSupported]);
 
     useEffect(() => {
         if (!onDismissMessage) {
@@ -678,13 +683,13 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         }
 
         dismissPromptMessage();
-    }, [isDismissed, onDismissMessage]);
+    }, [dismissPromptMessage, isDismissed, onDismissMessage]);
 
     useEffect(() => {
         if (isDismissed) {
             dismissPromptMessage();
         }
-    }, [isDismissed]);
+    }, [dismissPromptMessage, isDismissed]);
 
     useEffect(() => {
         const handleBeforeUnload = () => {
@@ -696,7 +701,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         return () => {
             window.removeEventListener('beforeunload', handleBeforeUnload);
         };
-    }, []);
+    }, [dismissPromptMessage]);
 
     useEffect(() => {
         const isPromptVisible = isSupported && !isDismissed;
@@ -704,7 +709,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
         if (!isPromptVisible) {
             dismissPromptMessage();
         }
-    }, [isDismissed, isSupported]);
+    }, [dismissPromptMessage, isDismissed, isSupported]);
 
     if (!renderInline) {
         return null;
@@ -746,7 +751,7 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
                 </div>
 
                 <div className="text-muted small mt-3 mb-0">
-                    Manage push permission and this browser subscription from here. Sign in on each device you want to receive alerts on.
+                    Manage push permission and this device subscription from here. When signed in, this device is also linked to your account for user-targeted notifications.
                 </div>
             </div>
         </div>

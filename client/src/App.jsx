@@ -10,9 +10,11 @@ import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
 import CarparksListingPage from './pages/CarparksListingPage';
 import FindCarpark from './pages/FindCarpark';
+import ActivityPage from './pages/ActivityPage';
 import CreateUserPage from './pages/CreateUserPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
+import NotificationHistoryPage from './pages/NotificationHistoryPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import UpdateProfilePage from './pages/UpdateProfilePage';
 import AdminUserForm from './pages/AdminUserForm';
@@ -22,6 +24,8 @@ import AuthAPIsList from './pages/AuthAPIsList';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
+
+const NOTIFICATION_READ_QUERY_PARAM = 'notificationReadId';
 
 function EditUserPage({ onAddMessage }) {
 	const navigate = useNavigate();
@@ -119,6 +123,7 @@ function AdminRoute({ children, onAddMessage }) {
 
 function App() {
 	const location = useLocation();
+	const navigate = useNavigate();
 	const [messages, setMessages] = useState([]);
 	const shouldRenderGlobalPushNotifications = location.pathname !== '/updateprofile';
 
@@ -151,6 +156,45 @@ function App() {
 		setMessages((prev) => prev.filter((message) => message.id !== id));
 	}, []);
 
+	useEffect(() => {
+		const searchParams = new URLSearchParams(location.search);
+		const notificationId = searchParams.get(NOTIFICATION_READ_QUERY_PARAM);
+
+		if (!notificationId) {
+			return;
+		}
+
+		let isActive = true;
+
+		const clearNotificationReadQueryParam = () => {
+			const nextSearchParams = new URLSearchParams(location.search);
+			nextSearchParams.delete(NOTIFICATION_READ_QUERY_PARAM);
+			navigate({
+				pathname: location.pathname,
+				search: nextSearchParams.toString() ? `?${nextSearchParams.toString()}` : '',
+				hash: location.hash,
+			}, { replace: true });
+		};
+
+		const markNotificationAsRead = async () => {
+			try {
+				await userService.setNotificationReadState(notificationId, true);
+			} catch {
+				// Ignore failures here so navigation still succeeds when a session is unavailable.
+			} finally {
+				if (isActive) {
+					clearNotificationReadQueryParam();
+				}
+			}
+		};
+
+		markNotificationAsRead();
+
+		return () => {
+			isActive = false;
+		};
+	}, [location.hash, location.pathname, location.search, navigate]);
+
 	return (
 		<HelmetProvider>
 			<div className="container d-flex flex-column min-vh-100">
@@ -165,9 +209,11 @@ function App() {
 						<Route path="/browse" element={<BrowsePage />} />
 						<Route path="/carparks" element={<CarparksListingPage />} />
 						<Route path="/find-carpark" element={<FindCarpark />} />
+						<Route path="/activity" element={<ActivityPage />} />
 						<Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
 						<Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
 						<Route path="/forgetpassword" element={<ForgotPasswordPage onAddMessage={addMessage} />} />
+						<Route path="/notifications" element={<NotificationHistoryPage onAddMessage={addMessage} />} />
 						<Route path="/updateprofile" element={<UpdateProfilePage onAddMessage={addMessage} />} />
 						<Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
 						<Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />

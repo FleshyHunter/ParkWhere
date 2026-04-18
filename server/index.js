@@ -101,6 +101,7 @@ app.set("view engine", "ejs");
 
 const path = require('path');
 app.set('views', path.join(__dirname, '/views'));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Enable express-ejs-layouts middleware
 app.use(expressLayouts);

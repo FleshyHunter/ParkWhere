@@ -1,3 +1,4 @@
+const fs = require('fs');
 const mongoose = require('mongoose');
 const Review = require('../models/review.models');
 const User = require('../models/user.models');
@@ -79,6 +80,21 @@ function buildReviewQueryStages({ searchQuery = '', selectedFlag = '', selectedP
     return stages;
 }
 
+async function removeStoredImage(image) {
+    const storagePath = image && image.storagePath;
+    if (!storagePath) {
+        return;
+    }
+
+    try {
+        await fs.promises.unlink(storagePath);
+    } catch (error) {
+        if (error.code !== 'ENOENT') {
+            console.error('[AdminReviews] Failed to remove image file:', error.message);
+        }
+    }
+}
+
 const getAllReviewsHandlerJSON = async (req, res) => {
     try {
         const searchQuery = (req.query.q || '').trim();
@@ -143,6 +159,12 @@ const getAllReviewsHandlerJSON = async (req, res) => {
                     title: { $ifNull: ['$title', ''] },
                     body: 1,
                     tags: { $ifNull: ['$tags', []] },
+                    image: {
+                        url: { $ifNull: ['$image.url', null] },
+                        originalName: { $ifNull: ['$image.originalName', null] },
+                        mimeType: { $ifNull: ['$image.mimeType', null] },
+                        size: { $ifNull: ['$image.size', null] },
+                    },
                     flagged: { $ifNull: ['$flagged', false] },
                     createdAt: 1,
                     updatedAt: 1,
@@ -221,6 +243,7 @@ const deleteReviewByAdminHandlerJSON = async (req, res) => {
 
         review.deleted = new Date();
         await review.save();
+        await removeStoredImage(review.image);
 
         return res.status(200).json({ messages: ['Review deleted successfully.'] });
     } catch (error) {

@@ -1,7 +1,71 @@
 const PushSubscription = require('../models/pushSubscription.models');
-const { webpush } = require('../config/webPush');
+const NotificationHistory = require('../models/notificationHistory.models');
+const {
+    DEFAULT_NOTIFICATION_URL,
+    buildWebPushPayload,
+    createNotificationHistoryEntry,
+    updateNotificationHistoryEntry,
+    deliverNotificationToSubscription,
+} = require('./notificationDelivery.helpers');
 
 const MAX_TEST_PUSH_DELAY_SECONDS = 120;
+const DEFAULT_HISTORY_LIMIT = 10;
+const MAX_HISTORY_LIMIT = 50;
+
+const TEST_NOTIFICATION_PAYLOAD = {
+    title: 'ParkWhere notifications',
+    body: 'Remote push notifications are configured for this browser.',
+    tag: 'parkwhere-notification-test',
+};
+
+function readDeviceId(req) {
+    const headerDeviceId = typeof req.get('x-device-id') === 'string' ? req.get('x-device-id').trim() : '';
+    if (headerDeviceId) {
+        return headerDeviceId;
+    }
+
+    const bodyDeviceId = typeof req.body?.deviceId === 'string' ? req.body.deviceId.trim() : '';
+    return bodyDeviceId;
+}
+
+function resolveMappedUserId(req, subscription = null) {
+    return req.user?._id || subscription?.userId || null;
+}
+
+function buildTestNotificationPayload({ notificationId = null, url = null } = {}) {
+    return buildWebPushPayload({
+        ...TEST_NOTIFICATION_PAYLOAD,
+        notificationId,
+        url: url || DEFAULT_NOTIFICATION_URL,
+    });
+}
+
+async function backfillNotificationHistoryForSubscription(subscription) {
+    if (!subscription?.endpoint || !subscription?.deviceId) {
+        return;
+    }
+
+    const filter = {
+        endpoint: subscription.endpoint,
+        $or: [
+            { deviceId: { $exists: false } },
+            { deviceId: null },
+            { deviceId: '' },
+        ],
+    };
+
+    const update = {
+        $set: {
+            deviceId: subscription.deviceId,
+        },
+    };
+
+    if (subscription.userId) {
+        update.$set.userId = subscription.userId;
+    }
+
+    await NotificationHistory.updateMany(filter, update);
+}
 
 function normalizeSubscriptionPayload(subscription = {}, userAgent = '') {
     return {
@@ -41,16 +105,16 @@ async function removeSubscriptionByEndpoint(endpoint) {
     await PushSubscription.deleteOne({ endpoint });
 }
 
-async function findSubscriptionForUser(userId, endpoint) {
-    if (!userId) {
+async function findSubscriptionForDevice(deviceId, endpoint) {
+    if (!deviceId) {
         return null;
     }
 
     if (endpoint) {
-        return PushSubscription.findOne({ userId, endpoint });
+        return PushSubscription.findOne({ deviceId, endpoint });
     }
 
-    return PushSubscription.findOne({ userId }).sort({ lastUsedAt: -1, updatedAt: -1, createdAt: -1 });
+    return PushSubscription.findOne({ deviceId }).sort({ lastUsedAt: -1, updatedAt: -1, createdAt: -1 });
 }
 
 function parseDelaySeconds(value) {
@@ -62,41 +126,51 @@ function parseDelaySeconds(value) {
     return Math.min(parsedValue, MAX_TEST_PUSH_DELAY_SECONDS);
 }
 
-async function deliverTestPushNotification(subscription) {
-    const payload = JSON.stringify({
-        title: 'ParkWhere notifications',
-        body: 'Remote push notifications are configured for this browser.',
-        tag: 'parkwhere-notification-test',
-        url: process.env.FRONT_END_URL || '/',
-        icon: '/favicon.ico',
-        badge: '/favicon.ico',
+function parsePositiveInt(value, fallback) {
+    const parsedValue = Number.parseInt(value, 10);
+    return Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : fallback;
+}
+
+function clampHistoryLimit(value) {
+    return Math.min(parsePositiveInt(value, DEFAULT_HISTORY_LIMIT), MAX_HISTORY_LIMIT);
+}
+
+function serializeNotificationHistory(entry) {
+    return {
+        id: entry._id,
+        channel: entry.channel,
+        category: entry.category,
+        status: entry.status,
+        deviceId: entry.deviceId,
+        title: entry.title,
+        body: entry.body,
+        tag: entry.tag,
+        url: entry.url,
+        endpoint: entry.endpoint,
+        sentAt: entry.sentAt,
+        readAt: entry.readAt,
+        isRead: Boolean(entry.readAt),
+        errorMessage: entry.errorMessage,
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+    };
+}
+
+async function deliverTestPushNotification(subscription, historyEntry) {
+    await deliverNotificationToSubscription({
+        subscription,
+        historyEntry,
+        payload: buildTestNotificationPayload({ url: historyEntry?.url }),
+        removeSubscriptionByEndpoint,
+        expiredMessage: 'Push subscription expired and was removed. Please enable notifications again.',
     });
-
-    try {
-        await webpush.sendNotification({
-            endpoint: subscription.endpoint,
-            expirationTime: subscription.expirationTime,
-            keys: subscription.keys,
-        }, payload);
-    } catch (error) {
-        if (error?.statusCode === 404 || error?.statusCode === 410) {
-            await removeSubscriptionByEndpoint(subscription.endpoint);
-            const expiredError = new Error('Push subscription expired and was removed. Please enable notifications again.');
-            expiredError.statusCode = 410;
-            throw expiredError;
-        }
-
-        throw error;
-    }
-
-    subscription.lastUsedAt = new Date();
-    await subscription.save();
 }
 
 const savePushSubscriptionHandlerJSON = async (req, res) => {
     try {
-        if (!req.user?._id) {
-            return res.status(401).json({ message: 'Unauthorized' });
+        const deviceId = readDeviceId(req);
+        if (!deviceId) {
+            return res.status(400).json({ errors: ['Device id is required.'] });
         }
 
         const normalizedSubscription = normalizeSubscriptionPayload(req.body?.subscription, req.get('user-agent'));
@@ -106,10 +180,14 @@ const savePushSubscriptionHandlerJSON = async (req, res) => {
             return res.status(400).json({ errors });
         }
 
+        const existingSubscription = await PushSubscription.findOne({ endpoint: normalizedSubscription.endpoint });
+        const mappedUserId = resolveMappedUserId(req, existingSubscription);
+
         const subscription = await PushSubscription.findOneAndUpdate(
             { endpoint: normalizedSubscription.endpoint },
             {
-                userId: req.user._id,
+                userId: mappedUserId,
+                deviceId,
                 endpoint: normalizedSubscription.endpoint,
                 expirationTime: Number.isNaN(normalizedSubscription.expirationTime?.getTime()) ? null : normalizedSubscription.expirationTime,
                 keys: normalizedSubscription.keys,
@@ -119,9 +197,12 @@ const savePushSubscriptionHandlerJSON = async (req, res) => {
             { new: true, upsert: true, setDefaultsOnInsert: true },
         );
 
+        await backfillNotificationHistoryForSubscription(subscription);
+
         return res.status(200).json({
             message: 'Push subscription saved successfully.',
             subscription: {
+                deviceId: subscription.deviceId,
                 endpoint: subscription.endpoint,
                 expirationTime: subscription.expirationTime,
                 lastUsedAt: subscription.lastUsedAt,
@@ -134,8 +215,9 @@ const savePushSubscriptionHandlerJSON = async (req, res) => {
 
 const deletePushSubscriptionHandlerJSON = async (req, res) => {
     try {
-        if (!req.user?._id) {
-            return res.status(401).json({ message: 'Unauthorized' });
+        const deviceId = readDeviceId(req);
+        if (!deviceId) {
+            return res.status(400).json({ errors: ['Device id is required.'] });
         }
 
         const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
@@ -143,7 +225,7 @@ const deletePushSubscriptionHandlerJSON = async (req, res) => {
             return res.status(400).json({ errors: ['Push subscription endpoint is required.'] });
         }
 
-        await PushSubscription.deleteOne({ userId: req.user._id, endpoint });
+        await PushSubscription.deleteOne({ deviceId, endpoint });
         return res.status(200).json({ message: 'Push subscription removed successfully.' });
     } catch (error) {
         return res.status(500).json({ message: error.message });
@@ -152,24 +234,45 @@ const deletePushSubscriptionHandlerJSON = async (req, res) => {
 
 const sendPushSubscriptionTestHandlerJSON = async (req, res) => {
     try {
-        if (!req.user?._id) {
-            return res.status(401).json({ message: 'Unauthorized' });
+        const deviceId = readDeviceId(req);
+        if (!deviceId) {
+            return res.status(400).json({ errors: ['Device id is required.'] });
         }
 
         const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
-        const subscription = await findSubscriptionForUser(req.user._id, endpoint);
+        const subscription = await findSubscriptionForDevice(deviceId, endpoint);
         if (!subscription) {
-            return res.status(404).json({ errors: ['No saved push subscription was found for this user. Enable notifications on this device first.'] });
+            return res.status(404).json({ errors: ['No saved push subscription was found for this device. Enable notifications on this device first.'] });
         }
 
         const delaySeconds = parseDelaySeconds(req.body?.delaySeconds);
+        const historyEntry = await createNotificationHistoryEntry({
+            userId: resolveMappedUserId(req, subscription),
+            deviceId,
+            subscription,
+            payload: buildTestNotificationPayload(),
+            category: 'test',
+            status: 'scheduled',
+        });
 
         try {
             if (delaySeconds > 0) {
                 setTimeout(() => {
-                    deliverTestPushNotification(subscription).catch((error) => {
-                        console.error(`[PushTest] delayed test push failed for ${subscription.endpoint}: ${error.message}`);
-                    });
+                    deliverTestPushNotification(subscription, historyEntry)
+                        .then(() => updateNotificationHistoryEntry(historyEntry, {
+                            status: 'sent',
+                            sentAt: new Date(),
+                            errorMessage: null,
+                        }))
+                        .catch((error) => {
+                            updateNotificationHistoryEntry(historyEntry, {
+                                status: 'failed',
+                                errorMessage: error.message,
+                            }).catch((historyError) => {
+                                console.error(`[PushTest] delayed history update failed for ${subscription.endpoint}: ${historyError.message}`);
+                            });
+                            console.error(`[PushTest] delayed test push failed for ${subscription.endpoint}: ${error.message}`);
+                        });
                 }, delaySeconds * 1000);
 
                 return res.status(202).json({
@@ -178,8 +281,17 @@ const sendPushSubscriptionTestHandlerJSON = async (req, res) => {
                 });
             }
 
-            await deliverTestPushNotification(subscription);
+            await deliverTestPushNotification(subscription, historyEntry);
+            await updateNotificationHistoryEntry(historyEntry, {
+                status: 'sent',
+                sentAt: new Date(),
+            });
         } catch (error) {
+            await updateNotificationHistoryEntry(historyEntry, {
+                status: 'failed',
+                errorMessage: error.message,
+            });
+
             if (error?.statusCode === 410) {
                 return res.status(410).json({ errors: ['Push subscription expired and was removed. Please enable notifications again.'] });
             }
@@ -193,7 +305,97 @@ const sendPushSubscriptionTestHandlerJSON = async (req, res) => {
     }
 };
 
+const getNotificationHistoryHandlerJSON = async (req, res) => {
+    try {
+        const deviceId = readDeviceId(req);
+        if (!deviceId) {
+            return res.status(400).json({ errors: ['Device id is required.'] });
+        }
+
+        const historyFilter = { deviceId, status: 'sent' };
+        const page = parsePositiveInt(req.query?.page, 1);
+        const limit = clampHistoryLimit(req.query?.limit);
+        const totalRecords = await NotificationHistory.countDocuments(historyFilter);
+        const totalPages = Math.max(1, Math.ceil(totalRecords / limit));
+        const safePage = Math.min(page, totalPages);
+        const skip = (safePage - 1) * limit;
+
+        const [records, statsRows] = await Promise.all([
+            NotificationHistory.find(historyFilter)
+                .sort({ createdAt: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            NotificationHistory.aggregate([
+                { $match: historyFilter },
+                { $group: { _id: '$status', count: { $sum: 1 } } },
+            ]),
+        ]);
+
+        const stats = statsRows.reduce((accumulator, row) => {
+            accumulator[row._id] = row.count;
+            return accumulator;
+        }, { total: totalRecords, sent: 0 });
+
+        return res.status(200).json({
+            notifications: records.map(serializeNotificationHistory),
+            stats,
+            pagination: {
+                page: safePage,
+                limit,
+                totalPages,
+                totalRecords,
+                hasPrev: safePage > 1,
+                hasNext: safePage < totalPages,
+            },
+        });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+const setNotificationHistoryReadStateHandlerJSON = async (req, res) => {
+    try {
+        const deviceId = readDeviceId(req);
+        if (!deviceId) {
+            return res.status(400).json({ errors: ['Device id is required.'] });
+        }
+
+        const notificationId = typeof req.params?.notificationId === 'string' ? req.params.notificationId.trim() : '';
+        if (!notificationId) {
+            return res.status(400).json({ errors: ['Notification id is required.'] });
+        }
+
+        const notification = await NotificationHistory.findOne({
+            _id: notificationId,
+            deviceId,
+            status: 'sent',
+        });
+
+        if (!notification) {
+            return res.status(404).json({ message: 'Notification not found.' });
+        }
+
+        const nextReadState = typeof req.body?.isRead === 'boolean' ? req.body.isRead : true;
+        notification.readAt = nextReadState ? new Date() : null;
+        await notification.save();
+
+        return res.status(200).json({
+            message: nextReadState ? 'Notification marked as read.' : 'Notification marked as unread.',
+            notification: serializeNotificationHistory(notification),
+        });
+    } catch (error) {
+        if (error?.name === 'CastError') {
+            return res.status(404).json({ message: 'Notification not found.' });
+        }
+
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
+    getNotificationHistoryHandlerJSON,
+    setNotificationHistoryReadStateHandlerJSON,
     savePushSubscriptionHandlerJSON,
     deletePushSubscriptionHandlerJSON,
     sendPushSubscriptionTestHandlerJSON,
