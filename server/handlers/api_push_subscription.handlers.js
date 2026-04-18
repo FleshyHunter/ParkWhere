@@ -168,6 +168,19 @@ function serializeNotificationHistory(entry) {
     };
 }
 
+function serializeMappedDevice(subscription) {
+    return {
+        id: String(subscription._id),
+        deviceId: subscription.deviceId,
+        endpoint: subscription.endpoint,
+        userAgent: subscription.userAgent || null,
+        expirationTime: subscription.expirationTime || null,
+        lastUsedAt: subscription.lastUsedAt || null,
+        createdAt: subscription.createdAt || null,
+        updatedAt: subscription.updatedAt || null,
+    };
+}
+
 async function deliverTestPushNotification(subscription, historyEntry) {
     await deliverNotificationToSubscription({
         subscription,
@@ -366,6 +379,56 @@ const getNotificationHistoryHandlerJSON = async (req, res) => {
     }
 };
 
+const getMappedDevicesHandlerJSON = async (req, res) => {
+    try {
+        if (!req.user?._id) {
+            return res.status(401).json({ errors: ['Unauthorized'] });
+        }
+
+        const devices = await PushSubscription.find({ userId: req.user._id })
+            .sort({ lastUsedAt: -1, updatedAt: -1, createdAt: -1 });
+
+        return res.status(200).json({
+            devices: devices.map(serializeMappedDevice),
+        });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+const deleteMappedDeviceHandlerJSON = async (req, res) => {
+    try {
+        if (!req.user?._id) {
+            return res.status(401).json({ errors: ['Unauthorized'] });
+        }
+
+        const mappedDeviceId = typeof req.params?.mappedDeviceId === 'string' ? req.params.mappedDeviceId.trim() : '';
+        if (!mappedDeviceId) {
+            return res.status(400).json({ errors: ['Mapped device id is required.'] });
+        }
+
+        const deletedDevice = await PushSubscription.findOneAndDelete({
+            _id: mappedDeviceId,
+            userId: req.user._id,
+        });
+
+        if (!deletedDevice) {
+            return res.status(404).json({ errors: ['Mapped device not found.'] });
+        }
+
+        return res.status(200).json({
+            message: 'Mapped device deleted successfully.',
+            device: serializeMappedDevice(deletedDevice),
+        });
+    } catch (error) {
+        if (error?.name === 'CastError') {
+            return res.status(404).json({ errors: ['Mapped device not found.'] });
+        }
+
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 const setNotificationHistoryReadStateHandlerJSON = async (req, res) => {
     try {
         const deviceId = readDeviceId(req);
@@ -406,6 +469,8 @@ const setNotificationHistoryReadStateHandlerJSON = async (req, res) => {
 };
 
 module.exports = {
+    getMappedDevicesHandlerJSON,
+    deleteMappedDeviceHandlerJSON,
     getNotificationHistoryHandlerJSON,
     setNotificationHistoryReadStateHandlerJSON,
     savePushSubscriptionHandlerJSON,

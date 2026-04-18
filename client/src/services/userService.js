@@ -4,6 +4,10 @@ import httpService from './httpService';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
+function isUnauthorizedError(error) {
+  return error instanceof httpService.ApiRequestError && error.status === 401;
+}
+
 function buildDeviceHeaders() {
   return {
     'X-Device-Id': deviceIdentityStore.getDeviceId(),
@@ -130,26 +134,48 @@ const userService = {
   },
 
   hydrateAuthSession: async () => {
+    if (!authTokenStore.hasAuthSession()) {
+      return null;
+    }
+
     try {
       const data = await userService.getProfile();
       authTokenStore.setAuthSession(null, data?.user || null);
       return data;
-    } catch {
+    } catch (error) {
+      if (!isUnauthorizedError(error)) {
+        throw error;
+      }
+
       authTokenStore.clearAuthSession();
       return null;
     }
   },
 
   getAuthSessionStatus: async () => {
-    if (!authTokenStore.hasAuthSession()) {
+    const hasLocalSession = authTokenStore.hasAuthSession();
+
+    if (!hasLocalSession) {
       return { isAuthenticated: false, user: null };
     }
 
-    const data = await userService.hydrateAuthSession();
-    return {
-      isAuthenticated: Boolean(data?.user?.id || data?.user?._id),
-      user: data?.user || null,
-    };
+    try {
+      const data = await userService.hydrateAuthSession();
+      return {
+        isAuthenticated: Boolean(data?.user?.id || data?.user?._id),
+        user: data?.user || null,
+      };
+    } catch (error) {
+      if (!hasLocalSession) {
+        return { isAuthenticated: false, user: null };
+      }
+
+      const storedUserId = authTokenStore.getAuthUserId();
+      return {
+        isAuthenticated: true,
+        user: storedUserId ? { id: storedUserId, _id: storedUserId } : null,
+      };
+    }
   },
 
   getProfile: async () => {
@@ -248,6 +274,24 @@ const userService = {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/resendverifyemail`,
       method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  getMappedDevices: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/mapped-devices`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  deleteMappedDevice: async (mappedDeviceId) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/mapped-devices/${encodeURIComponent(mappedDeviceId)}`,
+      method: 'DELETE',
       headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
     });
     return result.data;
