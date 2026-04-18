@@ -165,7 +165,9 @@ function PushNotifications({ onAddMessage, onDismissMessage, renderInline = fals
             }
 
             try {
-                const serviceWorkerRegistration = await navigator.serviceWorker.register(SERVICE_WORKER_URL);
+                const existingRegistration = await navigator.serviceWorker.getRegistration(SERVICE_WORKER_URL)
+                    || await navigator.serviceWorker.getRegistration('/');
+                const serviceWorkerRegistration = existingRegistration || await navigator.serviceWorker.register(SERVICE_WORKER_URL);
                 const readyRegistration = await navigator.serviceWorker.ready;
                 const activeRegistration = readyRegistration || serviceWorkerRegistration;
                 const existingSubscription = pushManagerSupport

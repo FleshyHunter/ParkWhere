@@ -1,9 +1,101 @@
+const APP_SHELL_CACHE_NAME = 'parkwhere-app-shell-v1';
+const RUNTIME_CACHE_NAME = 'parkwhere-runtime-v1';
+const APP_SHELL_FILES = [
+  '/',
+  '/manifest.webmanifest',
+  '/ParkWhere.png',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/apple-touch-icon.png',
+];
+
+function isAppShellRequest(requestUrl, request) {
+  if (request.method !== 'GET') {
+    return false;
+  }
+
+  if (request.mode === 'navigate') {
+    return true;
+  }
+
+  if (requestUrl.origin !== self.location.origin) {
+    return false;
+  }
+
+  if (requestUrl.pathname.startsWith('/api/')) {
+    return false;
+  }
+
+  return ['document', 'script', 'style', 'image', 'font'].includes(request.destination);
+}
+
+async function handleAppShellRequest(event) {
+  const request = event.request;
+  const requestUrl = new URL(request.url);
+
+  if (request.mode === 'navigate') {
+    try {
+      const networkResponse = await fetch(request);
+      const cache = await caches.open(RUNTIME_CACHE_NAME);
+      await cache.put(request, networkResponse.clone());
+      return networkResponse;
+    } catch {
+      const cachedResponse = await caches.match(request);
+      return cachedResponse || caches.match('/');
+    }
+  }
+
+  const cachedResponse = await caches.match(request);
+  if (cachedResponse) {
+    event.waitUntil((async () => {
+      try {
+        const networkResponse = await fetch(request);
+        const cache = await caches.open(RUNTIME_CACHE_NAME);
+        await cache.put(request, networkResponse.clone());
+      } catch {
+        // Ignore background refresh failures.
+      }
+    })());
+    return cachedResponse;
+  }
+
+  const networkResponse = await fetch(request);
+  if (requestUrl.origin === self.location.origin) {
+    const cache = await caches.open(RUNTIME_CACHE_NAME);
+    await cache.put(request, networkResponse.clone());
+  }
+
+  return networkResponse;
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil((async () => {
+    const cache = await caches.open(APP_SHELL_CACHE_NAME);
+    await cache.addAll(APP_SHELL_FILES);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    const cacheKeys = await caches.keys();
+    await Promise.all(
+      cacheKeys
+        .filter((cacheKey) => cacheKey !== APP_SHELL_CACHE_NAME && cacheKey !== RUNTIME_CACHE_NAME)
+        .map((cacheKey) => caches.delete(cacheKey)),
+    );
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const requestUrl = new URL(event.request.url);
+
+  if (!isAppShellRequest(requestUrl, event.request)) {
+    return;
+  }
+
+  event.respondWith(handleAppShellRequest(event));
 });
 
 self.addEventListener('push', (event) => {
@@ -21,11 +113,11 @@ self.addEventListener('push', (event) => {
     }
   })();
 
-  const title = payload.title || 'ParkWhere';
+  const title = payload.title || 'ParkWhere notification';
   const options = {
     body: payload.body || 'You have a new parking update.',
-    icon: payload.icon || '/favicon.ico',
-    badge: payload.badge || '/favicon.ico',
+    icon: payload.icon || '/pwa-192x192.png',
+    badge: payload.badge || '/pwa-192x192.png',
     tag: payload.tag || 'parkwhere-notification',
     data: {
       notificationId: payload.notificationId || null,
