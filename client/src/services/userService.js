@@ -232,9 +232,17 @@ const userService = {
     return result.data;
   },
 
-  getCarparkRates: async () => {
+  getLTARawCarparkRates: async () => {
     const result = await httpService.request({
-      url: `${API_BASE_URL}/api/carpark/CarparkRates`,
+      url: `${API_BASE_URL}/api/carpark/rates/raw/lta`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  getURARawCarparkRates: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/rates/raw/ura`,
       method: 'GET',
     });
     return result.data;
@@ -251,6 +259,14 @@ const userService = {
   getCarparkListings: async () => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/carpark/listings`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  getCarparkDetails: async (source, code) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/carpark/details/${encodeURIComponent(source)}/${encodeURIComponent(code)}`,
       method: 'GET',
     });
     return result.data;

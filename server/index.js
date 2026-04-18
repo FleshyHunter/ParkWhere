@@ -29,26 +29,61 @@ const app = express();
 const port = 3000;
 
 const connectDB = require('./config/db');
-const { ensureMockAdminAccount, ensureCarparkCsvData, ensureURAParkingPlacesData, syncGenericCarparkData } = require('./models/createInitialData');
+const {
+    ensureMockAdminAccount,
+    ensureCarparkCsvData,
+    ensureURAParkingPlacesData,
+    syncGenericCarparkData,
+    syncCarparkRatesData
+} = require('./models/createInitialData');
 
-connectDB()
-    .then(() => ensureMockAdminAccount())
-    .then(() => ensureCarparkCsvData())
-    .then(() => ensureURAParkingPlacesData())
-    .then(() => syncGenericCarparkData())
-    .then(() => {
-        app.listen(port, () => {
-            console.log(`Example app listening at http://localhost:${port}`);
-        });
-    })
-    .catch((error) => {
+app.listen(port, () => {
+    console.log(`Example app listening at http://localhost:${port}`);
+    initializeSeedData().catch((error) => {
         console.error('Failed to initialize seed data:', error.message);
-        process.exit(1);
     });
+});
+
+async function initializeSeedData() {
+    try {
+        await connectDB();
+    } catch (error) {
+        console.error(`MongoDB unavailable at startup: ${error.message}`);
+        console.error('Continuing without DB-backed seed sync. API server remains available.');
+        return;
+    }
+
+    await ensureMockAdminAccount();
+    await ensureCarparkCsvData();
+    await ensureURAParkingPlacesData();
+    await syncGenericCarparkData();
+    await syncCarparkRatesData().catch((error) => {
+        console.error(`[CarparkRatesSync] startup sync failed: ${error.message}`);
+        return null;
+    });
+}
 
 // Configure CORS to allow requests from the frontend
+const configuredFrontEndUrl = String(process.env.FRONT_END_URL || '').trim();
+const allowedOrigins = new Set(
+    [configuredFrontEndUrl, 'http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000']
+        .filter(Boolean)
+);
+
 app.use(cors({
-    origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000'],
+    origin: (origin, callback) => {
+        if (!origin) {
+            callback(null, true);
+            return;
+        }
+
+        if (allowedOrigins.has(origin) || /^http:\/\/localhost:\d+$/.test(origin)) {
+            callback(null, true);
+            return;
+        }
+
+        callback(new Error('Not allowed by CORS'));
+    },
     credentials: true
 }));
 
@@ -66,7 +101,7 @@ app.use(expressLayouts);
 app.set('layout', 'layouts/main');
 
 // Built-in middleware for parsing JSON data
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 
 // Built-in middleware for parsing URL-encoded form data

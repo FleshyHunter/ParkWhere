@@ -4,11 +4,15 @@ const path = require('path');
 const { parse } = require('csv-parse/sync');
 const User = require('./user.models');
 const HDBCarparkInformation = require('./hdbCarparkInformation.models');
-const CarparkRates = require('./carparkRates.models');
+const HDBSpecialCarparkRate = require('./hdbSpecialCarparkRate.models');
 const URAParkingPlace = require('./uraParkingPlace.models');
 const LTACarpark = require('./ltaCarpark.models');
 const GenericCarpark = require('./genericcarpark.models');
+const LTACarparkRate = require('./ltaCarparkRate.models');
+const URACarparkRate = require('./uraCarparkRate.models');
 const fetchURAParkingPlaces = require('../middleware/fetchURAParkingPlaces');
+const fetchLtaRatesDataset = require('../middleware/fetchLtaRatesDataset');
+const fetchUraRates = require('../middleware/fetchUraRates');
 
 async function ensureMockAdminAccount() {
     const mockAdminName = ('Admin').trim();
@@ -94,6 +98,7 @@ async function readCsvRecords(fileName) {
     const csvContent = await fs.readFile(csvPath, 'utf-8');
 
     return parse(csvContent, {
+        bom: true,
         columns: true,
         skip_empty_lines: true,
         trim: true
@@ -127,30 +132,26 @@ async function ensureHDBCarparkInformationData() {
     console.log(`Inserted ${mappedRecords.length} HDB carpark information records.`);
 }
 
-async function ensureCarparkRatesData() {
-    const existingCount = await CarparkRates.estimatedDocumentCount();
+async function ensureHDBSpecialCarparkRatesData() {
+    const existingCount = await HDBSpecialCarparkRate.estimatedDocumentCount();
     if (existingCount > 0) {
-        console.log(`CarparkRates collection already has data (${existingCount} records).`);
+        console.log(`HDBSpecialCarparkRate collection already has data (${existingCount} records).`);
         return;
     }
 
-    const records = await readCsvRecords('CarparkRates.csv');
+    const records = await readCsvRecords('HDBSpecialCarparkRates.csv');
     const mappedRecords = records.map((record) => ({
-        carpark: record.carpark,
-        category: record.category || null,
-        weekdays_rate_1: record.weekdays_rate_1 || null,
-        weekdays_rate_2: record.weekdays_rate_2 || null,
-        saturday_rate: record.saturday_rate || null,
-        sunday_publicholiday_rate: record.sunday_publicholiday_rate || null
-    }));
+        car_park_no: String(record['Car Park Number'] || '').trim() || null,
+        location_of_car_park: String(record['Location of Car Park'] || '').trim() || null
+    })).filter((record) => record.car_park_no);
 
-    await CarparkRates.insertMany(mappedRecords, { ordered: false });
-    console.log(`Inserted ${mappedRecords.length} carpark rate records.`);
+    await HDBSpecialCarparkRate.insertMany(mappedRecords, { ordered: false });
+    console.log(`Inserted ${mappedRecords.length} HDB special carpark rate records.`);
 }
 
 async function ensureCarparkCsvData() {
     await ensureHDBCarparkInformationData();
-    await ensureCarparkRatesData();
+    await ensureHDBSpecialCarparkRatesData();
 }
 
 function normalizeURAParkingPlaces(data) {
@@ -213,6 +214,47 @@ async function ensureURAParkingPlacesData() {
 
     await URAParkingPlace.insertMany(normalizedItems, { ordered: false });
     console.log(`Inserted ${normalizedItems.length} URA parking place records.`);
+}
+
+async function ensureLTACarparkRateData() {
+    const existingCount = await LTACarparkRate.estimatedDocumentCount();
+    if (existingCount > 0) {
+        console.log(`LTACarparkRate collection already has data (${existingCount} records).`);
+        return;
+    }
+
+    const records = await fetchLtaRatesDataset();
+    if (!Array.isArray(records) || records.length === 0) {
+        console.log('Skipping LTA carpark rate seed due to empty fetch result.');
+        return;
+    }
+
+    await LTACarparkRate.insertMany(records, { ordered: false });
+
+    console.log(`Inserted ${records.length} LTA carpark rate records.`);
+}
+
+async function ensureURACarparkRateData() {
+    const existingCount = await URACarparkRate.estimatedDocumentCount();
+    if (existingCount > 0) {
+        console.log(`URACarparkRate collection already has data (${existingCount} records).`);
+        return;
+    }
+
+    const records = await fetchUraRates();
+    if (!Array.isArray(records) || records.length === 0) {
+        console.log('Skipping URA carpark rate seed due to empty fetch result.');
+        return;
+    }
+
+    await URACarparkRate.insertMany(records, { ordered: false });
+
+    console.log(`Inserted ${records.length} URA carpark rate records.`);
+}
+
+async function ensureCarparkProviderRateData() {
+    await ensureLTACarparkRateData();
+    await ensureURACarparkRateData();
 }
 
 async function syncLTACarparkData(items) {
@@ -325,10 +367,26 @@ async function syncGenericCarparkData(options = {}) {
     return syncedCount;
 }
 
+async function syncCarparkRatesData() {
+    await ensureCarparkProviderRateData();
+
+    console.log('[CarparkRatesSync] completed: raw provider rate data ensured.');
+
+    return {
+        completedAt: new Date().toISOString(),
+        providerSummaries: [
+            { provider: 'LTA_DATASET', status: 'seeded' },
+            { provider: 'URA_API', status: 'seeded' }
+        ]
+    };
+}
+
 module.exports = {
     ensureMockAdminAccount,
     ensureCarparkCsvData,
     ensureURAParkingPlacesData,
+    ensureCarparkProviderRateData,
     syncLTACarparkData,
     syncGenericCarparkData,
+    syncCarparkRatesData
 };

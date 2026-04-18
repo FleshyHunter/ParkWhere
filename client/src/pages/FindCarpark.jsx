@@ -240,46 +240,6 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-function buildRateIndex(rateItems) {
-  const index = new Map();
-
-  rateItems.forEach((item) => {
-    const key = normalizeKey(item?.carpark);
-    if (key && !index.has(key)) {
-      index.set(key, item);
-    }
-  });
-
-  return index;
-}
-
-function findRateForCarpark(carpark, rateIndex, rateItems) {
-  const exactCandidates = [carpark?.title, carpark?.address, carpark?.code]
-    .map((value) => normalizeKey(value))
-    .filter(Boolean);
-
-  for (const candidate of exactCandidates) {
-    const exact = rateIndex.get(candidate);
-    if (exact) {
-      return exact;
-    }
-  }
-
-  const broadCandidate = normalizeKey(carpark?.title || carpark?.address || carpark?.code);
-  if (!broadCandidate || broadCandidate.length < 7) {
-    return null;
-  }
-
-  return rateItems.find((rateItem) => {
-    const rateKey = normalizeKey(rateItem?.carpark);
-    if (!rateKey || rateKey.length < 7) {
-      return false;
-    }
-
-    return broadCandidate.includes(rateKey) || rateKey.includes(broadCandidate);
-  }) || null;
-}
-
 function createPopupHtml(item, distanceLabel) {
   const resolvedDistanceLabel = distanceLabel || formatDistance(item.distanceKm);
 
@@ -290,12 +250,6 @@ function createPopupHtml(item, distanceLabel) {
     `<div><strong>Distance:</strong> ${escapeHtml(resolvedDistanceLabel)}</div>`,
     `<div><strong>Car lots:</strong> ${escapeHtml(formatLots(item.availableCarLots, item.totalCarLots))}</div>`,
   ];
-
-  if (item.rate?.weekdays_rate_1) {
-    lines.push(`<div style="margin-top:6px"><strong>Weekday rate:</strong> ${escapeHtml(item.rate.weekdays_rate_1)}</div>`);
-  } else {
-    lines.push('<div style="margin-top:6px"><strong>Weekday rate:</strong> N/A</div>');
-  }
 
   lines.push('</div>');
 
@@ -367,7 +321,6 @@ async function searchSingaporeLocations(query) {
 
 function FindCarpark() {
   const [listingsData, setListingsData] = useState({ lastUpdated: null, items: [] });
-  const [ratesData, setRatesData] = useState({ lastUpdated: null, items: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -406,10 +359,7 @@ function FindCarpark() {
       setError('');
 
       try {
-        const [listingsResponse, ratesResponse] = await Promise.all([
-          userService.getCarparkListings(),
-          userService.getCarparkRates(),
-        ]);
+        const listingsResponse = await userService.getCarparkListings();
 
         if (!isMounted) {
           return;
@@ -418,11 +368,6 @@ function FindCarpark() {
         setListingsData({
           lastUpdated: listingsResponse?.lastUpdated || null,
           items: Array.isArray(listingsResponse?.items) ? listingsResponse.items : [],
-        });
-
-        setRatesData({
-          lastUpdated: ratesResponse?.lastUpdated || null,
-          items: Array.isArray(ratesResponse?.items) ? ratesResponse.items : [],
         });
       } catch (err) {
         if (isMounted) {
@@ -441,8 +386,6 @@ function FindCarpark() {
       isMounted = false;
     };
   }, []);
-
-  const ratesIndex = useMemo(() => buildRateIndex(ratesData.items), [ratesData.items]);
 
   const mapCarparks = useMemo(() => {
     return listingsData.items
@@ -486,12 +429,11 @@ function FindCarpark() {
         return {
           ...item,
           distanceKm,
-          rate: findRateForCarpark(item, ratesIndex, ratesData.items),
         };
       })
       .sort((left, right) => left.distanceKm - right.distanceKm)
       .slice(0, 12);
-  }, [mapCarparks, ratesData.items, ratesIndex, referencePoint]);
+  }, [mapCarparks, referencePoint]);
 
   const sortedNearestCarparks = useMemo(() => {
     return [...nearestCarparks].sort((left, right) => {
@@ -935,15 +877,12 @@ function FindCarpark() {
         <div>
           <h1 className="mb-1">Find Carpark</h1>
           <p className="text-muted mb-0">
-            Find the nearest carparks from your current location or a searched destination, with live lots and available rate details.
+            Find the nearest carparks from your current location or a searched destination, with live lots and route guidance.
           </p>
         </div>
         <div className="d-flex flex-wrap align-items-center gap-2">
           <span className="badge text-bg-light border">
             Listings updated: {formatValue(listingsData.lastUpdated ? new Date(listingsData.lastUpdated).toLocaleString() : null, 'Unknown')}
-          </span>
-          <span className="badge text-bg-light border">
-            Rates records: {ratesData.items.length}
           </span>
         </div>
       </div>
@@ -1200,7 +1139,6 @@ function FindCarpark() {
                     <th>Source</th>
                     <th>Distance</th>
                     <th>Car Lots (Avail / Total)</th>
-                    <th>Rates</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1226,7 +1164,6 @@ function FindCarpark() {
                       </td>
                       <td>{Number.isFinite(drivingDistanceByCarparkId[item.id]) ? formatDistanceFromMeters(drivingDistanceByCarparkId[item.id]) : formatDistance(item.distanceKm)}</td>
                       <td>{formatLots(item.availableCarLots, item.totalCarLots)}</td>
-                      <td>{item.rate?.weekdays_rate_1 ? 'Available' : 'N/A'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1281,41 +1218,6 @@ function FindCarpark() {
                 <div>{formatLots(selectedCarpark.availableHeavyCarLots, selectedCarpark.totalHeavyCarLots)}</div>
               </div>
             </div>
-
-            <hr />
-
-            <h3 className="h6 mb-3">Parking Rates</h3>
-            {selectedCarpark.rate ? (
-              <div className="row g-3">
-                <div className="col-12 col-md-6">
-                  <div className="small text-muted">Rate Reference</div>
-                  <div>{formatValue(selectedCarpark.rate.carpark)}</div>
-                </div>
-                <div className="col-12 col-md-6">
-                  <div className="small text-muted">Category</div>
-                  <div>{formatValue(selectedCarpark.rate.category)}</div>
-                </div>
-                <div className="col-12 col-md-6">
-                  <div className="small text-muted">Weekdays Rate 1</div>
-                  <div>{formatValue(selectedCarpark.rate.weekdays_rate_1)}</div>
-                </div>
-                <div className="col-12 col-md-6">
-                  <div className="small text-muted">Weekdays Rate 2</div>
-                  <div>{formatValue(selectedCarpark.rate.weekdays_rate_2)}</div>
-                </div>
-                <div className="col-12 col-md-6">
-                  <div className="small text-muted">Saturday Rate</div>
-                  <div>{formatValue(selectedCarpark.rate.saturday_rate)}</div>
-                </div>
-                <div className="col-12 col-md-6">
-                  <div className="small text-muted">Sunday / Public Holiday Rate</div>
-                  <div>{formatValue(selectedCarpark.rate.sunday_publicholiday_rate)}</div>
-                </div>
-              </div>
-            ) : (
-              <p className="text-muted mb-0">No matching rate record was found for this carpark in the MongoDB rates collection.</p>
-            )}
-
             {selectedCarpark.attributes && Object.keys(selectedCarpark.attributes).length > 0 && (
               <>
                 <hr />

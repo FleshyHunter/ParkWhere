@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-do
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Messages from './components/Messages';
+import PushNotifications from './components/PushNotifications';
 import AdBanner from './components/AdBanner';
 import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
@@ -191,15 +192,25 @@ function App() {
 		const id = typeof crypto !== 'undefined' && crypto.randomUUID
 			? crypto.randomUUID()
 			: `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+		const messageId = message?.id || id;
 
-		setMessages((prev) => [
-			...prev,
-			{
-				id,
+		setMessages((prev) => {
+			const nextMessage = {
+				id: messageId,
 				canBeDismissed: true,
 				...message,
-			},
-		]);
+			};
+
+			const existingIndex = prev.findIndex((entry) => entry.id === messageId);
+
+			if (existingIndex === -1) {
+				return [...prev, nextMessage];
+			}
+
+			const nextMessages = [...prev];
+			nextMessages[existingIndex] = nextMessage;
+			return nextMessages;
+		});
 	}, []);
 
 	const dismissMessage = useCallback((id) => {
@@ -210,6 +221,7 @@ function App() {
 		<HelmetProvider>
 			<div className="container d-flex flex-column min-vh-100">
 				<Navbar onAddMessage={addMessage} />
+				<PushNotifications onAddMessage={addMessage} onDismissMessage={dismissMessage} />
 				<Messages messages={messages} onDismiss={dismissMessage} />
 				<main className="flex-grow-1 pb-5">
 					<Routes>
