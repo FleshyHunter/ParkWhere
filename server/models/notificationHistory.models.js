@@ -11,6 +11,7 @@ const notificationHistorySchema = new mongoose.Schema({
     url: { type: String, default: null },
     endpoint: { type: String, default: null },
     sentAt: { type: Date, default: null },
+    readAt: { type: Date, default: null },
     errorMessage: { type: String, default: null },
 }, { timestamps: true });
 

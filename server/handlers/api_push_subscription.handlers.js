@@ -131,6 +131,8 @@ function serializeNotificationHistory(entry) {
         url: entry.url,
         endpoint: entry.endpoint,
         sentAt: entry.sentAt,
+        readAt: entry.readAt,
+        isRead: Boolean(entry.readAt),
         errorMessage: entry.errorMessage,
         createdAt: entry.createdAt,
         updatedAt: entry.updatedAt,
@@ -340,8 +342,47 @@ const getNotificationHistoryHandlerJSON = async (req, res) => {
     }
 };
 
+const setNotificationHistoryReadStateHandlerJSON = async (req, res) => {
+    try {
+        if (!req.user?._id) {
+            return res.status(401).json({ message: 'Unauthorized' });
+        }
+
+        const notificationId = typeof req.params?.notificationId === 'string' ? req.params.notificationId.trim() : '';
+        if (!notificationId) {
+            return res.status(400).json({ errors: ['Notification id is required.'] });
+        }
+
+        const notification = await NotificationHistory.findOne({
+            _id: notificationId,
+            userId: req.user._id,
+            status: 'sent',
+        });
+
+        if (!notification) {
+            return res.status(404).json({ message: 'Notification not found.' });
+        }
+
+        const nextReadState = typeof req.body?.isRead === 'boolean' ? req.body.isRead : true;
+        notification.readAt = nextReadState ? new Date() : null;
+        await notification.save();
+
+        return res.status(200).json({
+            message: nextReadState ? 'Notification marked as read.' : 'Notification marked as unread.',
+            notification: serializeNotificationHistory(notification),
+        });
+    } catch (error) {
+        if (error?.name === 'CastError') {
+            return res.status(404).json({ message: 'Notification not found.' });
+        }
+
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
     getNotificationHistoryHandlerJSON,
+    setNotificationHistoryReadStateHandlerJSON,
     savePushSubscriptionHandlerJSON,
     deletePushSubscriptionHandlerJSON,
     sendPushSubscriptionTestHandlerJSON,

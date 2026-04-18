@@ -233,6 +233,17 @@ const userService = {
     return result.data;
   },
 
+  setNotificationReadState: async (notificationId, isRead) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/notifications/${encodeURIComponent(notificationId)}/read`,
+      method: 'PATCH',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload: { isRead },
+    });
+
+    return result.data;
+  },
+
   savePushSubscription: async (subscription) => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/push-subscription`,

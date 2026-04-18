@@ -8,10 +8,6 @@ import userService from '../services/userService';
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
 
-const STATUS_META = {
-    sent: { badgeClass: 'bg-success', icon: 'bi-check-circle-fill', label: 'Sent' },
-};
-
 function parsePositiveInt(value, fallback) {
     const parsed = Number.parseInt(value, 10);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
@@ -50,7 +46,6 @@ function NotificationHistoryPage({ onAddMessage }) {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const [notifications, setNotifications] = useState([]);
-    const [stats, setStats] = useState({ total: 0, sent: 0 });
     const [pagination, setPagination] = useState({
         page: 1,
         limit: DEFAULT_LIMIT,
@@ -101,7 +96,6 @@ function NotificationHistoryPage({ onAddMessage }) {
                 }
 
                 setNotifications(data?.notifications || []);
-                setStats(data?.stats || { total: 0, sent: 0 });
                 setPagination(data?.pagination || {
                     page,
                     limit,
@@ -167,6 +161,45 @@ function NotificationHistoryPage({ onAddMessage }) {
         updateQueryParams({ limit: clampLimit(limitInput), page: 1 });
     };
 
+    const handleNotificationLinkClick = (event, notification) => {
+        const destination = typeof notification?.url === 'string' ? notification.url.trim() : '';
+
+        if (!destination) {
+            event.preventDefault();
+            return;
+        }
+    };
+
+    const handleReadStateToggle = async (notification) => {
+        const nextReadState = !(notification.isRead || notification.readAt);
+
+        try {
+            const response = await userService.setNotificationReadState(notification.id, nextReadState);
+            const updatedNotification = response?.notification;
+
+            setNotifications((currentNotifications) => currentNotifications.map((currentNotification) => {
+                if (currentNotification.id !== notification.id) {
+                    return currentNotification;
+                }
+
+                return {
+                    ...currentNotification,
+                    ...(updatedNotification || {}),
+                    isRead: nextReadState,
+                    readAt: nextReadState
+                        ? (updatedNotification?.readAt || new Date().toISOString())
+                        : null,
+                };
+            }));
+        } catch (error) {
+            onAddMessage?.({
+                type: 'warning',
+                title: 'Notification status not updated',
+                content: error instanceof Error ? error.message : 'Unable to update the notification read state right now.',
+            });
+        }
+    };
+
     const paginationPages = getPaginationWindow(pagination.page, pagination.totalPages);
 
     if (isLoading) {
@@ -205,7 +238,7 @@ function NotificationHistoryPage({ onAddMessage }) {
             <div className="container py-4">
                 <PageHeader
                     title="Notification History"
-                    subtitle="Remote push notifications successfully sent by ParkWhere to your account."
+                    subtitle="View each notification message, when it was sent, and open its destination URL."
                     actions={(
                         <button className="btn btn-outline-secondary" onClick={() => navigate('/updateprofile')}>
                             <i className="bi bi-person me-2"></i>
@@ -215,44 +248,11 @@ function NotificationHistoryPage({ onAddMessage }) {
                     className="mb-4"
                 />
 
-                <div className="row g-3 mb-4">
-                    <div className="col-md-6">
-                        <div className="card border-0 shadow-sm h-100">
-                            <div className="card-body">
-                                <div className="d-flex align-items-center">
-                                    <div className="bg-primary bg-opacity-10 rounded p-3">
-                                        <i className="bi bi-bell text-primary fs-4"></i>
-                                    </div>
-                                    <div className="ms-3">
-                                        <h6 className="text-muted mb-1">Total</h6>
-                                        <h3 className="mb-0">{stats.total}</h3>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="col-md-6">
-                        <div className="card border-0 shadow-sm h-100">
-                            <div className="card-body">
-                                <div className="d-flex align-items-center">
-                                    <div className="bg-success bg-opacity-10 rounded p-3">
-                                        <i className="bi bi-check-circle text-success fs-4"></i>
-                                    </div>
-                                    <div className="ms-3">
-                                        <h6 className="text-muted mb-1">Sent</h6>
-                                        <h3 className="mb-0">{stats.sent}</h3>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div className="card border-0 shadow-sm mb-4">
                     <div className="card-body d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
                         <div>
                             <h5 className="mb-1">Sent notifications</h5>
-                            <p className="text-muted mb-0 small">History includes only remote push notifications that were delivered successfully.</p>
+                            <p className="text-muted mb-0 small">Use the button on each notification to mark it as read or unread.</p>
                         </div>
                         <form className="d-flex gap-2 align-items-center" onSubmit={handleLimitSubmit}>
                             <label className="form-label mb-0 small text-muted" htmlFor="notification-history-limit">Rows</label>
@@ -285,33 +285,61 @@ function NotificationHistoryPage({ onAddMessage }) {
                             <table className="table align-middle mb-0">
                                 <thead className="table-light">
                                     <tr>
-                                        <th scope="col">Status</th>
-                                        <th scope="col">Notification</th>
-                                        <th scope="col">Sent</th>
-                                        <th scope="col">Created</th>
+                                        <th scope="col">Notification content</th>
+                                        <th scope="col">Date sent</th>
+                                        <th scope="col">URL</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {notifications.map((notification) => {
-                                        const statusMeta = STATUS_META[notification.status] || STATUS_META.sent;
+                                        const hasUrl = typeof notification.url === 'string' && notification.url.trim() !== '';
+                                        const isRead = notification.isRead || notification.readAt;
+                                        const readBadgeClass = isRead ? 'bg-secondary' : 'bg-warning text-dark';
+                                        const readLabel = isRead ? 'Read' : 'Unread';
 
                                         return (
                                             <tr key={notification.id}>
                                                 <td>
-                                                    <span className={`badge ${statusMeta.badgeClass}`}>
-                                                        <i className={`bi ${statusMeta.icon} me-1`}></i>
-                                                        {statusMeta.label}
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <div className="fw-semibold">{notification.title}</div>
-                                                    <div className="text-muted small">{notification.body}</div>
-                                                    {notification.errorMessage && (
-                                                        <div className="text-danger small mt-1">{notification.errorMessage}</div>
-                                                    )}
+                                                    <div className="d-flex flex-column gap-2">
+                                                        <span className={`badge align-self-start ${readBadgeClass}`}>{readLabel}</span>
+                                                        <div className="fw-semibold">{notification.title}</div>
+                                                        <div className="text-muted small">{notification.body}</div>
+                                                    </div>
                                                 </td>
                                                 <td className="small text-muted">{formatDateTime(notification.sentAt)}</td>
-                                                <td className="small text-muted">{formatDateTime(notification.createdAt)}</td>
+                                                <td>
+                                                    {hasUrl ? (
+                                                        <div className="d-flex flex-column align-items-start gap-2">
+                                                            <a
+                                                                href={notification.url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="btn btn-sm btn-outline-primary"
+                                                                onClick={(event) => handleNotificationLinkClick(event, notification)}
+                                                            >
+                                                                Open link
+                                                            </a>
+                                                            <button
+                                                                type="button"
+                                                                className={`btn btn-sm ${isRead ? 'btn-outline-warning' : 'btn-outline-success'}`}
+                                                                onClick={() => handleReadStateToggle(notification)}
+                                                            >
+                                                                Mark as {isRead ? 'unread' : 'read'}
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="d-flex flex-column align-items-start gap-2">
+                                                            <span className="text-muted small">No URL available</span>
+                                                            <button
+                                                                type="button"
+                                                                className={`btn btn-sm ${isRead ? 'btn-outline-warning' : 'btn-outline-success'}`}
+                                                                onClick={() => handleReadStateToggle(notification)}
+                                                            >
+                                                                Mark as {isRead ? 'unread' : 'read'}
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </td>
                                             </tr>
                                         );
                                     })}
