@@ -68,7 +68,7 @@ async function fetchUraRates() {
         throw new Error('URA_DATA_SERVICE_API_KEY is missing.');
     }
 
-    const baseUrl = String(process.env.URA_DATA_SERVICE_BASE_URL || DEFAULT_URA_DATA_SERVICE_BASE_URL)
+    const baseUrl = String(DEFAULT_URA_DATA_SERVICE_BASE_URL)
         .replace(/\/+$/, '');
     const token = await fetchUraToken(accessKey, baseUrl);
 
