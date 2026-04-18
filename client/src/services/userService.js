@@ -14,6 +14,12 @@ function buildDeviceHeaders() {
   };
 }
 
+// Module-level cache for carpark listings. Browsing away and back within the
+// TTL window returns instantly instead of re-fetching ~2000 rows over the
+// network. Keep the window short so live availability doesn't get too stale.
+const CARPARK_LISTINGS_TTL_MS = 60_000;
+let carparkListingsCache = null;
+
 const userService = {
   // Admin user CRUD
   getAllUsers: async (params = {}) => {
@@ -409,17 +415,46 @@ const userService = {
     return result.data;
   },
 
-  getCarparkListings: async () => {
+  getCarparkListings: async ({ bypassCache = false } = {}) => {
+    const now = Date.now();
+    if (
+      !bypassCache
+      && carparkListingsCache
+      && (now - carparkListingsCache.fetchedAt) < CARPARK_LISTINGS_TTL_MS
+    ) {
+      return carparkListingsCache.data;
+    }
+
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/carpark/listings`,
       method: 'GET',
     });
+    carparkListingsCache = { data: result.data, fetchedAt: now };
     return result.data;
+  },
+
+  invalidateCarparkListingsCache: () => {
+    carparkListingsCache = null;
   },
 
   getCarparkDetails: async (source, code) => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/carpark/details/${encodeURIComponent(source)}/${encodeURIComponent(code)}`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
+  getTrafficIncidents: async ({ lat, lng, limit = 5 } = {}) => {
+    const query = new URLSearchParams();
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      query.set('lat', String(lat));
+      query.set('lng', String(lng));
+    }
+    query.set('limit', String(limit));
+
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/traffic/incidents?${query.toString()}`,
       method: 'GET',
     });
     return result.data;

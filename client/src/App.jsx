@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 're
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Messages from './components/Messages';
+import BrowsePage from './pages/BrowsePage';
 import PushNotifications from './components/PushNotifications';
 import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
@@ -205,6 +206,7 @@ function App() {
 				<main className="flex-grow-1">
 					<Routes>
 						<Route path="/" element={<HomePage />} />
+						<Route path="/browse" element={<BrowsePage />} />
 						<Route path="/carparks" element={<CarparksListingPage />} />
 						<Route path="/find-carpark" element={<FindCarpark />} />
 						<Route path="/activity" element={<ActivityPage />} />
