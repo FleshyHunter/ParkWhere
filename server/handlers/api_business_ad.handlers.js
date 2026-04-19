@@ -274,6 +274,14 @@ const createCheckoutSessionForAdHandlerJSON = async (req, res) => {
             return res.status(404).json({ errors: ['Ad not found.'] });
         }
 
+        if (['rejected', 'canceled'].includes(ad.workflowStatus)) {
+            return res.status(400).json({ errors: ['This ad cannot retry payment after admin moderation. Please create a new ad.'] });
+        }
+
+        if (['refunded', 'canceled'].includes(ad.paymentStatus)) {
+            return res.status(400).json({ errors: ['This ad payment cannot be retried. Please create a new ad.'] });
+        }
+
         if (ad.workflowStatus === 'approved' && ad.isActive) {
             return res.status(400).json({ errors: ['This ad is already active.'] });
         }
@@ -338,6 +346,10 @@ const verifyCheckoutHandlerJSON = async (req, res) => {
 
         if (!ad) {
             return res.status(404).json({ errors: ['Ad not found for this checkout session.'] });
+        }
+
+        if (['rejected', 'canceled'].includes(ad.workflowStatus)) {
+            return res.status(400).json({ errors: ['This ad cannot proceed with payment after admin moderation. Please create a new ad.'] });
         }
 
         if (session.payment_status !== 'paid' && session.status !== 'complete') {

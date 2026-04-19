@@ -66,7 +66,24 @@ const STATUS_META = {
   approved: { className: 'text-bg-success', label: 'Approved' },
   rejected: { className: 'text-bg-danger', label: 'Rejected' },
   paused: { className: 'text-bg-dark', label: 'Paused' },
+  canceled: { className: 'text-bg-secondary', label: 'Canceled' },
 };
+
+function canRetryAdPayment(ad) {
+  if (!ad) {
+    return false;
+  }
+
+  if (['rejected', 'canceled'].includes(ad.workflowStatus)) {
+    return false;
+  }
+
+  if (['paid', 'refunded', 'canceled'].includes(ad.paymentStatus)) {
+    return false;
+  }
+
+  return ['draft', 'pending_payment'].includes(ad.workflowStatus);
+}
 
 function toFiniteNumber(value) {
   const parsed = Number(value);
@@ -167,7 +184,7 @@ function BusinessDashboardPage() {
           }
         }
       } else if (checkoutState === 'cancelled' && isMounted) {
-        setFeedback({ type: 'warning', message: 'Checkout cancelled. You can retry payment anytime.' });
+        setFeedback({ type: 'warning', message: 'Checkout cancelled. You can retry payment for eligible ads.' });
         const nextParams = new URLSearchParams(searchParams);
         nextParams.delete('checkout');
         setSearchParams(nextParams, { replace: true });
@@ -554,7 +571,7 @@ function BusinessDashboardPage() {
                         <td>{ad.targetLocationName || 'All locations'}</td>
                         <td className="small text-muted">{ad.updatedAt ? new Date(ad.updatedAt).toLocaleString() : 'N/A'}</td>
                         <td>
-                          {ad.workflowStatus !== 'approved' && ad.paymentStatus !== 'paid' && (
+                          {canRetryAdPayment(ad) && (
                             <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => handleRetryPayment(ad)}>
                               Retry Payment
                             </button>

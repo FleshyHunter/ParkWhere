@@ -178,9 +178,9 @@ const getActiveAdsHandlerJSON = async (req, res) => {
                 }
             });
 
-            // Targeting is explicit: only when targetedOnly=true do we return
-            // location-tagged matches for the requested coordinates.
-            filteredAds = targetedMatches;
+            // Targeting is preferred. If no location-tagged ad is within range,
+            // fall back to the general approved ad pool instead of empty results.
+            filteredAds = targetedMatches.length > 0 ? targetedMatches : ads;
         }
 
         return res.status(200).json({ items: filteredAds.slice(0, limit).map((ad) => sanitizePublicAd(ad, req)) });

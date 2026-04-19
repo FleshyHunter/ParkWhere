@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import userService from '../services/userService';
 import PageHeader from '../components/PageHeader';
+import PlacesSearchBar from '../components/PlacesSearchBar';
 import { calculateDistanceKm, formatDistance, toFiniteNumber } from '../utils/geo';
+import { persistAdTargetLocation } from '../utils/adTargetLocation';
+import { searchSingaporeLocations } from '../utils/placesAutocomplete';
 import {
   carAvailabilityBadgeClass,
   formatCarLotsCompact,
@@ -12,8 +15,6 @@ import {
 
 const NEARBY_MAX_CARDS = 8;
 const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
-const AD_TARGET_LOCATION_STORAGE_KEY = 'parkwhere-ad-target-location';
-const AD_TARGET_LOCATION_EVENT_NAME = 'parkwhere:location-updated';
 // Progressive-render settings for the A–Z table: show the first chunk right
 // away, then fill in the rest during browser idle time so the page feels
 // instant even with ~2000 rows.
@@ -41,29 +42,6 @@ const COLUMN_HEADER_STYLE = {
   zIndex: 2,
   boxShadow: STICKY_BORDER_SHADOW,
 };
-
-function persistAdTargetLocation(nextLocation) {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return;
-  }
-
-  const lat = Number(nextLocation?.lat);
-  const lng = Number(nextLocation?.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-    return;
-  }
-
-  const payload = {
-    lat,
-    lng,
-    label: nextLocation?.label || null,
-    source: nextLocation?.source || 'browse',
-    updatedAt: Date.now(),
-  };
-
-  window.localStorage.setItem(AD_TARGET_LOCATION_STORAGE_KEY, JSON.stringify(payload));
-  window.dispatchEvent(new CustomEvent(AD_TARGET_LOCATION_EVENT_NAME, { detail: payload }));
-}
 
 function matchesAvailabilityFilter(item, value) {
   if (value === 'ALL') return true;
@@ -258,36 +236,65 @@ function BrowsePage() {
     });
   }, [data.items, availabilityFilter, normalizedQuery]);
 
-  useEffect(() => {
-    const searchQuery = query.trim();
-    if (searchQuery.length < 2) {
+  const handleBrowseLocationSelected = useCallback((location) => {
+    if (!location) {
       return;
     }
 
-    const firstMatchedLocation = filteredItems.find((item) => {
-      const lat = toFiniteNumber(item?.latitude);
-      const lng = toFiniteNumber(item?.longitude);
-      return lat !== null && lng !== null;
-    });
-
-    if (!firstMatchedLocation) {
+    const label = String(location.label || location.name || 'Selected location').trim();
+    if (!label) {
       return;
     }
 
-    const targetKey = `${firstMatchedLocation.source || ''}-${firstMatchedLocation.code || ''}-${String(firstMatchedLocation.title || '').trim()}`;
-    if (lastBrowseAdTargetRef.current === targetKey) {
-      return;
-    }
-
+    const targetKey = `${location.lat.toFixed(5)},${location.lng.toFixed(5)}:${label.toLowerCase()}`;
     lastBrowseAdTargetRef.current = targetKey;
 
     persistAdTargetLocation({
-      lat: firstMatchedLocation.latitude,
-      lng: firstMatchedLocation.longitude,
-      label: firstMatchedLocation.title || firstMatchedLocation.area || searchQuery,
+      lat: location.lat,
+      lng: location.lng,
+      label,
       source: 'browse-search',
     });
-  }, [filteredItems, query]);
+  }, []);
+
+  useEffect(() => {
+    const searchQuery = query.trim();
+    if (searchQuery.length < 2) {
+      return undefined;
+    }
+
+    let isCancelled = false;
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const matchedLocations = await searchSingaporeLocations(searchQuery, { limit: 1 });
+        const firstMatchedLocation = matchedLocations[0];
+        if (!firstMatchedLocation || isCancelled) {
+          return;
+        }
+
+        const targetKey = `${firstMatchedLocation.lat.toFixed(5)},${firstMatchedLocation.lng.toFixed(5)}:${searchQuery.toLowerCase()}`;
+        if (lastBrowseAdTargetRef.current === targetKey) {
+          return;
+        }
+
+        lastBrowseAdTargetRef.current = targetKey;
+
+        persistAdTargetLocation({
+          lat: firstMatchedLocation.lat,
+          lng: firstMatchedLocation.lng,
+          label: firstMatchedLocation.label || searchQuery,
+          source: 'browse-search',
+        });
+      } catch {
+        // Silent fail so filtering still works even if external geocode is unavailable.
+      }
+    }, 300);
+
+    return () => {
+      isCancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [query]);
 
   useEffect(() => {
     if (!userLocation) {
@@ -367,16 +374,15 @@ function BrowsePage() {
 
       <div className="bg-white pb-2 mb-3">
         <div className="d-flex align-items-center gap-2 mb-4">
-          <div className="input-group input-group-sm flex-grow-1">
-            <span className="input-group-text bg-white">
-              <i className="bi bi-search" />
-            </span>
-            <input
-              type="text"
-              className="form-control"
-              placeholder="Search by name, address, or area"
+          <div className="flex-grow-1">
+            <PlacesSearchBar
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={setQuery}
+              onLocationSelected={handleBrowseLocationSelected}
+              placeholder="Search by place, name, address, or area"
+              source="browse-search"
+              disabled={loading}
+              inputClassName="form-control form-control-sm rounded-3 pe-5"
             />
           </div>
           <button
