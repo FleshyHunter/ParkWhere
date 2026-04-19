@@ -1,0 +1,20 @@
+<span class="eyebrow">Server Status</span>
+<h1><%= title %></h1>
+<p>The Express server is responding and the server-rendered page pipeline is working.</p>
+
+<div class="grid">
+    <article class="card">
+        <span class="label">Status</span>
+        <div class="value"><%= serverStatus %></div>
+    </article>
+    <article class="card">
+        <span class="label">Checked At</span>
+        <div class="value"><%= startedAt %></div>
+    </article>
+    <article class="card">
+        <span class="label">API Base Path</span>
+        <div class="value"><a href="<%= apiBasePath %>"><%= apiBasePath %></a></div>
+    </article>
+</div>
+
+<p class="footer">If you can see this page at the server root, the Node/Express process is running.</p>

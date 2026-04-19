@@ -50,7 +50,7 @@ const { startEVChargingSyncJobs } = require('./handlers/api_ev_charging.handlers
 
 if (require.main === module) {
     app.listen(port, () => {
-        console.log(`Example app listening at http://localhost:${port}`);
+        console.log(`Example app listening at ${process.env.URL}`);
     });
 }
 
@@ -128,9 +128,14 @@ app.use(cookieParser());
 // Built-in middleware for parsing URL-encoded form data
 app.use(express.urlencoded({ extended: true })); // 'extended: true' allows for rich objects and arrays
 
-// app.get("/", (req, res) => { 
-//     res.render("index");
-// });
+app.get('/', (req, res) => {
+    res.render('index', {
+        title: 'Server Running',
+        serverStatus: 'Online',
+        startedAt: new Date().toISOString(),
+        apiBasePath: '/api'
+    });
+});
 
 const apiUserRoutes = require('./routes/api_user.routes');
 const apiAdminUserRoutes = require('./routes/api_admin_user.routes');
