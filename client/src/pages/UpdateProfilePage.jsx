@@ -42,6 +42,7 @@ function UpdateProfilePage({ onAddMessage }) {
 	const navigate = useNavigate();
 	const [formData, setFormData] = useState(initialFormData);
 	const [userProfile, setUserProfile] = useState(null);
+	const [isLoadingProfile, setIsLoadingProfile] = useState(true);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isSendingVerification, setIsSendingVerification] = useState(false);
 	const [mappedDevices, setMappedDevices] = useState([]);
@@ -73,6 +74,7 @@ function UpdateProfilePage({ onAddMessage }) {
 
 		const loadUserProfile = async () => {
 			try {
+				setIsLoadingProfile(true);
 				let profileResult = null;
 
 				if (!authTokenStore.hasAuthSession()) {
@@ -124,6 +126,10 @@ function UpdateProfilePage({ onAddMessage }) {
 					title: 'Unable to load profile',
 					content: err instanceof Error ? err.message : 'Unable to retrieve your profile details right now.',
 				});
+			} finally {
+				if (isActive) {
+					setIsLoadingProfile(false);
+				}
 			}
 		};
 
@@ -288,6 +294,31 @@ function UpdateProfilePage({ onAddMessage }) {
 		},
 	};
 	const resolvedAccountStatus = accountStatusMeta[normalizedAccountStatus] || accountStatusMeta.Activated;
+
+	if (isLoadingProfile && !userProfile) {
+		return (
+			<>
+				<BrowserTitle title="Profile" />
+				<main className="py-4">
+					<div className="container">
+						<PageHeader
+							title="Profile"
+							subtitle="Manage your name, email address and password."
+							className="mb-4"
+						/>
+						<div className="card border-0 shadow-sm">
+							<div className="card-body py-5 text-center">
+								<div className="spinner-border text-primary" role="status">
+									<span className="visually-hidden">Loading...</span>
+								</div>
+								<p className="mt-3 mb-0 text-muted">Loading your profile...</p>
+							</div>
+						</div>
+					</div>
+				</main>
+			</>
+		);
+	}
 
 	return (
 		<>
