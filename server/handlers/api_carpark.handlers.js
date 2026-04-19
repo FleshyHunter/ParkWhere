@@ -419,7 +419,12 @@ function startLTACarparkSyncJob() {
     // Run once immediately so cachedCarparkData isn't empty on first request
     getLTALiveCarparkAvailability();
 
-    cron.schedule('* * * * *', getLTALiveCarparkAvailability);
+    // Only schedule the recurring cron in long-running server environments.
+    // On Vercel serverless, cron jobs are never executed and cause
+    // "missed execution" warnings, so we skip scheduling there.
+    if (!process.env.VERCEL) {
+        cron.schedule('* * * * *', getLTALiveCarparkAvailability);
+    }
 }
 
 const getLTALiveCarparkAvailabilityHandler = async (req, res) => {
