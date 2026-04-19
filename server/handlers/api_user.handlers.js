@@ -39,6 +39,8 @@ function buildUserResponse(userDoc) {
         email: userDoc.email,
         role: userDoc.role,
         status: userDoc.status,
+        companyName: userDoc.companyName || null,
+        companyDescription: userDoc.companyDescription || null,
         pendingEmail: userDoc.pendingEmail || null,
     };
 }
@@ -64,6 +66,12 @@ const loginHandlerJSON = async (req, res) => {
 
         if (user.status === 'Deactivated') {
             return res.status(403).json({ errors: ['Account is deactivated.'] });
+        }
+
+        if (String(user.role || '').toLowerCase() === 'business' && String(user.status || '') !== 'Activated') {
+            return res.status(403).json({
+                errors: ['Business account is pending admin approval. Please wait for approval before logging in.'],
+            });
         }
 
         const token = generateAuthToken(user);
@@ -189,18 +197,35 @@ const resetPasswordPOSTHandlerJSON = async (req, res) => {
 
 const createUserHandlerJSON = async (req, res) => {
     try {
-        const { name, email, password, confirmPassword } = req.body;
+        const { name, email, password, confirmPassword, role, companyName, companyDescription } = req.body;
+        const normalizedRole = String(role || 'user').trim().toLowerCase();
         const userData = {
             name: typeof name === 'string' ? name.trim() : name,
             email: typeof email === 'string' ? email.toLowerCase() : email,
-            role: 'user',
+            role: ['user', 'business'].includes(normalizedRole) ? normalizedRole : 'user',
             status: 'Unverified',
+            companyName: typeof companyName === 'string' ? companyName.trim() : '',
+            companyDescription: typeof companyDescription === 'string' ? companyDescription.trim() : '',
             password,
             confirmPassword,
         };
 
         const errors = validateUserFields(userData);
         errors.push(...validatePassword(password, confirmPassword));
+
+        if (normalizedRole && !['user', 'business'].includes(normalizedRole)) {
+            errors.push('Only user and business registrations are allowed.');
+        }
+
+        if (userData.role === 'business') {
+            if (!userData.companyName) {
+                errors.push('Company name is required for business accounts.');
+            }
+
+            if (!userData.companyDescription) {
+                errors.push('Company description is required for business accounts.');
+            }
+        }
 
         if (errors.length > 0) {
             return res.status(400).json({ errors });
@@ -218,6 +243,8 @@ const createUserHandlerJSON = async (req, res) => {
             password: hashedPassword,
             role: userData.role,
             status: userData.status,
+            companyName: userData.role === 'business' ? userData.companyName : null,
+            companyDescription: userData.role === 'business' ? userData.companyDescription : null,
         });
 
         const verifyEmailToken = generateVerifyEmailToken(user);
@@ -353,6 +380,12 @@ const verifyEmailHandlerJSON = async (req, res) => {
 
         if (String(user.status || '') === 'Activated') {
             return res.status(200).json({ messages: ['Email is already verified.'] });
+        }
+
+        if (String(user.role || '').toLowerCase() === 'business') {
+            return res.status(200).json({
+                messages: ['Email has been verified successfully. Your business account is pending admin approval.'],
+            });
         }
 
         user.status = 'Activated';

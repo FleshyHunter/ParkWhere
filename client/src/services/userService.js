@@ -335,6 +335,25 @@ const userService = {
     return result.data;
   },
 
+  sendArrivalReviewPrompt: async ({ source, code, title, endpoint } = {}) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/notifications/review-arrival`,
+      method: 'POST',
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+      payload: {
+        source,
+        code,
+        title,
+        endpoint,
+      },
+    });
+
+    return result.data;
+  },
+
   savePushSubscription: async (subscription) => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/push-subscription`,

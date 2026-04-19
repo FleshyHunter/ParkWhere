@@ -71,6 +71,10 @@ function getMappedDeviceTitle(device) {
 	return 'Mapped device';
 }
 
+function isBusinessPendingApproval(user) {
+	return String(user?.role || '').toLowerCase() === 'business' && String(user?.status || '') === 'Unverified';
+}
+
 function AdminUserList() {
 	const navigate = useNavigate();
 	const [searchParams, setSearchParams] = useSearchParams();
@@ -100,6 +104,7 @@ function AdminUserList() {
 	const [isSendingNotification, setIsSendingNotification] = useState(false);
 	const [notificationResult, setNotificationResult] = useState(null);
 	const [deletingId, setDeletingId] = useState(null);
+	const [approvingUserId, setApprovingUserId] = useState(null);
 	const [searchInput, setSearchInput] = useState('');
 	const [limitInput, setLimitInput] = useState(String(DEFAULT_LIMIT));
 
@@ -186,6 +191,43 @@ function AdminUserList() {
 			setError(err.message);
 		} finally {
 			setDeletingId(null);
+		}
+	};
+
+	const handleApproveBusinessAccount = async (user) => {
+		if (!user?._id || approvingUserId) {
+			return;
+		}
+
+		if (!isBusinessPendingApproval(user)) {
+			return;
+		}
+
+		const companyLabel = user.companyName ? ` for ${user.companyName}` : '';
+		if (!window.confirm(`Approve business account${companyLabel}?`)) {
+			return;
+		}
+
+		try {
+			setApprovingUserId(user._id);
+			setError(null);
+			await userService.updateUser(user._id, { status: 'Activated' });
+
+			setUsers((currentUsers) => currentUsers.map((entry) => (
+				entry._id === user._id ? { ...entry, status: 'Activated' } : entry
+			)));
+
+			setSelectedUser((currentSelectedUser) => (
+				currentSelectedUser && currentSelectedUser._id === user._id
+					? { ...currentSelectedUser, status: 'Activated' }
+					: currentSelectedUser
+			));
+
+			fetchUsers();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : 'Unable to approve business account.');
+		} finally {
+			setApprovingUserId(null);
 		}
 	};
 
@@ -523,6 +565,8 @@ function AdminUserList() {
 							{users.map((user) => {
 								const statusMeta = STATUS_META[user.status] || STATUS_META.Activated;
 								const roleMeta = ROLE_META[user.role] || { badgeClass: 'bg-secondary', label: user.role };
+								const isBusinessAccount = String(user?.role || '').toLowerCase() === 'business';
+								const canApproveBusiness = isBusinessPendingApproval(user);
 
 								return (
 									<div key={user._id} className="col-12 user-card">
@@ -607,11 +651,29 @@ function AdminUserList() {
 																<i className="bi bi-pencil me-1"></i>
 																Edit
 															</button>
+															{isBusinessAccount && (
+																<button
+																	type="button"
+																	className="btn btn-outline-success"
+																	onClick={() => handleApproveBusinessAccount(user)}
+																	disabled={!canApproveBusiness || approvingUserId === user._id}
+																	title={canApproveBusiness ? 'Approve this pending business account' : 'Only pending business accounts can be approved'}
+																>
+																	{approvingUserId === user._id ? (
+																		<span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+																	) : (
+																		<>
+																			<i className="bi bi-check2-circle me-1"></i>
+																			Approve
+																		</>
+																	)}
+																</button>
+															)}
 															<button
 																type="button"
 																className="btn btn-outline-danger"
 																onClick={() => handleDelete(user._id)}
-																disabled={deletingId === user._id}
+																disabled={deletingId === user._id || approvingUserId === user._id}
 															>
 																{deletingId === user._id ? (
 																	<span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
@@ -720,6 +782,16 @@ function AdminUserList() {
 												{(STATUS_META[selectedUser.status] || STATUS_META.Activated).label}
 											</span>
 										</dd>
+
+										{String(selectedUser.role || '').toLowerCase() === 'business' && (
+											<>
+												<dt className="col-sm-4">Company Name</dt>
+												<dd className="col-sm-8">{selectedUser.companyName || 'N/A'}</dd>
+
+												<dt className="col-sm-4">Company Description</dt>
+												<dd className="col-sm-8">{selectedUser.companyDescription || 'N/A'}</dd>
+											</>
+										)}
 
 										<dt className="col-sm-4">User ID</dt>
 										<dd className="col-sm-8"><code>{selectedUser._id}</code></dd>
@@ -846,6 +918,25 @@ function AdminUserList() {
 									</div>
 								</div>
 								<div className="modal-footer">
+									{String(selectedUser?.role || '').toLowerCase() === 'business' && (
+										<button
+											type="button"
+											className="btn btn-success"
+											onClick={() => handleApproveBusinessAccount(selectedUser)}
+											disabled={!isBusinessPendingApproval(selectedUser) || approvingUserId === selectedUser._id}
+										>
+											{approvingUserId === selectedUser._id ? (
+												<>
+													<span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+													Approving...
+												</>
+											) : (
+												<>
+													<i className="bi bi-check2-circle me-1"></i>Approve
+												</>
+											)}
+										</button>
+									)}
 									<button
 										type="button"
 										className="btn btn-outline-warning"

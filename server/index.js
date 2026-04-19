@@ -47,6 +47,7 @@ const {
     syncCarparkRatesData
 } = require('./models/createInitialData');
 const { startEVChargingSyncJobs } = require('./handlers/api_ev_charging.handlers');
+const { startAdExpiryReminderJob } = require('./handlers/api_admin_ad.handlers');
 
 app.listen(port, () => {
     console.log(`Example app listening at http://localhost:${port}`);
@@ -78,6 +79,7 @@ async function initializeSeedData() {
     });
 
     startEVChargingSyncJobs();
+    startAdExpiryReminderJob();
 }
 
 // Configure CORS to allow requests from the frontend

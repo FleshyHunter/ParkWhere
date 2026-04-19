@@ -96,6 +96,10 @@ async function ensureApiBusinessAuthenticated(req, res, next) {
                 return res.status(403).json({ message: 'Forbidden' });
             }
 
+            if (String(req.user.status || '') !== 'Activated') {
+                return res.status(403).json({ message: 'Business account is pending admin approval.' });
+            }
+
             return next();
         });
     } catch (error) {
