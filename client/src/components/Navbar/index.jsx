@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { PUSH_NOTIFICATION_EVENT_NAME, USER_LOGIN_EVENT_NAME, OPEN_LOGIN_MODAL_EVENT_NAME } from '../PushNotifications';
@@ -116,11 +116,66 @@ function NavbarDropdown({ label, menuKey, items, actionItems = [], openMenuKey, 
 	);
 }
 
+function MobileNavbarSection({ heading, sectionId, items, actionItems = [], onNavigate }) {
+	if (items.length === 0 && actionItems.length === 0) {
+		return null;
+	}
+
+	return (
+		<div className="accordion-item border-0 border-bottom rounded-0">
+			<h2 className="accordion-header" id={`${sectionId}-heading`}>
+				<button
+					className="accordion-button collapsed px-0"
+					type="button"
+					data-bs-toggle="collapse"
+					data-bs-target={`#${sectionId}-collapse`}
+					aria-expanded="false"
+					aria-controls={`${sectionId}-collapse`}
+				>
+					{heading}
+				</button>
+			</h2>
+			<div
+				id={`${sectionId}-collapse`}
+				className="accordion-collapse collapse"
+				aria-labelledby={`${sectionId}-heading`}
+			>
+				<div className="accordion-body px-0 pb-2 pt-1">
+					<div className="nav flex-column gap-1">
+						{items.map((item) => (
+							<NavLink
+								key={item.to}
+								className="nav-link px-0"
+								to={item.to}
+								onClick={onNavigate}
+							>
+								{item.label}
+							</NavLink>
+						))}
+						{actionItems.map((item) => (
+							<button
+								key={item.key}
+								type="button"
+								className="btn btn-link nav-link px-0 text-start"
+								onClick={item.onClick}
+								disabled={item.disabled}
+							>
+								{item.label}
+							</button>
+						))}
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
+
 function Navbar({ onAddMessage }) {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const loginButtonRef = useRef(null);
 	const loginModalRef = useRef(null);
+	const mobileMenuRef = useRef(null);
 	const carparkMenuRef = useRef(null);
 	const accountMenuRef = useRef(null);
 	const adminMenuRef = useRef(null);
@@ -136,39 +191,9 @@ function Navbar({ onAddMessage }) {
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 	const [loginErrorMessage, setLoginErrorMessage] = useState('');
 
-	const closeNavbarMenus = () => {
+	const closeNavbarMenus = useCallback(() => {
 		setOpenMenuKey(null);
-		const collapseElement = navbarCollapseRef.current;
-		if (!collapseElement) {
-			setIsNavExpanded(false);
-			return;
-		}
-
-		const collapseInstance = bootstrap.Collapse.getOrCreateInstance(collapseElement, { toggle: false });
-		collapseInstance.hide();
-	};
-
-	useEffect(() => {
-		const collapseElement = navbarCollapseRef.current;
-		if (!collapseElement) {
-			return undefined;
-		}
-
-		const collapseInstance = bootstrap.Collapse.getOrCreateInstance(collapseElement, { toggle: false });
-
-		const handleShown = () => setIsNavExpanded(true);
-		const handleHidden = () => setIsNavExpanded(false);
-
-		collapseElement.addEventListener('shown.bs.collapse', handleShown);
-		collapseElement.addEventListener('hidden.bs.collapse', handleHidden);
-
-		setIsNavExpanded(collapseElement.classList.contains('show'));
-
-		return () => {
-			collapseElement.removeEventListener('shown.bs.collapse', handleShown);
-			collapseElement.removeEventListener('hidden.bs.collapse', handleHidden);
-			collapseInstance.dispose();
-		};
+		setIsNavExpanded(false);
 	}, []);
 
 	useEffect(() => {
@@ -260,19 +285,9 @@ function Navbar({ onAddMessage }) {
 
 	useEffect(() => {
 		closeNavbarMenus();
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [location.pathname, location.search]);
+	}, [location.pathname, location.search, closeNavbarMenus]);
 
-	useEffect(() => {
-		const handleOpenLoginModal = () => openLoginModal();
-		window.addEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
-		return () => {
-			window.removeEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
-		};
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
-
-	const openLoginModal = () => {
+	const openLoginModal = useCallback(() => {
 		const element = loginModalRef.current;
 		if (!element) {
 			return;
@@ -282,7 +297,29 @@ function Navbar({ onAddMessage }) {
 
 		const modal = bootstrap.Modal.getOrCreateInstance(element);
 		modal.show();
-	};
+	}, []);
+
+	useEffect(() => {
+		const handleOpenLoginModal = () => openLoginModal();
+		window.addEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
+		return () => {
+			window.removeEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
+		};
+	}, [openLoginModal]);
+
+	const closeMobileMenu = useCallback(() => {
+		const element = mobileMenuRef.current;
+		if (!element) {
+			return;
+		}
+
+		const offcanvas = bootstrap.Offcanvas.getInstance(element);
+		offcanvas?.hide();
+	}, []);
+
+	const handleNavbarToggle = useCallback(() => {
+		setIsNavExpanded((currentValue) => !currentValue);
+	}, []);
 
 	const getNavClassName = ({ isActive }) => `nav-link px-2${isActive ? ' link-dark' : ''}`;
 
@@ -316,6 +353,16 @@ function Navbar({ onAddMessage }) {
 		}
 
 		navigate('/createuser');
+	};
+
+	const handleMobileLoginClick = () => {
+		closeMobileMenu();
+		openLoginModal();
+	};
+
+	const handleMobileLogout = () => {
+		closeMobileMenu();
+		handleLogout();
 	};
 
 	const handleSubmit = async (event) => {
@@ -389,27 +436,100 @@ function Navbar({ onAddMessage }) {
 		}]
 		: [];
 
-	const handleNavbarToggle = () => {
-		setOpenMenuKey(null);
-
-		const collapseElement = navbarCollapseRef.current;
-		if (!collapseElement) {
-			setIsNavExpanded((current) => !current);
-			return;
-		}
-
-		const collapseInstance = bootstrap.Collapse.getOrCreateInstance(collapseElement, { toggle: false });
-		if (collapseElement.classList.contains('show')) {
-			collapseInstance.hide();
-			return;
-		}
-
-		collapseInstance.show();
-	};
+	const mobileAccountActionItems = isAuthenticated
+		? [{
+			key: 'logout',
+			label: isLoggingOut ? 'Logging out...' : 'Logout',
+			onClick: handleMobileLogout,
+			disabled: isLoggingOut,
+		}]
+		: [];
 
 	return (
 		<>
-			<nav className="navbar navbar-expand-lg py-4">
+			<nav className="navbar py-3 d-lg-none">
+				<div className="container-fluid px-0">
+					<NavLink className="navbar-brand fw-bold d-inline-flex align-items-center gap-2" to="/">
+						<img src={parkWhereLogo} alt="ParkWhere logo" width="34" height="34" className="rounded" />
+						<span>ParkWhere</span>
+					</NavLink>
+					<button
+						className="navbar-toggler border-0 shadow-none px-0"
+						type="button"
+						data-bs-toggle="offcanvas"
+						data-bs-target="#mobileNavbar"
+						aria-controls="mobileNavbar"
+						aria-label="Open navigation"
+					>
+						<span className="navbar-toggler-icon"></span>
+					</button>
+				</div>
+			</nav>
+
+			<div className="offcanvas offcanvas-end d-lg-none" tabIndex="-1" id="mobileNavbar" aria-labelledby="mobileNavbarLabel" ref={mobileMenuRef}>
+				<div className="offcanvas-header border-bottom">
+					<div className="d-flex align-items-center gap-2">
+						<img src={parkWhereLogo} alt="ParkWhere logo" width="34" height="34" className="rounded" />
+						<h5 className="offcanvas-title mb-0" id="mobileNavbarLabel">ParkWhere</h5>
+					</div>
+					<button type="button" className="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+				</div>
+				<div className="offcanvas-body d-flex flex-column">
+					<div className="nav flex-column gap-2 pb-3 border-bottom">
+						<NavLink className="nav-link px-0" to="/" onClick={closeMobileMenu}>Home</NavLink>
+						{!isAuthenticated && (
+							<>
+								<button type="button" className="btn btn-link nav-link px-0 text-start" onClick={handleMobileLoginClick}>Login</button>
+							</>
+						)}
+						{isAuthenticated && isBusiness && (
+							<NavLink className="nav-link px-0" to="/business/dashboard" onClick={closeMobileMenu}>Business Ads</NavLink>
+						)}
+					</div>
+
+					<div className="accordion accordion-flush" id="mobileNavbarSections">
+						<MobileNavbarSection
+							heading="Carparks"
+							sectionId="mobile-carparks"
+							items={CARPARK_MENU_ITEMS}
+							onNavigate={closeMobileMenu}
+						/>
+						<MobileNavbarSection
+							heading="Explore"
+							sectionId="mobile-explore"
+							items={API_MENU_ITEMS}
+							onNavigate={closeMobileMenu}
+						/>
+						{!isAuthenticated && (
+							<MobileNavbarSection
+								heading="Account"
+								sectionId="mobile-account-public"
+								items={PUBLIC_ACCOUNT_MENU_ITEMS}
+								onNavigate={closeMobileMenu}
+							/>
+						)}
+						{isAuthenticated && (
+							<MobileNavbarSection
+								heading="Account"
+								sectionId="mobile-account-authenticated"
+								items={AUTHENTICATED_ACCOUNT_MENU_ITEMS}
+								actionItems={mobileAccountActionItems}
+								onNavigate={closeMobileMenu}
+							/>
+						)}
+						{isAuthenticated && isAdmin && (
+							<MobileNavbarSection
+								heading="Admin"
+								sectionId="mobile-admin"
+								items={ADMIN_MENU_ITEMS}
+								onNavigate={closeMobileMenu}
+							/>
+						)}
+					</div>
+				</div>
+			</div>
+
+			<nav className="navbar navbar-expand-lg py-4 d-none d-lg-flex">
 				<NavLink className="navbar-brand fw-bold d-inline-flex align-items-center gap-2" to="/">
 					<img src={parkWhereLogo} alt="ParkWhere logo" width="34" height="34" className="rounded" />
 					<span>ParkWhere</span>
