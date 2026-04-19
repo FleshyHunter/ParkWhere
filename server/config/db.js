@@ -28,10 +28,8 @@ const connectDB = async () => {
     if (mongoose.connection.readyState === 2 && connectPromise) {
         return connectPromise;
     }
-
-    // const connectionString = `mongodb+srv://${process.env.MONGODB_USERNAME}:${process.env.MONGODB_PASSWORD}@${process.env.MONGODB_CLUSTERNAME}.mongodb.net/${process.env.MONGODB_DBNAME}`;
-    const connectionString = `mongodb://${process.env.MONGODB_USERNAME}:${process.env.MONGODB_PASSWORD}@ac-sduruku-shard-00-00.vqgshjs.mongodb.net:27017,ac-sduruku-shard-00-01.vqgshjs.mongodb.net:27017,ac-sduruku-shard-00-02.vqgshjs.mongodb.net:27017/${process.env.MONGODB_DBNAME}?ssl=true&replicaSet=atlas-73qbfp-shard-0&authSource=admin&appName=CarparkDevCluster`;
-    console.log('Attempting to connect to MongoDB');
+    const connectionString = `${process.env.MONGODB_URI}/${process.env.MONGODB_DBNAME}`;
+    console.log(`Attempting to connect to MongoDB at ${connectionString}`);
     dbStatus.state = 'connecting';
     dbStatus.lastError = null;
 
