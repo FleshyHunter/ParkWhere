@@ -139,20 +139,24 @@ self.addEventListener('notificationclick', (event) => {
     destinationUrl.searchParams.set('notificationReadId', notificationId);
   }
 
+  const destination = destinationUrl.href;
+
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if ('focus' in client) {
-          client.navigate(destinationUrl.href);
-          return client.focus();
-        }
+      // Prefer an existing tab already showing the destination URL.
+      const exactMatch = clients.find((c) => c.url === destination);
+      if (exactMatch) {
+        return exactMatch.focus();
       }
 
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(destinationUrl.href);
+      // Otherwise navigate any visible tab to the destination.
+      const anyTab = clients.find((c) => 'navigate' in c);
+      if (anyTab) {
+        return anyTab.navigate(destination).then((navigated) => navigated?.focus());
       }
 
-      return undefined;
+      // No open tab — open a new window.
+      return self.clients.openWindow(destination);
     }),
   );
 });

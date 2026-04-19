@@ -901,6 +901,7 @@ function CarparkDetailsPage() {
   const [verificationNotice, setVerificationNotice] = useState(null);
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
   const [reviewToDelete, setReviewToDelete] = useState(null);
+  const [pendingAutoOpenReview, setPendingAutoOpenReview] = useState(false);
   const currentUserId = authTokenStore.getAuthUserId();
   const [hasAuthSession, setHasAuthSession] = useState(() => authTokenStore.hasAuthSession());
 
@@ -973,8 +974,12 @@ function CarparkDetailsPage() {
 
   // If the user arrived via the arrival push notification, auto-open the
   // review form once the carpark data has finished loading.
+  // We cannot open the modal directly here because ReviewFormModal is
+  // conditionally rendered — it only enters the DOM once canWriteReviews is
+  // true. So we run the auth check here, set a pending flag when it passes,
+  // and let the effect below open the modal after React re-renders.
   useEffect(() => {
-    if (loading || !item) {
+    if (loading || !item || pendingAutoOpenReview) {
       return;
     }
 
@@ -984,12 +989,26 @@ function CarparkDetailsPage() {
     }
 
     ensureCanWriteReview().then((canWrite) => {
-      if (!canWrite) return;
-      setEditingReview(null);
-      openReviewFormModal();
+      if (canWrite) {
+        setPendingAutoOpenReview(true);
+      }
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, item]);
+
+  // Once canWriteReviews flips to true the ReviewFormModal element is in the
+  // DOM. If there is a pending auto-open request, show the modal now.
+  useEffect(() => {
+    if (!pendingAutoOpenReview || !canWriteReviews) {
+      return;
+    }
+    setPendingAutoOpenReview(false);
+    setEditingReview(null);
+    openReviewFormModal();
+  // openReviewFormModal is a stable inline function; canWriteReviews and
+  // pendingAutoOpenReview are the only reactive values that matter here.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAutoOpenReview, canWriteReviews]);
 
   const openReviewFormModal = () => {
     const modalEl = document.getElementById('ReviewFormModal');
