@@ -671,22 +671,7 @@ function AdminUserList() {
 															>
 																<i className="bi bi-pencil"></i>
 															</button>
-															{isBusinessAccount && (
-																<button
-																	type="button"
-																	className="btn btn-outline-success"
-																	onClick={() => handleApproveBusinessAccount(user)}
-																	disabled={!canApproveBusiness || approvingUserId === user._id}
-																	title={canApproveBusiness ? 'Approve this pending business account' : 'Only pending business accounts can be approved'}
-																	aria-label="Approve business account"
-																>
-																	{approvingUserId === user._id ? (
-																		<span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-																	) : (
-																		<i className="bi bi-check2-circle"></i>
-																	)}
-																</button>
-															)}
+							
 															<button
 																type="button"
 																className="btn btn-outline-danger"
