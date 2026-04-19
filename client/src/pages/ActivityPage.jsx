@@ -10,7 +10,7 @@ const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 200;
 
 const REVIEW_SOURCE_META = {
-	hdb: { badgeClass: 'bg-success', label: 'HDB' },
+	hdb: { badgeClass: 'bg-danger', label: 'HDB' },
 	lta: { badgeClass: 'bg-primary', label: 'LTA' },
 	ura: { badgeClass: 'bg-dark', label: 'URA' },
 };

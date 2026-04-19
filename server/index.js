@@ -2,23 +2,23 @@ require('dotenv').config({ path: '../.env' });
 
 const { configureWebPush } = require('./config/webPush');
 
-const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'VITE_API_URL', 'VITE_WEB_PUSH_PUBLIC_KEY', 'WEB_PUSH_PRIVATE_KEY', 'WEB_PUSH_SUBJECT', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'GOOGLE_PLACES_KEY', 'URA_DATA_SERVICE_API_KEY', 'JWT_SECRET', 'GMAIL_ADDRESS', 'GMAIL_PASSWORD'];
+// const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'VITE_API_URL', 'VITE_WEB_PUSH_PUBLIC_KEY', 'WEB_PUSH_PRIVATE_KEY', 'WEB_PUSH_SUBJECT', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'GOOGLE_PLACES_KEY', 'URA_DATA_SERVICE_API_KEY', 'JWT_SECRET', 'GMAIL_ADDRESS', 'GMAIL_PASSWORD'];
 
-try {
-    let missingEnvVars = [];
-    for (const varName of requiredEnvVars) {
-        if (!process.env[varName]) {
-            missingEnvVars.push(varName);
-        }
-    }
-    if (missingEnvVars.length != 0) {
-        throw new Error(`Missing required environment variable: ${missingEnvVars}. Please add it to your .env file or environment configuration.`);
-    }
-    console.log('All required environment variables are present and valid.');
-} catch (error) {
-    console.error(error.message);
-    process.exit(1);
-}
+// try {
+//     let missingEnvVars = [];
+//     for (const varName of requiredEnvVars) {
+//         if (!process.env[varName]) {
+//             missingEnvVars.push(varName);
+//         }
+//     }
+//     if (missingEnvVars.length != 0) {
+//         throw new Error(`Missing required environment variable: ${missingEnvVars}. Please add it to your .env file or environment configuration.`);
+//     }
+//     console.log('All required environment variables are present and valid.');
+// } catch (error) {
+//     console.error(error.message);
+//     process.exit(1);
+// }
 
 const webPushConfig = configureWebPush();
 if (webPushConfig.configured) {
@@ -38,6 +38,7 @@ const app = express();
 const port = 3000;
 
 const connectDB = require('./config/db');
+const { getDBStatus } = require('./config/db');
 const {
     ensureMockAdminAccount,
     ensureCarparkCsvData,
@@ -47,16 +48,46 @@ const {
     syncCarparkRatesData
 } = require('./models/createInitialData');
 const { startEVChargingSyncJobs } = require('./handlers/api_ev_charging.handlers');
+const { startAdExpiryReminderJob } = require('./handlers/api_admin_ad.handlers');
+
+let startupPromise = null;
+let startupCompleted = false;
 
 if (require.main === module) {
+    initializeSeedData().catch((error) => {
+        console.error('Failed to initialize seed data:', error.message);
+    });
+
     app.listen(port, () => {
         console.log(`Example app listening at ${process.env.URL}`);
     });
 }
 
-initializeSeedData().catch((error) => {
-    console.error('Failed to initialize seed data:', error.message);
-});
+function shouldRunHeavyStartupTasks() {
+    return !process.env.VERCEL;
+}
+
+async function ensureStartup() {
+    if (startupCompleted) {
+        return;
+    }
+
+    if (!startupPromise) {
+        startupPromise = initializeSeedData()
+            .then(() => {
+                startupCompleted = true;
+            })
+            .catch((error) => {
+                console.error('Failed to initialize seed data:', error.message);
+                throw error;
+            })
+            .finally(() => {
+                startupPromise = null;
+            });
+    }
+
+    return startupPromise;
+}
 
 async function initializeSeedData() {
     try {
@@ -64,6 +95,10 @@ async function initializeSeedData() {
     } catch (error) {
         console.error(`MongoDB unavailable at startup: ${error.message}`);
         console.error('Continuing without DB-backed seed sync. API server remains available.');
+        return;
+    }
+
+    if (!shouldRunHeavyStartupTasks()) {
         return;
     }
 
@@ -81,23 +116,42 @@ async function initializeSeedData() {
     });
 
     startEVChargingSyncJobs();
+    startAdExpiryReminderJob();
 }
 
 // Configure CORS to allow requests from the frontend
 const configuredFrontEndUrl = String(process.env.FRONT_END_URL || '').trim();
 const allowedOrigins = new Set(
-    [configuredFrontEndUrl, 'http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000']
+    [configuredFrontEndUrl, 'http://localhost:5173', 'http://localhost:3000']
+        .map((origin) => String(origin || '').trim())
         .filter(Boolean)
 );
 
+function isAllowedOrigin(origin) {
+    const normalizedOrigin = String(origin || '').trim();
+
+    if (!normalizedOrigin) {
+        return true;
+    }
+
+    if (allowedOrigins.has(normalizedOrigin) || /^http:\/\/localhost:\d+$/.test(normalizedOrigin)) {
+        return true;
+    }
+
+    if (/^https:\/\/[a-z0-9-]+-client\.vercel\.app$/i.test(normalizedOrigin)) {
+        return true;
+    }
+
+    if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalizedOrigin) && normalizedOrigin.includes('-client')) {
+        return true;
+    }
+
+    return false;
+}
+
 app.use(cors({
     origin: (origin, callback) => {
-        if (!origin) {
-            callback(null, true);
-            return;
-        }
-
-        if (allowedOrigins.has(origin) || /^http:\/\/localhost:\d+$/.test(origin)) {
+        if (isAllowedOrigin(origin)) {
             callback(null, true);
             return;
         }
@@ -128,12 +182,21 @@ app.use(cookieParser());
 // Built-in middleware for parsing URL-encoded form data
 app.use(express.urlencoded({ extended: true })); // 'extended: true' allows for rich objects and arrays
 
+app.use((req, res, next) => {
+    ensureStartup()
+        .then(() => next())
+        .catch(() => next());
+});
+
 app.get('/', (req, res) => {
+    const dbStatus = getDBStatus();
+
     res.render('index', {
         title: 'Server Running',
         serverStatus: 'Online',
         startedAt: new Date().toISOString(),
-        apiBasePath: '/api'
+        apiBasePath: '/api',
+        dbStatus,
     });
 });
 

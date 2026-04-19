@@ -93,6 +93,7 @@ function AdminAdModerationPage() {
   const [feedback, setFeedback] = useState({ type: '', message: '' });
   const [updatingId, setUpdatingId] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [rejectModal, setRejectModal] = useState({ ad: null, reason: '', issueRefund: true });
 
   const loadAds = async () => {
     try {
@@ -144,21 +145,38 @@ function AdminAdModerationPage() {
     }
   };
 
-  const handleReject = async (id) => {
-    const reason = window.prompt('Enter rejection reason for the business owner:');
-    if (!reason || !reason.trim()) {
+  const openRejectModal = (ad) => {
+    setRejectModal({
+      ad,
+      reason: '',
+      issueRefund: true,
+    });
+  };
+
+  const closeRejectModal = () => {
+    setRejectModal({ ad: null, reason: '', issueRefund: true });
+  };
+
+  const handleReject = async () => {
+    const ad = rejectModal.ad;
+    if (!ad) {
       return;
     }
 
-    const shouldRefund = window.confirm('Issue a Stripe refund if payment was already completed?');
+    const trimmedReason = rejectModal.reason.trim();
+    if (!trimmedReason) {
+      setFeedback({ type: 'warning', message: 'Please provide a rejection reason before submitting.' });
+      return;
+    }
 
     try {
-      setUpdatingId(id);
-      await adService.adminRejectAd(id, {
-        reason: reason.trim(),
-        issueRefund: shouldRefund,
+      setUpdatingId(ad.id);
+      await adService.adminRejectAd(ad.id, {
+        reason: trimmedReason,
+        issueRefund: rejectModal.issueRefund,
       });
-      setFeedback({ type: 'warning', message: shouldRefund ? 'Ad rejected and refund requested.' : 'Ad rejected.' });
+      setFeedback({ type: 'warning', message: rejectModal.issueRefund ? 'Ad rejected and refund requested.' : 'Ad rejected.' });
+      closeRejectModal();
       await loadAds();
     } catch (error) {
       setFeedback({ type: 'danger', message: error instanceof Error ? error.message : 'Failed to reject ad.' });
@@ -168,7 +186,8 @@ function AdminAdModerationPage() {
   };
 
   return (
-    <section className="py-4">
+    <>
+      <section className="py-4">
       <BrowserTitle title="Admin Ad Moderation" />
       <PageHeader
         title="Ad Moderation"
@@ -287,7 +306,7 @@ function AdminAdModerationPage() {
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-danger"
-                                onClick={() => handleReject(ad.id)}
+                                onClick={() => openRejectModal(ad)}
                                 disabled={updatingId === ad.id}
                               >
                                 Reject
@@ -308,7 +327,7 @@ function AdminAdModerationPage() {
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-danger"
-                                onClick={() => handleReject(ad.id)}
+                                onClick={() => openRejectModal(ad)}
                                 disabled={updatingId === ad.id}
                               >
                                 Reject
@@ -329,7 +348,7 @@ function AdminAdModerationPage() {
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-danger"
-                                onClick={() => handleReject(ad.id)}
+                                onClick={() => openRejectModal(ad)}
                                 disabled={updatingId === ad.id}
                               >
                                 Reject
@@ -362,7 +381,65 @@ function AdminAdModerationPage() {
           )}
         </div>
       </div>
-    </section>
+      </section>
+
+      {rejectModal.ad && (
+        <>
+          <div className="modal fade show d-block" tabIndex="-1" role="dialog" aria-modal="true">
+            <div className="modal-dialog modal-dialog-centered" role="document">
+              <div className="modal-content">
+                <div className="modal-header">
+                  <h5 className="modal-title">Reject Advertisement</h5>
+                  <button type="button" className="btn-close" onClick={closeRejectModal} aria-label="Close" disabled={updatingId === rejectModal.ad.id}></button>
+                </div>
+                <div className="modal-body">
+                  <p className="mb-2 small text-muted">
+                    Provide the rejection reason shown to the business account for <strong>{rejectModal.ad.title}</strong>.
+                  </p>
+                  <label className="form-label" htmlFor="rejectReason">Rejection reason</label>
+                  <textarea
+                    id="rejectReason"
+                    className="form-control"
+                    rows="4"
+                    placeholder="E.g. Inappropriate content, misleading claims, broken landing page URL, low-quality image."
+                    value={rejectModal.reason}
+                    onChange={(event) => setRejectModal((prev) => ({ ...prev, reason: event.target.value }))}
+                    disabled={updatingId === rejectModal.ad.id}
+                  />
+                  <div className="form-check mt-3">
+                    <input
+                      className="form-check-input"
+                      type="checkbox"
+                      id="issueRefund"
+                      checked={rejectModal.issueRefund}
+                      onChange={(event) => setRejectModal((prev) => ({ ...prev, issueRefund: event.target.checked }))}
+                      disabled={updatingId === rejectModal.ad.id}
+                    />
+                    <label className="form-check-label" htmlFor="issueRefund">
+                      Issue Stripe refund if payment was completed.
+                    </label>
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="button" className="btn btn-outline-secondary" onClick={closeRejectModal} disabled={updatingId === rejectModal.ad.id}>
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={handleReject}
+                    disabled={updatingId === rejectModal.ad.id || !rejectModal.reason.trim()}
+                  >
+                    {updatingId === rejectModal.ad.id ? 'Rejecting...' : 'Reject Advertisement'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="modal-backdrop fade show"></div>
+        </>
+      )}
+    </>
   );
 }
 

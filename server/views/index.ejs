@@ -8,12 +8,28 @@
         <div class="value"><%= serverStatus %></div>
     </article>
     <article class="card">
+        <span class="label">Database</span>
+        <div class="value"><%= dbStatus.state %></div>
+    </article>
+    <article class="card">
         <span class="label">Checked At</span>
         <div class="value"><%= startedAt %></div>
     </article>
     <article class="card">
         <span class="label">API Base Path</span>
         <div class="value"><a href="<%= apiBasePath %>"><%= apiBasePath %></a></div>
+    </article>
+    <article class="card">
+        <span class="label">Database Name</span>
+        <div class="value"><%= dbStatus.databaseName || 'Unavailable' %></div>
+    </article>
+    <article class="card">
+        <span class="label">Last Connected</span>
+        <div class="value"><%= dbStatus.lastConnectedAt || 'Not connected yet' %></div>
+    </article>
+    <article class="card">
+        <span class="label">Last Error</span>
+        <div class="value"><%= dbStatus.lastError || 'None' %></div>
     </article>
 </div>
 

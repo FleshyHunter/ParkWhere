@@ -4,10 +4,12 @@ const { validateEmail } = require('../middleware/validate');
 const { generateAuthToken } = require('../middleware/token');
 
 function buildAuthCookieOptions() {
+    const isProduction = process.env.NODE_ENV === 'production';
+
     return {
         httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
+        sameSite: isProduction ? 'none' : 'lax',
+        secure: isProduction,
         maxAge: 7 * 24 * 60 * 60 * 1000,
     };
 }
@@ -23,6 +25,8 @@ function sanitizeUser(userDoc) {
         email: userDoc.email,
         role: userDoc.role,
         status: userDoc.status,
+        companyName: userDoc.companyName || null,
+        companyDescription: userDoc.companyDescription || null,
     };
 }
 
@@ -47,6 +51,12 @@ const loginBusinessHandlerJSON = async (req, res) => {
 
         if (user.status === 'Deactivated') {
             return res.status(403).json({ errors: ['Account is deactivated.'] });
+        }
+
+        if (String(user.status || '') !== 'Activated') {
+            return res.status(403).json({
+                errors: ['Business account is pending admin approval. Please wait for approval before logging in.'],
+            });
         }
 
         const isPasswordValid = await bcrypt.compare(password, user.password);

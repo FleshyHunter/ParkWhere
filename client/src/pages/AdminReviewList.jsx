@@ -37,8 +37,8 @@ const SORTED_PROFANITY_TERMS = [...PROFANITY_DICTIONARY].sort((a, b) => b.length
 const REVIEW_SOURCE_META = {
   google: { badgeClass: 'bg-info text-dark', label: 'Google' },
   internal: { badgeClass: 'bg-secondary', label: 'Internal' },
-  hdb: { badgeClass: 'bg-primary', label: 'HDB' },
-  ura: { badgeClass: 'bg-warning text-dark', label: 'URA' },
+  hdb: { badgeClass: 'bg-danger', label: 'HDB' },
+  ura: { badgeClass: 'bg-dark', label: 'URA' },
   lta: { badgeClass: 'bg-success', label: 'LTA' },
 };
 
@@ -515,7 +515,7 @@ function AdminReviewList() {
               <>
                 <button
                   type="button"
-                  className="btn btn-sm btn-outline-secondary"
+                  className="btn btn-outline-secondary"
                   onClick={() => handleViewReview(review)}
                   title="View review"
                 >
@@ -524,7 +524,7 @@ function AdminReviewList() {
                 </button>
                 <button
                   type="button"
-                  className={`btn btn-sm ${review.flagged ? 'btn-outline-secondary' : 'btn-outline-danger'}`}
+                  className={`btn ${review.flagged ? 'btn-outline-secondary' : 'btn-outline-danger'}`}
                   onClick={() => handleFlagReview(review._id)}
                   aria-label={review.flagged ? 'Unflag review' : 'Flag review'}
                   title={review.flagged ? 'Unflag review' : 'Flag review'}
@@ -534,7 +534,7 @@ function AdminReviewList() {
                 </button>
                 <button
                   type="button"
-                  className="btn btn-sm btn-outline-danger"
+                  className="btn btn-outline-danger"
                   onClick={() => handleDelete(review._id)}
                   aria-label="Delete review"
                   title="Delete review"

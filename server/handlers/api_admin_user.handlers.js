@@ -370,10 +370,10 @@ const updateUserHandlerJSON = async (req, res) => {
 
         let userData = {
             ...sanitizeUser(user),
-            name,
-            email,
-            role,
-            status,
+            name: name !== undefined ? name : user.name,
+            email: email !== undefined ? email : user.email,
+            role: role !== undefined ? role : user.role,
+            status: status !== undefined ? status : user.status,
             pendingEmail: user.pendingEmail,
         };
 

@@ -10,8 +10,8 @@ import AdBanner from './components/AdBanner';
 import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
 import FindCarpark from './pages/FindCarpark';
-import BusinessLoginPage from './pages/BusinessLoginPage';
 import BusinessDashboardPage from './pages/BusinessDashboardPage';
+import ContactUsAdsPage from './pages/ContactUsAdsPage';
 import ActivityPage from './pages/ActivityPage';
 import CreateUserPage from './pages/CreateUserPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -138,11 +138,21 @@ function BusinessRoute({ children, onAddMessage }) {
 
 		const checkAccess = async () => {
 			try {
-				const data = await businessAuthService.getProfile();
-				const role = (data?.user?.role || '').toLowerCase();
+				let role = '';
+				let status = '';
+
+				try {
+					const session = await userService.hydrateAuthSession();
+					role = String(session?.user?.role || '').toLowerCase();
+					status = String(session?.user?.status || '');
+				} catch {
+					const data = await businessAuthService.getProfile();
+					role = String(data?.user?.role || '').toLowerCase();
+					status = String(data?.user?.status || '');
+				}
 
 				if (isMounted) {
-					setIsAuthorized(role === 'business');
+					setIsAuthorized(role === 'business' && status === 'Activated');
 				}
 			} catch {
 				if (isMounted) {
@@ -186,7 +196,7 @@ function BusinessRoute({ children, onAddMessage }) {
 	}
 
 	if (!isAuthorized) {
-		return <Navigate to="/business/login" replace />;
+		return <Navigate to="/" replace />;
 	}
 
 	return children;
@@ -279,7 +289,7 @@ function App() {
 						<Route path="/" element={<HomePage />} />
 						<Route path="/browse" element={<BrowsePage />} />
 						<Route path="/find-carpark" element={<FindCarpark />} />
-						<Route path="/business/login" element={<BusinessLoginPage />} />
+						<Route path="/ads/advertise" element={<ContactUsAdsPage />} />
 						<Route path="/business/dashboard" element={<BusinessRoute onAddMessage={addMessage}><BusinessDashboardPage /></BusinessRoute>} />
 						<Route path="/activity" element={<ActivityPage />} />
 						<Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
