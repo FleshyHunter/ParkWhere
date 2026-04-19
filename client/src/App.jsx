@@ -9,7 +9,6 @@ import PushNotifications from './components/PushNotifications';
 import AdBanner from './components/AdBanner';
 import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
-import CarparksListingPage from './pages/CarparksListingPage';
 import FindCarpark from './pages/FindCarpark';
 import BusinessLoginPage from './pages/BusinessLoginPage';
 import BusinessDashboardPage from './pages/BusinessDashboardPage';
@@ -278,7 +277,6 @@ function App() {
 					<Routes>
 						<Route path="/" element={<HomePage />} />
 						<Route path="/browse" element={<BrowsePage />} />
-						<Route path="/carparks" element={<CarparksListingPage />} />
 						<Route path="/find-carpark" element={<FindCarpark />} />
 						<Route path="/business/login" element={<BusinessLoginPage />} />
 						<Route path="/business/dashboard" element={<BusinessRoute onAddMessage={addMessage}><BusinessDashboardPage /></BusinessRoute>} />

@@ -8,7 +8,7 @@ import authTokenStore from '../../services/authTokenStore';
 import parkWhereLogo from '../../assets/ParkWhere.png';
 
 const CARPARK_MENU_ITEMS = [
-	{ to: '/carparks', label: 'Carparks Listing' },
+	{ to: '/browse', label: 'Browse' },
 	{ to: '/find-carpark', label: 'Find Carpark' },
 ];
 
@@ -328,20 +328,11 @@ function Navbar({ onAddMessage }) {
 							setOpenMenuKey={setOpenMenuKey}
 							menuRef={carparkMenuRef}
 						/>
-						<li className="nav-item"><NavLink className={getNavClassName} to="/browse">Browse</NavLink></li>
-						<li className="nav-item"><NavLink className={getNavClassName} to="/carparks">Carparks</NavLink></li>
-						<li className="nav-item"><NavLink className={getNavClassName} to="/find-carpark">Find Carpark</NavLink></li>
-						{!isAuthenticated && (
-							<li className="nav-item"><NavLink className={getNavClassName} to="/createuser">Create User</NavLink></li>
-						)}
 						{!isAuthenticated && (
 							<li className="nav-item"><NavLink className={getNavClassName} to="/business/login">Business Login</NavLink></li>
 						)}
 						{isAuthenticated && isBusiness && (
 							<li className="nav-item"><NavLink className={getNavClassName} to="/business/dashboard">Business Ads</NavLink></li>
-						)}
-						{isAuthenticated && !isBusiness && (
-							<li className="nav-item"><NavLink className={getNavClassName} to="/updateprofile">Update Profile</NavLink></li>
 						)}
 						{isAuthenticated && isAdmin && (
 							<NavbarDropdown
