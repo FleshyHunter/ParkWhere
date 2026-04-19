@@ -49,15 +49,44 @@ const {
 } = require('./models/createInitialData');
 const { startEVChargingSyncJobs } = require('./handlers/api_ev_charging.handlers');
 
+let startupPromise = null;
+let startupCompleted = false;
+
 if (require.main === module) {
+    initializeSeedData().catch((error) => {
+        console.error('Failed to initialize seed data:', error.message);
+    });
+
     app.listen(port, () => {
         console.log(`Example app listening at ${process.env.URL}`);
     });
 }
 
-initializeSeedData().catch((error) => {
-    console.error('Failed to initialize seed data:', error.message);
-});
+function shouldRunHeavyStartupTasks() {
+    return !process.env.VERCEL;
+}
+
+async function ensureStartup() {
+    if (startupCompleted) {
+        return;
+    }
+
+    if (!startupPromise) {
+        startupPromise = initializeSeedData()
+            .then(() => {
+                startupCompleted = true;
+            })
+            .catch((error) => {
+                console.error('Failed to initialize seed data:', error.message);
+                throw error;
+            })
+            .finally(() => {
+                startupPromise = null;
+            });
+    }
+
+    return startupPromise;
+}
 
 async function initializeSeedData() {
     try {
@@ -65,6 +94,10 @@ async function initializeSeedData() {
     } catch (error) {
         console.error(`MongoDB unavailable at startup: ${error.message}`);
         console.error('Continuing without DB-backed seed sync. API server remains available.');
+        return;
+    }
+
+    if (!shouldRunHeavyStartupTasks()) {
         return;
     }
 
@@ -128,6 +161,12 @@ app.use(cookieParser());
 
 // Built-in middleware for parsing URL-encoded form data
 app.use(express.urlencoded({ extended: true })); // 'extended: true' allows for rich objects and arrays
+
+app.use((req, res, next) => {
+    ensureStartup()
+        .then(() => next())
+        .catch(() => next());
+});
 
 app.get('/', (req, res) => {
     const dbStatus = getDBStatus();
