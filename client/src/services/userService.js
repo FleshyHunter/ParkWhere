@@ -142,7 +142,7 @@ const userService = {
   hydrateAuthSession: async () => {
     try {
       const data = await userService.getProfile();
-      authTokenStore.setAuthSession(null, data?.user || null);
+      authTokenStore.setAuthSession(authTokenStore.getAuthToken(), data?.user || null);
       return data;
     } catch (error) {
       if (!isUnauthorizedError(error)) {
