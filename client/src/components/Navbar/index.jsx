@@ -125,6 +125,7 @@ function Navbar({ onAddMessage }) {
 	const accountMenuRef = useRef(null);
 	const adminMenuRef = useRef(null);
 	const apiMenuRef = useRef(null);
+	const navbarCollapseRef = useRef(null);
 	const [formData, setFormData] = useState({ email: '', password: '' });
 	const [isAuthenticated, setIsAuthenticated] = useState(readAuthenticatedState);
 	const [isAdmin, setIsAdmin] = useState(false);
@@ -137,8 +138,38 @@ function Navbar({ onAddMessage }) {
 
 	const closeNavbarMenus = () => {
 		setOpenMenuKey(null);
-		setIsNavExpanded(false);
+		const collapseElement = navbarCollapseRef.current;
+		if (!collapseElement) {
+			setIsNavExpanded(false);
+			return;
+		}
+
+		const collapseInstance = bootstrap.Collapse.getOrCreateInstance(collapseElement, { toggle: false });
+		collapseInstance.hide();
 	};
+
+	useEffect(() => {
+		const collapseElement = navbarCollapseRef.current;
+		if (!collapseElement) {
+			return undefined;
+		}
+
+		const collapseInstance = bootstrap.Collapse.getOrCreateInstance(collapseElement, { toggle: false });
+
+		const handleShown = () => setIsNavExpanded(true);
+		const handleHidden = () => setIsNavExpanded(false);
+
+		collapseElement.addEventListener('shown.bs.collapse', handleShown);
+		collapseElement.addEventListener('hidden.bs.collapse', handleHidden);
+
+		setIsNavExpanded(collapseElement.classList.contains('show'));
+
+		return () => {
+			collapseElement.removeEventListener('shown.bs.collapse', handleShown);
+			collapseElement.removeEventListener('hidden.bs.collapse', handleHidden);
+			collapseInstance.dispose();
+		};
+	}, []);
 
 	useEffect(() => {
 		let isMounted = true;
@@ -359,7 +390,21 @@ function Navbar({ onAddMessage }) {
 		: [];
 
 	const handleNavbarToggle = () => {
-		setIsNavExpanded((current) => !current);
+		setOpenMenuKey(null);
+
+		const collapseElement = navbarCollapseRef.current;
+		if (!collapseElement) {
+			setIsNavExpanded((current) => !current);
+			return;
+		}
+
+		const collapseInstance = bootstrap.Collapse.getOrCreateInstance(collapseElement, { toggle: false });
+		if (collapseElement.classList.contains('show')) {
+			collapseInstance.hide();
+			return;
+		}
+
+		collapseInstance.show();
 	};
 
 	return (
@@ -370,7 +415,7 @@ function Navbar({ onAddMessage }) {
 					<span>ParkWhere</span>
 				</NavLink>
 				<button
-					className="navbar-toggler"
+					className={`navbar-toggler${isNavExpanded ? '' : ' collapsed'}`}
 					type="button"
 					onClick={handleNavbarToggle}
 					aria-controls="navbarNav"
@@ -379,7 +424,7 @@ function Navbar({ onAddMessage }) {
 				>
 					<span className="navbar-toggler-icon"></span>
 				</button>
-				<div className={`collapse navbar-collapse${isNavExpanded ? ' show' : ''}`} id="navbarNav">
+				<div className="collapse navbar-collapse" id="navbarNav" ref={navbarCollapseRef}>
 					<ul className="navbar-nav ms-auto">
 						<li className="nav-item"><NavLink className={getNavClassName} to="/" onClick={closeNavbarMenus}>Home</NavLink></li>
 						<NavbarDropdown

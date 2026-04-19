@@ -21,11 +21,12 @@ function resolveAdImageUrl(imageUrl) {
 }
 
 const adService = {
-  getActiveAds: async ({ lat, lng, limit = 12 } = {}) => {
+  getActiveAds: async ({ lat, lng, limit = 10, targetedOnly = false } = {}) => {
     const params = new URLSearchParams();
     if (Number.isFinite(lat)) params.set('lat', String(lat));
     if (Number.isFinite(lng)) params.set('lng', String(lng));
     params.set('limit', String(limit));
+    if (targetedOnly) params.set('targetedOnly', 'true');
 
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/ad/active?${params.toString()}`,

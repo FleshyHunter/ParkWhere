@@ -12,6 +12,8 @@ import {
 
 const NEARBY_MAX_CARDS = 8;
 const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+const AD_TARGET_LOCATION_STORAGE_KEY = 'parkwhere-ad-target-location';
+const AD_TARGET_LOCATION_EVENT_NAME = 'parkwhere:location-updated';
 // Progressive-render settings for the A–Z table: show the first chunk right
 // away, then fill in the rest during browser idle time so the page feels
 // instant even with ~2000 rows.
@@ -39,6 +41,29 @@ const COLUMN_HEADER_STYLE = {
   zIndex: 2,
   boxShadow: STICKY_BORDER_SHADOW,
 };
+
+function persistAdTargetLocation(nextLocation) {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+
+  const lat = Number(nextLocation?.lat);
+  const lng = Number(nextLocation?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return;
+  }
+
+  const payload = {
+    lat,
+    lng,
+    label: nextLocation?.label || null,
+    source: nextLocation?.source || 'browse',
+    updatedAt: Date.now(),
+  };
+
+  window.localStorage.setItem(AD_TARGET_LOCATION_STORAGE_KEY, JSON.stringify(payload));
+  window.dispatchEvent(new CustomEvent(AD_TARGET_LOCATION_EVENT_NAME, { detail: payload }));
+}
 
 function matchesAvailabilityFilter(item, value) {
   if (value === 'ALL') return true;
@@ -110,6 +135,8 @@ function BrowsePage() {
   const [data, setData] = useState({ lastUpdated: null, summary: null, items: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const lastBrowseAdTargetRef = useRef('');
+  const lastNearbyAdTargetRef = useRef('');
 
   const [userLocation, setUserLocation] = useState(null);
   const [locationError, setLocationError] = useState('');
@@ -165,6 +192,45 @@ function BrowsePage() {
     return () => { cancelled = true; };
   }, []);
 
+  // Once location is available, keep it updated in the background so nearby
+  // experiences (including ad targeting) can react when the user moves.
+  useEffect(() => {
+    if (!userLocation || !navigator.geolocation) {
+      return undefined;
+    }
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const nextLat = pos.coords.latitude;
+        const nextLng = pos.coords.longitude;
+
+        setUserLocation((current) => {
+          if (
+            current
+            && Math.abs(current.lat - nextLat) < 0.00005
+            && Math.abs(current.lng - nextLng) < 0.00005
+          ) {
+            return current;
+          }
+
+          return { lat: nextLat, lng: nextLng };
+        });
+      },
+      () => {
+        // Ignore background watch errors; manual location button remains available.
+      },
+      {
+        enableHighAccuracy: false,
+        timeout: 10000,
+        maximumAge: 30000,
+      },
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [Boolean(userLocation)]);
+
   // Persist filters back to URL
   useEffect(() => {
     const next = new URLSearchParams();
@@ -191,6 +257,62 @@ function BrowsePage() {
       return true;
     });
   }, [data.items, availabilityFilter, normalizedQuery]);
+
+  useEffect(() => {
+    const searchQuery = query.trim();
+    if (searchQuery.length < 2) {
+      return;
+    }
+
+    const firstMatchedLocation = filteredItems.find((item) => {
+      const lat = toFiniteNumber(item?.latitude);
+      const lng = toFiniteNumber(item?.longitude);
+      return lat !== null && lng !== null;
+    });
+
+    if (!firstMatchedLocation) {
+      return;
+    }
+
+    const targetKey = `${firstMatchedLocation.source || ''}-${firstMatchedLocation.code || ''}-${String(firstMatchedLocation.title || '').trim()}`;
+    if (lastBrowseAdTargetRef.current === targetKey) {
+      return;
+    }
+
+    lastBrowseAdTargetRef.current = targetKey;
+
+    persistAdTargetLocation({
+      lat: firstMatchedLocation.latitude,
+      lng: firstMatchedLocation.longitude,
+      label: firstMatchedLocation.title || firstMatchedLocation.area || searchQuery,
+      source: 'browse-search',
+    });
+  }, [filteredItems, query]);
+
+  useEffect(() => {
+    if (!userLocation) {
+      return;
+    }
+
+    // Keep nearby targeting active only when not in explicit search mode.
+    if (query.trim().length >= 2) {
+      return;
+    }
+
+    const nearbyKey = `${userLocation.lat.toFixed(5)},${userLocation.lng.toFixed(5)}`;
+    if (lastNearbyAdTargetRef.current === nearbyKey) {
+      return;
+    }
+
+    lastNearbyAdTargetRef.current = nearbyKey;
+
+    persistAdTargetLocation({
+      lat: userLocation.lat,
+      lng: userLocation.lng,
+      label: 'Nearby location',
+      source: 'browse-nearby',
+    });
+  }, [query, userLocation]);
 
 
   const handleLocateMe = () => {
