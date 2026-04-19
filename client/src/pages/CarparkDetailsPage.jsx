@@ -971,6 +971,26 @@ function CarparkDetailsPage() {
     loadReviews();
   }, [loadReviews]);
 
+  // If the user arrived via the arrival push notification, auto-open the
+  // review form once the carpark data has finished loading.
+  useEffect(() => {
+    if (loading || !item) {
+      return;
+    }
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('openReview') !== '1') {
+      return;
+    }
+
+    ensureCanWriteReview().then((canWrite) => {
+      if (!canWrite) return;
+      setEditingReview(null);
+      openReviewFormModal();
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, item]);
+
   const openReviewFormModal = () => {
     const modalEl = document.getElementById('ReviewFormModal');
     if (modalEl) {

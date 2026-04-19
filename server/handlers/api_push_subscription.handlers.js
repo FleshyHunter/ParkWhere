@@ -611,7 +611,7 @@ const sendArrivalReviewPromptHandlerJSON = async (req, res) => {
             title: `Arrived at ${destinationLabel}?`,
             body: 'Please leave a quick review to help other drivers choose this carpark.',
             tag,
-            url: getFrontEndUrl(`/carparks/${encodeURIComponent(carparkPayload.source)}/${encodeURIComponent(carparkPayload.code)}`),
+            url: getFrontEndUrl(`/carparks/${encodeURIComponent(carparkPayload.source)}/${encodeURIComponent(carparkPayload.code)}?openReview=1`),
         };
 
         const result = await sendPushNotificationToSubscription({
