@@ -27,6 +27,8 @@ if (webPushConfig.configured) {
     console.log('Web Push VAPID keys not configured. Set VITE_WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY to enable remote push delivery.');
 }
 
+console.log("Starting...");
+
 // NodeJS uses the CommonJS module system (i.e. the "require()") 
 // as opposed to ES6 modules (similar concept) but different syntax 
 const express = require("express");
