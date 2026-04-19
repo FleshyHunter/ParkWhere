@@ -20,11 +20,23 @@ const {
 const sendEmail = require('../middleware/sendEmail');
 
 function buildAuthCookieOptions() {
+    const isProduction = process.env.NODE_ENV === 'production';
+
     return {
         httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
+        sameSite: isProduction ? 'none' : 'lax',
+        secure: isProduction,
         maxAge: 7 * 24 * 60 * 60 * 1000,
+    };
+}
+
+function buildAuthCookieClearOptions() {
+    const { httpOnly, sameSite, secure } = buildAuthCookieOptions();
+
+    return {
+        httpOnly,
+        sameSite,
+        secure,
     };
 }
 
@@ -97,11 +109,7 @@ const getUserDetailsHandlerJSON = async (req, res) => {
 };
 
 const logoutHandlerJSON = async (req, res) => {
-    res.clearCookie('authToken', {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-    });
+    res.clearCookie('authToken', buildAuthCookieClearOptions());
 
     return res.status(200).json({ message: 'Logged out successfully' });
 };
