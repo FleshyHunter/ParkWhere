@@ -48,11 +48,14 @@ const {
 } = require('./models/createInitialData');
 const { startEVChargingSyncJobs } = require('./handlers/api_ev_charging.handlers');
 
-app.listen(port, () => {
-    console.log(`Example app listening at http://localhost:${port}`);
-    initializeSeedData().catch((error) => {
-        console.error('Failed to initialize seed data:', error.message);
+if (require.main === module) {
+    app.listen(port, () => {
+        console.log(`Example app listening at http://localhost:${port}`);
     });
+}
+
+initializeSeedData().catch((error) => {
+    console.error('Failed to initialize seed data:', error.message);
 });
 
 async function initializeSeedData() {
@@ -153,3 +156,5 @@ app.use('/api/business/ad', apiBusinessAdRoutes);
 app.use('/api/admin/ad', apiAdminAdRoutes);
 app.use('/api/ad', apiAdRoutes);
 app.use('/api/ev-charging', apiEVChargingRoutes);
+
+module.exports = app;
