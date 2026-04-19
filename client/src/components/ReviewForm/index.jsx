@@ -21,6 +21,7 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [hoverRating, setHoverRating] = useState(0);
+  const [selectedImagePreviewUrl, setSelectedImagePreviewUrl] = useState(null);
   const hasAuthSession = authTokenStore.hasAuthSession();
 
   const isEditMode = Boolean(editingReview && editingReview._id);
@@ -39,6 +40,20 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
       setFormData(EMPTY_FORM);
     }
   }, [editingReview, isEditMode]);
+
+  useEffect(() => {
+    if (!formData.image) {
+      setSelectedImagePreviewUrl(null);
+      return undefined;
+    }
+
+    const objectUrl = URL.createObjectURL(formData.image);
+    setSelectedImagePreviewUrl(objectUrl);
+
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [formData.image]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -112,7 +127,8 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
     }
   };
 
-  const currentImageUrl = isEditMode && !formData.removeImage ? getReviewImageUrl(editingReview) : null;
+  const currentImageUrl = selectedImagePreviewUrl
+    || (isEditMode && !formData.removeImage ? getReviewImageUrl(editingReview) : null);
 
   return (
     <form onSubmit={handleSubmit} className="card shadow-sm mb-3">
@@ -200,7 +216,7 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
             <div className="mb-3">
               <img
                 src={currentImageUrl}
-                alt={editingReview?.title || 'Current review image'}
+                alt={formData.image?.name || editingReview?.title || 'Review image preview'}
                 className="img-fluid rounded border"
                 style={{ maxHeight: '240px', objectFit: 'cover' }}
               />

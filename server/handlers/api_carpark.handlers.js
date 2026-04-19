@@ -369,7 +369,7 @@ async function getLTALiveCarparkAvailability() {
         }); // Split Location into Latitude and Longitude and convert them to number type, and remove Location from each item record.
 
         try {
-            await syncLTACarparkData(updatedData);
+            const ltaRecords = syncLTACarparkData(updatedData);
             await syncGenericCarparkData({ sources: ['LTA'] });
         } catch (error) {
             console.error('Failed to sync LTA carparks:', error.message);
