@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { PUSH_NOTIFICATION_EVENT_NAME, USER_LOGIN_EVENT_NAME, OPEN_LOGIN_MODAL_EVENT_NAME } from '../PushNotifications';
@@ -190,10 +190,10 @@ function Navbar({ onAddMessage }) {
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 	const [loginErrorMessage, setLoginErrorMessage] = useState('');
 
-	const closeNavbarMenus = () => {
+	const closeNavbarMenus = useCallback(() => {
 		setOpenMenuKey(null);
 		setIsNavExpanded(false);
-	};
+	}, []);
 
 	useEffect(() => {
 		let isMounted = true;
@@ -284,19 +284,9 @@ function Navbar({ onAddMessage }) {
 
 	useEffect(() => {
 		closeNavbarMenus();
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [location.pathname, location.search]);
+	}, [location.pathname, location.search, closeNavbarMenus]);
 
-	useEffect(() => {
-		const handleOpenLoginModal = () => openLoginModal();
-		window.addEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
-		return () => {
-			window.removeEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
-		};
-	// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, []);
-
-	const openLoginModal = () => {
+	const openLoginModal = useCallback(() => {
 		const element = loginModalRef.current;
 		if (!element) {
 			return;
@@ -306,9 +296,17 @@ function Navbar({ onAddMessage }) {
 
 		const modal = bootstrap.Modal.getOrCreateInstance(element);
 		modal.show();
-	};
+	}, []);
 
-	const closeMobileMenu = () => {
+	useEffect(() => {
+		const handleOpenLoginModal = () => openLoginModal();
+		window.addEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
+		return () => {
+			window.removeEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
+		};
+	}, [openLoginModal]);
+
+	const closeMobileMenu = useCallback(() => {
 		const element = mobileMenuRef.current;
 		if (!element) {
 			return;
@@ -316,7 +314,11 @@ function Navbar({ onAddMessage }) {
 
 		const offcanvas = bootstrap.Offcanvas.getInstance(element);
 		offcanvas?.hide();
-	};
+	}, []);
+
+	const handleNavbarToggle = useCallback(() => {
+		setIsNavExpanded((currentValue) => !currentValue);
+	}, []);
 
 	const getNavClassName = ({ isActive }) => `nav-link px-2${isActive ? ' link-dark' : ''}`;
 
