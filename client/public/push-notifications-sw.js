@@ -141,21 +141,18 @@ self.addEventListener('notificationclick', (event) => {
 
   const destination = destinationUrl.href;
 
+  // WindowClient.navigate() has very limited cross-browser support and fails
+  // silently on Safari/iOS. The most reliable approach is:
+  //   1. If a tab is already at the exact URL, focus it.
+  //   2. Otherwise use openWindow(), which is universally supported and opens
+  //      (or re-activates) the PWA at the correct URL on all platforms.
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      // Prefer an existing tab already showing the destination URL.
       const exactMatch = clients.find((c) => c.url === destination);
-      if (exactMatch) {
+      if (exactMatch && 'focus' in exactMatch) {
         return exactMatch.focus();
       }
 
-      // Otherwise navigate any visible tab to the destination.
-      const anyTab = clients.find((c) => 'navigate' in c);
-      if (anyTab) {
-        return anyTab.navigate(destination).then((navigated) => navigated?.focus());
-      }
-
-      // No open tab — open a new window.
       return self.clients.openWindow(destination);
     }),
   );
