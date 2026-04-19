@@ -38,6 +38,7 @@ const app = express();
 const port = 3000;
 
 const connectDB = require('./config/db');
+const { getDBStatus } = require('./config/db');
 const {
     ensureMockAdminAccount,
     ensureCarparkCsvData,
@@ -129,11 +130,14 @@ app.use(cookieParser());
 app.use(express.urlencoded({ extended: true })); // 'extended: true' allows for rich objects and arrays
 
 app.get('/', (req, res) => {
+    const dbStatus = getDBStatus();
+
     res.render('index', {
         title: 'Server Running',
         serverStatus: 'Online',
         startedAt: new Date().toISOString(),
-        apiBasePath: '/api'
+        apiBasePath: '/api',
+        dbStatus,
     });
 });
 
