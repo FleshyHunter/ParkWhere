@@ -28,9 +28,8 @@ const connectDB = async () => {
     if (mongoose.connection.readyState === 2 && connectPromise) {
         return connectPromise;
     }
-
     const connectionString = `${process.env.MONGODB_URI}/${process.env.MONGODB_DBNAME}`;
-    console.log('Attempting to connect to MongoDB');
+    console.log(`Attempting to connect to MongoDB at ${connectionString}`);
     dbStatus.state = 'connecting';
     dbStatus.lastError = null;
 
