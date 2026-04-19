@@ -379,7 +379,7 @@ async function buildRelevantRateData(item = {}) {
     };
 }
 
-async function getLTALiveCarparkAvailability() {
+async function getLTALiveCarparkAvailability({ syncDB = true } = {}) {
     const data = await fetchLTALiveCarparkAvailability();
     
     if (data) {
@@ -395,11 +395,16 @@ async function getLTALiveCarparkAvailability() {
             };
         }); // Split Location into Latitude and Longitude and convert them to number type, and remove Location from each item record.
 
-        try {
-            const ltaRecords = syncLTACarparkData(updatedData);
-            await syncGenericCarparkData({ sources: ['LTA'] });
-        } catch (error) {
-            console.error('Failed to sync LTA carparks:', error.message);
+        // Skip the heavy DB write on Vercel serverless: it causes contention with
+        // concurrent browse queries and is unnecessary since the cron never runs
+        // there. The in-memory cache is sufficient for a single warm invocation.
+        if (syncDB) {
+            try {
+                syncLTACarparkData(updatedData);
+                await syncGenericCarparkData({ sources: ['LTA'] });
+            } catch (error) {
+                console.error('Failed to sync LTA carparks:', error.message);
+            }
         }
 
         cachedLTALiveCarparkAvailability.items = updatedData;
@@ -416,10 +421,18 @@ function startLTACarparkSyncJob() {
 
     hasInitializedLTASync = true;
 
-    // Run once immediately so cachedCarparkData isn't empty on first request
-    getLTALiveCarparkAvailability();
-
-    cron.schedule('* * * * *', getLTALiveCarparkAvailability);
+    if (process.env.VERCEL) {
+        // On Vercel serverless: only fetch from the LTA API to warm the
+        // in-memory cache. Skip the DB sync to avoid write contention with
+        // concurrent browse queries on cold starts. No cron is scheduled
+        // because recurring jobs never fire in serverless environments.
+        getLTALiveCarparkAvailability({ syncDB: false });
+    } else {
+        // On a persistent server: do the full sync (DB write + cache) once
+        // immediately, then keep it fresh every minute via cron.
+        getLTALiveCarparkAvailability();
+        cron.schedule('* * * * *', getLTALiveCarparkAvailability);
+    }
 }
 
 const getLTALiveCarparkAvailabilityHandler = async (req, res) => {

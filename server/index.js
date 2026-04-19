@@ -99,6 +99,11 @@ async function initializeSeedData() {
         return;
     }
 
+    // Always populate the LTA live availability cache on startup.
+    // The cron is skipped on Vercel (see startLTACarparkSyncJob), but the
+    // immediate fetch still runs so the cache isn't empty on the first request.
+    startLTACarparkSyncJob();
+
     if (!shouldRunHeavyStartupTasks()) {
         return;
     }
@@ -116,7 +121,6 @@ async function initializeSeedData() {
         return null;
     });
 
-    startLTACarparkSyncJob();
     startEVChargingSyncJobs();
     startAdExpiryReminderJob();
 }

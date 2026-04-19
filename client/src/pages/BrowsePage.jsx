@@ -14,6 +14,10 @@ import {
 } from '../utils/availability';
 
 const NEARBY_MAX_CARDS = 8;
+// Sentinel label the PlacesSearchBar uses when the user picks "Use your
+// current location" from the suggestion dropdown. Treated specially across the
+// filter + geocode pipeline so we don't run a literal text search for it.
+const CURRENT_LOCATION_LABEL = 'your location';
 const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 // Progressive-render settings for the A–Z table: show the first chunk right
 // away, then fill in the rest during browser idle time so the page feels
@@ -229,9 +233,12 @@ function BrowsePage() {
   const normalizedQuery = query.trim().toLowerCase();
 
   const filteredItems = useMemo(() => {
+    // "Your location" is a location pin, not a text filter — match all items
+    // and let the Nearby distance-sort surface the closest carparks.
+    const effectiveQuery = normalizedQuery === CURRENT_LOCATION_LABEL ? '' : normalizedQuery;
     return data.items.filter((item) => {
       if (!matchesAvailabilityFilter(item, availabilityFilter)) return false;
-      if (!matchesSearchQuery(item, normalizedQuery)) return false;
+      if (!matchesSearchQuery(item, effectiveQuery)) return false;
       return true;
     });
   }, [data.items, availabilityFilter, normalizedQuery]);
@@ -244,6 +251,14 @@ function BrowsePage() {
     const label = String(location.label || location.name || 'Selected location').trim();
     if (!label) {
       return;
+    }
+
+    // User picked "Use your current location" — seed Nearby's distance
+    // reference with these coords so the list sorts from the user's actual
+    // position. Text filtering is skipped via the sentinel check above.
+    if (label.toLowerCase() === CURRENT_LOCATION_LABEL
+      && Number.isFinite(location.lat) && Number.isFinite(location.lng)) {
+      setUserLocation({ lat: location.lat, lng: location.lng });
     }
 
     const targetKey = `${location.lat.toFixed(5)},${location.lng.toFixed(5)}:${label.toLowerCase()}`;
@@ -260,6 +275,10 @@ function BrowsePage() {
   useEffect(() => {
     const searchQuery = query.trim();
     if (searchQuery.length < 2) {
+      return undefined;
+    }
+    // "Your location" isn't a place name — skip the literal-text geocode.
+    if (searchQuery.toLowerCase() === CURRENT_LOCATION_LABEL) {
       return undefined;
     }
 
