@@ -29,7 +29,7 @@ async function reserveNextCarparkCode() {
     const doc = await CustomCarparkCounter.findOneAndUpdate(
         { key: 'customCarpark' },
         { $inc: { value: 1 } },
-        { new: true, upsert: true, setDefaultsOnInsert: true }
+        { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
     return `CUSTOM-${String(doc.value).padStart(4, '0')}`;
 }
@@ -281,7 +281,7 @@ async function updateCustomCarparkHandler(req, res) {
         }
 
         doc.lastModifiedBy = req.user?._id || null;
-        const updated = await CustomCarpark.findByIdAndUpdate(id, doc, { new: true });
+        const updated = await CustomCarpark.findByIdAndUpdate(id, doc, { returnDocument: 'after' });
         if (!updated) return res.status(404).json({ message: 'Carpark not found' });
 
         const rateRows = sanitizeRateRows(req.body?.rateRows);

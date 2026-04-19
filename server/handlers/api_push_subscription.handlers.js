@@ -228,7 +228,7 @@ const savePushSubscriptionHandlerJSON = async (req, res) => {
                 userAgent: normalizedSubscription.userAgent,
                 lastUsedAt: new Date(),
             },
-            { new: true, upsert: true, setDefaultsOnInsert: true },
+            { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true },
         );
 
         await backfillNotificationHistoryForSubscription(subscription);
