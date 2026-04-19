@@ -543,6 +543,74 @@ const userService = {
     return result.data;
   },
 
+  // Unified "All Carparks" admin listing — HDB, URA, LTA, CUSTOM in one
+  // response. Supports pagination, free-text search, and source/status filters.
+  getAllCarparks: async ({ page = 1, limit = 50, q = '', source = '', status = '' } = {}) => {
+    const query = new URLSearchParams();
+    query.set('page', String(page));
+    query.set('limit', String(limit));
+    if (q) query.set('q', q);
+    if (source) query.set('source', source);
+    if (status) query.set('status', status);
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/all?${query.toString()}`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  softDeleteCarpark: async (source, id) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/source/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,
+      method: 'DELETE',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    carparkListingsCache = null;
+    return result.data;
+  },
+
+  restoreCarpark: async (source, id) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/source/${encodeURIComponent(source)}/${encodeURIComponent(id)}/restore`,
+      method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    carparkListingsCache = null;
+    return result.data;
+  },
+
+  setCarparkPublished: async (source, id, published) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/source/${encodeURIComponent(source)}/${encodeURIComponent(id)}/publish`,
+      method: 'PATCH',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload: { published: Boolean(published) },
+    });
+    carparkListingsCache = null;
+    return result.data;
+  },
+
+  getSourceCarpark: async (source, id) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/source/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  updateSourceCarpark: async (source, id, payload) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/source/${encodeURIComponent(source)}/${encodeURIComponent(id)}`,
+      method: 'PUT',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload,
+    });
+    carparkListingsCache = null;
+    return result.data;
+  },
+
   getTrafficIncidents: async ({ lat, lng, limit = 5 } = {}) => {
     const query = new URLSearchParams();
     if (Number.isFinite(lat) && Number.isFinite(lng)) {

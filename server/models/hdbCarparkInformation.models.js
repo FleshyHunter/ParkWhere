@@ -12,7 +12,12 @@ const hdbCarparkInformationSchema = new mongoose.Schema({
     night_parking: { type: String, default: null },
     car_park_decks: { type: Number, default: null },
     gantry_height: { type: Number, default: null },
-    car_park_basement: { type: String, default: null }
+    car_park_basement: { type: String, default: null },
+    displayNameOverride: { type: String, default: null },
+    adminNotes: { type: String, default: null },
+    parkingRateOverride: { type: String, default: null },
+    published: { type: Boolean, default: true, index: true },
+    deleted: { type: Date, default: null, index: true }
 }, { timestamps: true });
 
 const HDBCarparkInformation = mongoose.model('HDBCarparkInformation', hdbCarparkInformationSchema);

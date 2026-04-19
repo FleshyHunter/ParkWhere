@@ -145,6 +145,24 @@ function getHdbParkingRate(code, hdbSpecialRateCodes = new Set()) {
         : HDB_STANDARD_PARKING_RATE;
 }
 
+// Drop generic carparks whose linked source record has been soft-deleted or
+// unpublished by an admin. Applied before rendering public listings/details.
+function isSourceRecordVisible(rec) {
+    if (!rec) return false;
+    if (rec.deleted) return false;
+    if (rec.published === false) return false;
+    return true;
+}
+
+function filterVisibleGenericItems(genericItems = []) {
+    return genericItems.filter((gc) => {
+        if (gc?.hdbCarparkInformationId) return isSourceRecordVisible(gc.hdbCarparkInformationId);
+        if (gc?.uraParkingPlaceId) return isSourceRecordVisible(gc.uraParkingPlaceId);
+        if (gc?.ltaCarparkId) return isSourceRecordVisible(gc.ltaCarparkId);
+        return false;
+    });
+}
+
 function buildListingFromGenericCarpark(genericCarpark = {}, availabilityMaps = {}, options = {}) {
     const hdbItem = genericCarpark?.hdbCarparkInformationId || null;
     const uraItem = genericCarpark?.uraParkingPlaceId || null;
@@ -159,7 +177,7 @@ function buildListingFromGenericCarpark(genericCarpark = {}, availabilityMaps = 
         return {
             source: 'HDB',
             code,
-            title: hdbItem?.address || code,
+            title: hdbItem?.displayNameOverride || hdbItem?.address || code,
             subtitle: hdbItem?.car_park_type || null,
             address: hdbItem?.address || null,
             area: live?.area || null,
@@ -194,7 +212,7 @@ function buildListingFromGenericCarpark(genericCarpark = {}, availabilityMaps = 
         return {
             source: 'URA',
             code,
-            title: uraItem?.development || code,
+            title: uraItem?.displayNameOverride || uraItem?.development || code,
             subtitle: live?.area || null,
             address: null,
             area: live?.area || null,
@@ -223,7 +241,7 @@ function buildListingFromGenericCarpark(genericCarpark = {}, availabilityMaps = 
         return {
             source: 'LTA',
             code,
-            title: ltaItem?.Development || normalizedLtaArea || code,
+            title: ltaItem?.displayNameOverride || ltaItem?.Development || normalizedLtaArea || code,
             subtitle: normalizedLtaArea || null,
             address: null,
             area: normalizedLtaArea || live?.area || null,
@@ -446,9 +464,9 @@ const getCombinedCarparkListingsHandler = async (req, res) => {
                 .populate('ltaCarparkId')
                 .lean(),
             HDBSpecialCarparkRate.find({}, { car_park_no: 1 }).lean(),
-            // Public listings only include published custom carparks. Drafts
-            // stay invisible until the admin ticks the Published toggle.
-            CustomCarpark.find({ published: true }).lean()
+            // Public listings only include active (published, non-deleted)
+            // custom carparks. Inactive and soft-deleted entries stay hidden.
+            CustomCarpark.find({ published: true, deleted: null }).lean()
         ]);
         const hdbSpecialRateCodes = new Set(
             hdbSpecialRateItems
@@ -457,7 +475,7 @@ const getCombinedCarparkListingsHandler = async (req, res) => {
         );
 
         res.json(buildCombinedCarparkListing({
-            genericItems,
+            genericItems: filterVisibleGenericItems(genericItems),
             ltaItems: cachedLTALiveCarparkAvailability.items,
             lastUpdated: cachedLTALiveCarparkAvailability.lastUpdated,
             hdbSpecialRateCodes,
@@ -484,7 +502,7 @@ const getCarparkDetailsHandler = async (req, res) => {
             // endpoint too — otherwise a direct URL would leak unpublished
             // carparks. Admins preview via the admin list page which hits the
             // admin endpoint instead.
-            const customDoc = await CustomCarpark.findOne({ code, published: true }).lean();
+            const customDoc = await CustomCarpark.findOne({ code, published: true, deleted: null }).lean();
             if (!customDoc) {
                 return res.status(404).json({ error: 'Carpark not found.' });
             }
@@ -518,7 +536,7 @@ const getCarparkDetailsHandler = async (req, res) => {
         );
 
         const listings = buildCombinedCarparkListing({
-            genericItems,
+            genericItems: filterVisibleGenericItems(genericItems),
             ltaItems: cachedLTALiveCarparkAvailability.items,
             lastUpdated: cachedLTALiveCarparkAvailability.lastUpdated,
             hdbSpecialRateCodes

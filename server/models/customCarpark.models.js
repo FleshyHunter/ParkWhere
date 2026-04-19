@@ -38,6 +38,10 @@ const customCarparkSchema = new mongoose.Schema({
     // Browse / Nearby / A-Z listings. Admins see everything regardless.
     published: { type: Boolean, default: false, index: true },
 
+    // Soft-delete. Non-null means the carpark is hidden everywhere public
+    // but can be restored from the admin Management page.
+    deleted: { type: Date, default: null, index: true },
+
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     lastModifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
 }, {

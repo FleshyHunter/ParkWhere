@@ -25,6 +25,7 @@ import AdminReviewList from './pages/AdminReviewList';
 import AdminAdModerationPage from './pages/AdminAdModerationPage';
 import AdminCarparkList from './pages/AdminCarparkList';
 import AdminCarparkForm from './pages/AdminCarparkForm';
+import AdminSourceCarparkForm from './pages/AdminSourceCarparkForm';
 import AuthAPIsList from './pages/AuthAPIsList';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
@@ -299,6 +300,7 @@ function App() {
 						<Route path="/admin/carparks" element={<AdminRoute onAddMessage={addMessage}><AdminCarparkList /></AdminRoute>} />
 						<Route path="/admin/carparks/create" element={<AdminRoute onAddMessage={addMessage}><AdminCarparkForm /></AdminRoute>} />
 						<Route path="/admin/carparks/edit/:id" element={<AdminRoute onAddMessage={addMessage}><AdminCarparkForm /></AdminRoute>} />
+						<Route path="/admin/carparks/edit/:source/:id" element={<AdminRoute onAddMessage={addMessage}><AdminSourceCarparkForm /></AdminRoute>} />
 						<Route path="*" element={<HomePage />} />
 					</Routes>
 				</main>
