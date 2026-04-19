@@ -1,4 +1,4 @@
-import { REVIEW_TAGS } from '../components/Reviews/reviewTags';
+import { REVIEW_TAGS } from '../components/ReviewTags';
 
 // Keyword phrases used to match Google review text against our in-app tag
 // vocabulary. Kept lowercase; matching is case-insensitive substring.

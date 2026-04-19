@@ -6,6 +6,7 @@ const SERVICE_WORKER_URL = '/push-notifications-sw.js';
 export const PUSH_NOTIFICATION_EVENT_NAME = 'parkwhere:push-notification';
 export const USER_LOGIN_EVENT_NAME = 'parkwhere:user-login';
 export const PUSH_SUBSCRIPTION_CHANGED_EVENT_NAME = 'parkwhere:push-subscription-changed';
+export const OPEN_LOGIN_MODAL_EVENT_NAME = 'parkwhere:open-login-modal';
 const PUSH_NOTIFICATION_MESSAGE_ID = 'parkwhere-push-notification-message';
 
 function canUseLocalStorage() {

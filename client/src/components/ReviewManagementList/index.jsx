@@ -1,4 +1,4 @@
-import { formatReviewDate, getDynamicReviewBoxStyle, getReviewImageUrl } from './reviewDisplay';
+import { formatReviewDate, getDynamicReviewBoxStyle, getReviewImageUrl } from '../ReviewDisplay';
 
 function ReviewManagementList({
   reviews,

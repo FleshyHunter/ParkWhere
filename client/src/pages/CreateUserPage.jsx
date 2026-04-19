@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import BrowserTitle from '../components/BrowserTitle';
 import userService from '../services/userService';
+import { OPEN_LOGIN_MODAL_EVENT_NAME } from '../components/PushNotifications';
+import { PersonalInfoCard } from '../components/PersonalInfoCard';
+import { PasswordCard } from '../components/PasswordCard';
+
 
 const initialFormData = {
 	name: '',
@@ -47,30 +51,62 @@ function CreateUserPage({ onAddMessage }) {
 		<>
 			<BrowserTitle title="Create User" />
 			<main className="py-4">
-				<section className="mx-auto">
-					<h1 className="h2 mb-3">Create User</h1>
-					<form onSubmit={handleSubmit}>
-						<div className="mb-3">
-							<label className="form-label" htmlFor="create-user-name">Name</label>
-							<input id="create-user-name" type="text" name="name" className="form-control" value={formData.name} onChange={handleChange} required />
+				<div className="container">
+					<div className="row">
+						<div className="col-12">
+							<div className="mb-4">
+								<h1 className="h2 mb-1">Create Account</h1>
+								<p className="text-muted mb-0">Fill in the details below to register a new user account.</p>
+							</div>
+
+							<form id="create-user-form" onSubmit={handleSubmit} noValidate>
+								<PersonalInfoCard
+									idPrefix="create-user"
+									formData={formData}
+									onChange={handleChange}
+									emailHint="Used for login and notifications. You will need to verify this email."
+								/>
+
+								<PasswordCard
+									idPrefix="create-user"
+									formData={formData}
+									onChange={handleChange}
+									layout="columns"
+									required
+								/>
+
+								<div className="card border-0 shadow-sm mb-4">
+									<div className="card-body">
+										<div className="d-flex justify-content-between align-items-center">
+											<p className="text-muted small mb-0">
+												Already have an account?{' '}
+												<button
+													type="button"
+													className="btn btn-link btn-sm p-0 text-decoration-none align-baseline"
+													onClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOGIN_MODAL_EVENT_NAME))}
+												>
+													Login here
+												</button>
+											</p>
+											<button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+												{isSubmitting ? (
+													<>
+														<span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+														Creating...
+													</>
+												) : (
+													<>
+														<i className="bi bi-person-plus me-2"></i>Create Account
+													</>
+												)}
+											</button>
+										</div>
+									</div>
+								</div>
+							</form>
 						</div>
-						<div className="mb-3">
-							<label className="form-label" htmlFor="create-user-email">Email</label>
-							<input id="create-user-email" type="email" name="email" className="form-control" value={formData.email} onChange={handleChange} required />
-						</div>
-						<div className="mb-3">
-							<label className="form-label" htmlFor="create-user-password">Password</label>
-							<input id="create-user-password" type="password" name="password" className="form-control" value={formData.password} onChange={handleChange} required />
-						</div>
-						<div className="mb-0">
-							<label className="form-label" htmlFor="create-user-confirm-password">Confirm Password</label>
-							<input id="create-user-confirm-password" type="password" name="confirmPassword" className="form-control" value={formData.confirmPassword} onChange={handleChange} required />
-						</div>
-						<div className="d-flex justify-content-end mt-3">
-							<button type="submit" className="btn btn-primary" disabled={isSubmitting}>{isSubmitting ? 'Creating...' : 'Create User'}</button>
-						</div>
-					</form>
-				</section>
+					</div>
+				</div>
 			</main>
 		</>
 	);

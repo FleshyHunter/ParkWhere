@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import BrowserTitle from '../components/BrowserTitle';
 import PageHeader from '../components/PageHeader';
-import ReviewManagementList from '../components/Reviews/ReviewManagementList';
+import ReviewManagementList from '../components/ReviewManagementList';
+import ReviewForm from '../components/ReviewForm';
 import reviewService from '../services/reviewService';
-import { getDynamicReviewBoxStyle, getReviewImageUrl } from '../components/Reviews/reviewDisplay';
+import { getDynamicReviewBoxStyle, getReviewImageUrl } from '../components/ReviewDisplay';
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 200;
@@ -35,8 +36,6 @@ function ActivityPage() {
 	const [error, setError] = useState(null);
 	const [selectedReview, setSelectedReview] = useState(null);
 	const [editingReview, setEditingReview] = useState(null);
-	const [editForm, setEditForm] = useState({ rating: 5, title: '', body: '', image: null, removeImage: false });
-	const [savingEdit, setSavingEdit] = useState(false);
 	const [deletingId, setDeletingId] = useState(null);
 	const [searchInput, setSearchInput] = useState('');
 	const [searchQuery, setSearchQuery] = useState('');
@@ -147,68 +146,6 @@ function ActivityPage() {
 
 	const handleEditOpen = (review) => {
 		setEditingReview(review);
-		setEditForm({
-			rating: Number(review.rating) || 5,
-			title: review.title || '',
-			body: review.body || '',
-			image: null,
-			removeImage: false,
-		});
-	};
-
-	const handleEditChange = (event) => {
-		const { name, value } = event.target;
-		setEditForm((prev) => ({
-			...prev,
-			[name]: name === 'rating' ? Number(value) : value,
-		}));
-	};
-
-	const handleEditImageChange = (event) => {
-		const file = event.target.files?.[0] || null;
-		setEditForm((prev) => ({
-			...prev,
-			image: file,
-			removeImage: false,
-		}));
-	};
-
-	const handleEditRemoveImageChange = (event) => {
-		const checked = event.target.checked;
-		setEditForm((prev) => ({
-			...prev,
-			removeImage: checked,
-			image: checked ? null : prev.image,
-		}));
-	};
-
-	const handleEditSubmit = async (event) => {
-		event.preventDefault();
-		if (!editingReview?._id) return;
-
-		const trimmedBody = String(editForm.body || '').trim();
-		if (!trimmedBody) {
-			setError('Review body is required.');
-			return;
-		}
-
-		try {
-			setSavingEdit(true);
-			await reviewService.update(editingReview._id, {
-				rating: Number(editForm.rating),
-				title: String(editForm.title || '').trim(),
-				body: trimmedBody,
-				tags: Array.isArray(editingReview.tags) ? editingReview.tags : [],
-				image: editForm.image,
-				removeImage: editForm.removeImage,
-			});
-			setEditingReview(null);
-			await fetchReviews();
-		} catch (err) {
-			setError(err.message);
-		} finally {
-			setSavingEdit(false);
-		}
 	};
 
 	if (loading) {
@@ -621,114 +558,23 @@ function ActivityPage() {
 				<div className="modal d-block bg-dark bg-opacity-50" onClick={() => setEditingReview(null)}>
 					<div className="modal-dialog modal-dialog-centered modal-lg" onClick={(event) => event.stopPropagation()}>
 						<div className="modal-content">
-							<form onSubmit={handleEditSubmit}>
-								<div className="modal-header">
-									<h5 className="modal-title">
-										<i className="bi bi-pencil-square me-2"></i>
-										Edit Review
-									</h5>
-									<button type="button" className="btn-close" onClick={() => setEditingReview(null)}></button>
-								</div>
-								<div className="modal-body">
-									<div className="mb-3">
-										<label className="form-label" htmlFor="editReviewRating">Rating</label>
-										<select
-											id="editReviewRating"
-											name="rating"
-											className="form-select"
-											value={editForm.rating}
-											onChange={handleEditChange}
-											disabled={savingEdit}
-										>
-											{[5, 4, 3, 2, 1].map((n) => (
-												<option key={n} value={n}>{n} - {'\u2605'.repeat(n)}{'\u2606'.repeat(5 - n)}</option>
-											))}
-										</select>
-									</div>
-
-									<div className="mb-3">
-										<label className="form-label" htmlFor="editReviewTitle">Title</label>
-										<input
-											id="editReviewTitle"
-											name="title"
-											type="text"
-											className="form-control"
-											value={editForm.title}
-											onChange={handleEditChange}
-											maxLength={200}
-											disabled={savingEdit}
-										/>
-									</div>
-
-									<div className="mb-3">
-										<label className="form-label" htmlFor="editReviewBody">Review</label>
-										<textarea
-											id="editReviewBody"
-											name="body"
-											className="form-control"
-											rows={6}
-											value={editForm.body}
-											onChange={handleEditChange}
-											maxLength={2000}
-											disabled={savingEdit}
-											required
-										/>
-										<div className="form-text text-end">{String(editForm.body || '').length} / 2000</div>
-									</div>
-
-									<div className="mb-3">
-										<label className="form-label" htmlFor="editReviewImage">Image</label>
-										{editingReview?.image?.url && !editForm.removeImage && (
-											<div className="mb-3">
-												<img
-													src={getReviewImageUrl(editingReview)}
-													alt={editingReview.title || 'Current review image'}
-													className="img-fluid rounded border"
-													style={{ maxHeight: '240px', objectFit: 'cover' }}
-												/>
-											</div>
-										)}
-										<input
-											id="editReviewImage"
-											type="file"
-											className="form-control"
-											accept="image/png,image/jpeg,image/jpg,image/gif"
-											onChange={handleEditImageChange}
-											disabled={savingEdit || editForm.removeImage}
-										/>
-										<div className="form-text">Upload 1 image up to 1 MB. Select a new image to replace the current one.</div>
-										{editingReview?.image?.url && (
-											<div className="form-check mt-2">
-												<input
-													id="editReviewRemoveImage"
-													type="checkbox"
-													className="form-check-input"
-													checked={editForm.removeImage}
-													onChange={handleEditRemoveImageChange}
-													disabled={savingEdit}
-												/>
-												<label className="form-check-label" htmlFor="editReviewRemoveImage">
-													Remove current image
-												</label>
-											</div>
-										)}
-										{editForm.removeImage && (
-											<div className="mt-2 small text-muted">The current image will be removed when you save.</div>
-										)}
-										{editForm.image && (
-											<div className="mt-2 small text-muted">Selected file: {editForm.image.name}</div>
-										)}
-									</div>
-								</div>
-								<div className="modal-footer">
-									<button type="button" className="btn btn-secondary me-auto" onClick={() => setEditingReview(null)} disabled={savingEdit}>
-										Cancel
-									</button>
-									<button type="submit" className="btn btn-primary" disabled={savingEdit}>
-										{savingEdit ? 'Saving...' : 'Save changes'}
-									</button>
-								</div>
-							</form>
+							<div className="modal-header">
+								<h5 className="modal-title">
+									<i className="bi bi-pencil-square me-2"></i>
+									Edit Review
+								</h5>
+								<button type="button" className="btn-close" onClick={() => setEditingReview(null)}></button>
+							</div>
+							<div className="modal-body p-0">
+								<ReviewForm
+									carparkId={editingReview.carparkId}
+									carparkSource={editingReview.carparkSource}
+									carparkName={editingReview.carparkName}
+									editingReview={editingReview}
+									onSaved={() => { setEditingReview(null); fetchReviews(); }}
+									onCancel={() => setEditingReview(null)}
+								/>
+							</div>
 						</div>
 					</div>
 				</div>

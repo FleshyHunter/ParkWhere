@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import BrowserTitle from '../components/BrowserTitle';
 import reviewService from '../services/reviewService';
 import PageHeader from '../components/PageHeader';
-import ReviewManagementList from '../components/Reviews/ReviewManagementList';
-import { censorProfanity, getDynamicReviewBoxStyle, getReviewImageUrl } from '../components/Reviews/reviewDisplay';
+import ReviewManagementList from '../components/ReviewManagementList';
+import { censorProfanity, getDynamicReviewBoxStyle, getReviewImageUrl } from '../components/ReviewDisplay';
 
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 200;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import reviewService from '../../services/reviewService';
 import authTokenStore from '../../services/authTokenStore';
-import { REVIEW_TAGS, MAX_TAGS_PER_REVIEW } from './reviewTags';
+import { REVIEW_TAGS, MAX_TAGS_PER_REVIEW } from '../ReviewTags';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 

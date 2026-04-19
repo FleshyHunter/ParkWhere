@@ -5,6 +5,8 @@ import PushNotifications, { PUSH_SUBSCRIPTION_CHANGED_EVENT_NAME } from '../comp
 import userService from '../services/userService';
 import authTokenStore from '../services/authTokenStore';
 import PageHeader from '../components/PageHeader';
+import { PersonalInfoCard } from '../components/PersonalInfoCard';
+import { PasswordCard } from '../components/PasswordCard';
 
 const initialFormData = {
 	name: '',
@@ -300,95 +302,28 @@ function UpdateProfilePage({ onAddMessage }) {
 					<form onSubmit={handleSubmit} noValidate>
 						<div className="row g-4">
 							<div className="col-lg-9">
-								<div className="card border-0 shadow-sm mb-4">
-									<div className="card-header">
-										<h5 className="mb-0">
-											<i className="bi bi-person-circle me-2"></i>Personal Information
-										</h5>
-									</div>
-									<div className="card-body">
-										<div className="form-group mb-3">
-											<label className="form-label" htmlFor="update-profile-name">
-												<i className="bi bi-person me-1 text-primary"></i>Full Name
-											</label>
-											<input
-												id="update-profile-name"
-												type="text"
-												name="name"
-												className="form-control"
-												placeholder="Enter full name"
-												value={formData.name}
-												onChange={handleChange}
-												required
-											/>
-											<small className="text-muted">Your display name in the system</small>
-										</div>
+<PersonalInfoCard
+								idPrefix="update-profile"
+								formData={formData}
+								onChange={handleChange}
+								emailHint="Used for login and notifications. Changing email requires verification."
+							/>
 
-										<div className="form-group mb-0">
-											<label className="form-label" htmlFor="update-profile-email">
-												<i className="bi bi-envelope me-1 text-primary"></i>Email Address
-											</label>
-											<input
-												id="update-profile-email"
-												type="email"
-												name="email"
-												className="form-control"
-												placeholder="Enter email address"
-												value={formData.email}
-												onChange={handleChange}
-												required
-											/>
-											<small className="text-muted">Used for login and notifications. Changing email requires verification.</small>
-										</div>
-									</div>
+<PasswordCard
+								idPrefix="update-profile"
+								formData={formData}
+								onChange={handleChange}
+								title="Change Password"
+								layout="columns"
+								passwordLabel="New Password"
+								passwordHint="Leave blank to keep current password"
+								confirmPasswordHint="Re-enter password to confirm"
+							>
+								<div className="alert alert-info mt-3 py-2 small mb-0">
+									<i className="bi bi-info-circle me-1"></i>
+									Leave password fields blank if you do not want to change your password.
 								</div>
-
-								<div className="card border-0 shadow-sm mb-4">
-									<div className="card-header">
-										<h5 className="mb-0">
-											<i className="bi bi-shield-lock me-2"></i>Change Password
-										</h5>
-									</div>
-									<div className="card-body">
-										<div className="row g-4">
-											<div className="col-12 col-md-6">
-												<label className="form-label" htmlFor="update-profile-password">
-													<i className="bi bi-key me-1 text-primary"></i>New Password
-												</label>
-												<input
-													id="update-profile-password"
-													type="password"
-													name="password"
-													className="form-control"
-													placeholder="Enter new password"
-													value={formData.password}
-													onChange={handleChange}
-												/>
-												<small className="text-muted">Leave blank to keep current password</small>
-											</div>
-											<div className="col-12 col-md-6">
-												<label className="form-label" htmlFor="update-profile-confirm-password">
-													<i className="bi bi-key-fill me-1 text-primary"></i>Confirm Password
-												</label>
-												<input
-													id="update-profile-confirm-password"
-													type="password"
-													name="confirmPassword"
-													className="form-control"
-													placeholder="Confirm new password"
-													value={formData.confirmPassword}
-													onChange={handleChange}
-												/>
-												<small className="text-muted">Re-enter password to confirm</small>
-											</div>
-										</div>
-
-										<div className="alert alert-info mt-3 py-2 small mb-0">
-											<i className="bi bi-info-circle me-1"></i>
-											Leave password fields blank if you do not want to change your password.
-										</div>
-									</div>
-								</div>
+							</PasswordCard>
 
 								<PushNotifications onAddMessage={onAddMessage} renderInline />
 

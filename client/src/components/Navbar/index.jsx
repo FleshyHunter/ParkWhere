@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { PUSH_NOTIFICATION_EVENT_NAME, USER_LOGIN_EVENT_NAME } from '../PushNotifications';
+import { PUSH_NOTIFICATION_EVENT_NAME, USER_LOGIN_EVENT_NAME, OPEN_LOGIN_MODAL_EVENT_NAME } from '../PushNotifications';
 import userService from '../../services/userService';
 import businessAuthService from '../../services/businessAuthService';
 import authTokenStore from '../../services/authTokenStore';
@@ -191,7 +191,14 @@ function Navbar({ onAddMessage }) {
 		};
 	}, []);
 
-	const getNavClassName = ({ isActive }) => `nav-link px-2${isActive ? ' link-dark' : ''}`;
+	useEffect(() => {
+		const handleOpenLoginModal = () => openLoginModal();
+		window.addEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
+		return () => {
+			window.removeEventListener(OPEN_LOGIN_MODAL_EVENT_NAME, handleOpenLoginModal);
+		};
+	// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 
 	const openLoginModal = () => {
 		const element = loginModalRef.current;
@@ -204,6 +211,8 @@ function Navbar({ onAddMessage }) {
 		const modal = bootstrap.Modal.getOrCreateInstance(element);
 		modal.show();
 	};
+
+	const getNavClassName = ({ isActive }) => `nav-link px-2${isActive ? ' link-dark' : ''}`;
 
 	const handleChange = (event) => {
 		const { name, value } = event.target;

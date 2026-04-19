@@ -4,8 +4,8 @@ import 'leaflet/dist/leaflet.css';
 import BrowserTitle from '../components/BrowserTitle';
 import userService from '../services/userService';
 import reviewService from '../services/reviewService';
-import ReviewList from '../components/Reviews/ReviewList';
-import ReviewForm from '../components/Reviews/ReviewForm';
+import ReviewList from '../components/ReviewList';
+import ReviewForm from '../components/ReviewForm';
 import authTokenStore from '../services/authTokenStore';
 import PageHeader from '../components/PageHeader';
 

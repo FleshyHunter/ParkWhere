@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { REVIEW_TAGS } from './reviewTags';
+import { REVIEW_TAGS } from '../ReviewTags';
 import { computeCommunityInsights, reviewMatchesInsightTag } from '../../utils/communityInsights';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
