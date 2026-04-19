@@ -48,6 +48,7 @@ const {
     syncCarparkRatesData
 } = require('./models/createInitialData');
 const { startEVChargingSyncJobs } = require('./handlers/api_ev_charging.handlers');
+const { startAdExpiryReminderJob } = require('./handlers/api_admin_ad.handlers');
 
 let startupPromise = null;
 let startupCompleted = false;
@@ -115,6 +116,7 @@ async function initializeSeedData() {
     });
 
     startEVChargingSyncJobs();
+    startAdExpiryReminderJob();
 }
 
 // Configure CORS to allow requests from the frontend

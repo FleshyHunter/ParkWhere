@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { PUSH_NOTIFICATION_EVENT_NAME, USER_LOGIN_EVENT_NAME, OPEN_LOGIN_MODAL_EVENT_NAME } from '../PushNotifications';
 import userService from '../../services/userService';
 import businessAuthService from '../../services/businessAuthService';
@@ -9,7 +9,8 @@ import parkWhereLogo from '../../assets/ParkWhere.png';
 
 const CARPARK_MENU_ITEMS = [
 	{ to: '/browse', label: 'Browse' },
-	{ to: '/find-carpark', label: 'Find Carpark' },
+	{ to: '/find-carpark', label: 'Find Carparks' },
+	{ to: '/find-carpark?filter=ev', label: 'Find EV Chargers' },
 ];
 
 const API_MENU_ITEMS = [
@@ -30,6 +31,7 @@ const AUTHENTICATED_ACCOUNT_MENU_ITEMS = [
 
 const ADMIN_MENU_ITEMS = [
 	{ to: '/admin/users', label: 'User Management' },
+	{ to: '/admin/ads', label: 'Advertisement Moderation' },
 	{ to: '/admin/reviews', label: 'Review Moderation' },
 	{ to: '/admin/carparks', label: 'Carpark Management' },
 ];
@@ -38,7 +40,31 @@ function readAuthenticatedState() {
 	return authTokenStore.hasAuthSession();
 }
 
-function NavbarDropdown({ label, menuKey, items, actionItems = [], openMenuKey, setOpenMenuKey, menuRef }) {
+function NavbarDropdown({ label, menuKey, items, actionItems = [], openMenuKey, setOpenMenuKey, menuRef, onItemClick }) {
+	const location = useLocation();
+
+	const isItemActive = (to) => {
+		const [targetPathname, targetQuery = ''] = String(to).split('?');
+		if (location.pathname !== targetPathname) {
+			return false;
+		}
+
+		if (!targetQuery) {
+			return !location.search;
+		}
+
+		const currentParams = new URLSearchParams(location.search);
+		const targetParams = new URLSearchParams(targetQuery);
+
+		for (const [key, value] of targetParams.entries()) {
+			if (currentParams.get(key) !== value) {
+				return false;
+			}
+		}
+
+		return true;
+	};
+
 	return (
 		<li className="nav-item dropdown" ref={menuRef} style={{ zIndex: 1030 }}>
 			<button
@@ -56,13 +82,16 @@ function NavbarDropdown({ label, menuKey, items, actionItems = [], openMenuKey, 
 			<ul className={`dropdown-menu dropdown-menu-end${openMenuKey === menuKey ? ' show' : ''}`}>
 				{items.map((item) => (
 					<li key={item.to}>
-						<NavLink
-							className="dropdown-item"
+						<Link
+							className={`dropdown-item${isItemActive(item.to) ? ' active' : ''}`}
 							to={item.to}
-							onClick={() => setOpenMenuKey(null)}
+							onClick={() => {
+								setOpenMenuKey(null);
+								onItemClick?.();
+							}}
 						>
 							{item.label}
-						</NavLink>
+						</Link>
 					</li>
 				))}
 				{actionItems.length > 0 && items.length > 0 && <li><hr className="dropdown-divider" /></li>}
@@ -73,6 +102,7 @@ function NavbarDropdown({ label, menuKey, items, actionItems = [], openMenuKey, 
 							className="dropdown-item"
 							onClick={() => {
 								setOpenMenuKey(null);
+								onItemClick?.();
 								item.onClick();
 							}}
 							disabled={item.disabled}
@@ -155,9 +185,15 @@ function Navbar({ onAddMessage }) {
 	const [isAdmin, setIsAdmin] = useState(false);
 	const [isBusiness, setIsBusiness] = useState(false);
 	const [openMenuKey, setOpenMenuKey] = useState(null);
+	const [isNavExpanded, setIsNavExpanded] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 	const [loginErrorMessage, setLoginErrorMessage] = useState('');
+
+	const closeNavbarMenus = () => {
+		setOpenMenuKey(null);
+		setIsNavExpanded(false);
+	};
 
 	useEffect(() => {
 		let isMounted = true;
@@ -245,6 +281,11 @@ function Navbar({ onAddMessage }) {
 			document.removeEventListener('click', handleClickOutside);
 		};
 	}, []);
+
+	useEffect(() => {
+		closeNavbarMenus();
+	// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [location.pathname, location.search]);
 
 	useEffect(() => {
 		const handleOpenLoginModal = () => openLoginModal();
@@ -372,7 +413,7 @@ function Navbar({ onAddMessage }) {
 			setIsAuthenticated(false);
 			setIsAdmin(false);
 			setIsBusiness(false);
-			setOpenMenuKey(null);
+			closeNavbarMenus();
 			onAddMessage?.({
 				type: 'success',
 				title: 'Logout successful',
@@ -491,12 +532,19 @@ function Navbar({ onAddMessage }) {
 					<img src={parkWhereLogo} alt="ParkWhere logo" width="34" height="34" className="rounded" />
 					<span>ParkWhere</span>
 				</NavLink>
-				<button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+				<button
+					className="navbar-toggler"
+					type="button"
+					onClick={handleNavbarToggle}
+					aria-controls="navbarNav"
+					aria-expanded={isNavExpanded}
+					aria-label="Toggle navigation"
+				>
 					<span className="navbar-toggler-icon"></span>
 				</button>
-				<div className="collapse navbar-collapse" id="navbarNav">
+				<div className={`collapse navbar-collapse${isNavExpanded ? ' show' : ''}`} id="navbarNav">
 					<ul className="navbar-nav ms-auto">
-						<li className="nav-item"><NavLink className={getNavClassName} to="/">Home</NavLink></li>
+						<li className="nav-item"><NavLink className={getNavClassName} to="/" onClick={closeNavbarMenus}>Home</NavLink></li>
 						<NavbarDropdown
 							label="Carparks"
 							menuKey="carparks"
@@ -504,12 +552,11 @@ function Navbar({ onAddMessage }) {
 							openMenuKey={openMenuKey}
 							setOpenMenuKey={setOpenMenuKey}
 							menuRef={carparkMenuRef}
+							onItemClick={closeNavbarMenus}
 						/>
-						{!isAuthenticated && (
-							<li className="nav-item"><NavLink className={getNavClassName} to="/business/login">Business Login</NavLink></li>
-						)}
+						<li className="nav-item"><NavLink className={getNavClassName} to="/ads/advertise" onClick={closeNavbarMenus}>Advertise With Us</NavLink></li>
 						{isAuthenticated && isBusiness && (
-							<li className="nav-item"><NavLink className={getNavClassName} to="/business/dashboard">Business Ads</NavLink></li>
+							<li className="nav-item"><NavLink className={getNavClassName} to="/business/dashboard" onClick={closeNavbarMenus}>Business Ads</NavLink></li>
 						)}
 						{isAuthenticated && isAdmin && (
 							<NavbarDropdown
@@ -519,6 +566,7 @@ function Navbar({ onAddMessage }) {
 								openMenuKey={openMenuKey}
 								setOpenMenuKey={setOpenMenuKey}
 								menuRef={adminMenuRef}
+								onItemClick={closeNavbarMenus}
 							/>
 						)}
 						<NavbarDropdown
@@ -528,10 +576,14 @@ function Navbar({ onAddMessage }) {
 							openMenuKey={openMenuKey}
 							setOpenMenuKey={setOpenMenuKey}
 							menuRef={apiMenuRef}
+							onItemClick={closeNavbarMenus}
 						/>
 						{!isAuthenticated && (
 							<li className="nav-item">
-								<button type="button" className="btn btn-link nav-link px-2" onClick={openLoginModal} ref={loginButtonRef}>Login</button>
+								<button type="button" className="btn btn-link nav-link px-2" onClick={() => {
+									closeNavbarMenus();
+									openLoginModal();
+								}} ref={loginButtonRef}>Login</button>
 							</li>
 						)}
 						{isAuthenticated && (
@@ -543,6 +595,7 @@ function Navbar({ onAddMessage }) {
 								openMenuKey={openMenuKey}
 								setOpenMenuKey={setOpenMenuKey}
 								menuRef={accountMenuRef}
+								onItemClick={closeNavbarMenus}
 							/>
 						)}
 					</ul>

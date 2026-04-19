@@ -17,6 +17,22 @@ const TEST_NOTIFICATION_PAYLOAD = {
     body: 'Remote push notifications are configured for this browser.',
     tag: 'parkwhere-notification-test',
 };
+const ARRIVAL_REVIEW_CATEGORY = 'carpark-review-arrival';
+const ARRIVAL_REVIEW_DEDUPE_WINDOW_MS = 60 * 60 * 1000;
+const VALID_CARPARK_SOURCES = new Set(['HDB', 'URA', 'LTA', 'CUSTOM']);
+
+function getFrontEndUrl(path = '/') {
+    const baseUrl = String(process.env.FRONT_END_URL || '').trim().replace(/\/$/, '');
+    if (!baseUrl) {
+        return path;
+    }
+
+    if (!path.startsWith('/')) {
+        return `${baseUrl}/${path}`;
+    }
+
+    return `${baseUrl}${path}`;
+}
 
 function normalizeDeviceId(value) {
     if (typeof value !== 'string') {
@@ -145,6 +161,77 @@ function parsePositiveInt(value, fallback) {
 
 function clampHistoryLimit(value) {
     return Math.min(parsePositiveInt(value, DEFAULT_HISTORY_LIMIT), MAX_HISTORY_LIMIT);
+}
+
+function normalizeArrivalReviewPayload(payload = {}) {
+    const source = typeof payload.source === 'string' ? payload.source.trim().toUpperCase() : '';
+    const code = typeof payload.code === 'string' ? payload.code.trim().toUpperCase() : '';
+    const title = typeof payload.title === 'string' ? payload.title.trim() : '';
+
+    return {
+        source,
+        code,
+        title,
+    };
+}
+
+function validateArrivalReviewPayload(payload = {}) {
+    const errors = [];
+
+    if (!payload.source || !VALID_CARPARK_SOURCES.has(payload.source)) {
+        errors.push('Carpark source must be one of: HDB, URA, LTA, CUSTOM.');
+    }
+
+    if (!payload.code) {
+        errors.push('Carpark code is required.');
+    }
+
+    return errors;
+}
+
+async function sendPushNotificationToSubscription({ subscription, userId, payload, category }) {
+    const historyEntry = await createNotificationHistoryEntry({
+        userId,
+        deviceId: subscription.deviceId,
+        subscription,
+        payload,
+        category,
+        status: 'scheduled',
+    });
+
+    try {
+        await deliverNotificationToSubscription({
+            subscription,
+            historyEntry,
+            payload,
+            removeSubscriptionByEndpoint,
+            expiredMessage: 'Push subscription expired and was removed.',
+        });
+
+        await updateNotificationHistoryEntry(historyEntry, {
+            status: 'sent',
+            sentAt: new Date(),
+            errorMessage: null,
+        });
+
+        return {
+            delivered: true,
+            notificationId: String(historyEntry._id),
+            deviceId: subscription.deviceId,
+        };
+    } catch (error) {
+        await updateNotificationHistoryEntry(historyEntry, {
+            status: 'failed',
+            errorMessage: error.message,
+        });
+
+        return {
+            delivered: false,
+            notificationId: String(historyEntry._id),
+            deviceId: subscription.deviceId,
+            errorMessage: error.message,
+        };
+    }
 }
 
 function serializeNotificationHistory(entry) {
@@ -477,6 +564,83 @@ const setNotificationHistoryReadStateHandlerJSON = async (req, res) => {
     }
 };
 
+const sendArrivalReviewPromptHandlerJSON = async (req, res) => {
+    try {
+        const deviceId = readDeviceId(req);
+        if (!deviceId) {
+            return res.status(400).json({ errors: ['Device id is required.'] });
+        }
+
+        const carparkPayload = normalizeArrivalReviewPayload(req.body);
+        const errors = validateArrivalReviewPayload(carparkPayload);
+        if (errors.length > 0) {
+            return res.status(400).json({ errors });
+        }
+
+        const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
+        const subscription = await findSubscriptionForDevice(deviceId, endpoint);
+        if (!subscription) {
+            return res.status(200).json({
+                message: 'No saved push subscription was found for this device.',
+                delivered: false,
+                skipped: true,
+            });
+        }
+
+        const tag = `carpark-review-arrival-${carparkPayload.source}-${carparkPayload.code}`;
+        const recentCutoff = new Date(Date.now() - ARRIVAL_REVIEW_DEDUPE_WINDOW_MS);
+
+        const recentNotification = await NotificationHistory.findOne({
+            deviceId,
+            category: ARRIVAL_REVIEW_CATEGORY,
+            status: 'sent',
+            tag,
+            createdAt: { $gte: recentCutoff },
+        }).lean();
+
+        if (recentNotification) {
+            return res.status(200).json({
+                message: 'Arrival review notification was sent recently. Skipping duplicate send.',
+                delivered: false,
+                skipped: true,
+            });
+        }
+
+        const destinationLabel = carparkPayload.title || `${carparkPayload.source} ${carparkPayload.code}`;
+        const payload = {
+            title: `Arrived at ${destinationLabel}?`,
+            body: 'Please leave a quick review to help other drivers choose this carpark.',
+            tag,
+            url: getFrontEndUrl(`/carparks/${encodeURIComponent(carparkPayload.source)}/${encodeURIComponent(carparkPayload.code)}`),
+        };
+
+        const result = await sendPushNotificationToSubscription({
+            subscription,
+            userId: resolveMappedUserId(req, subscription),
+            payload,
+            category: ARRIVAL_REVIEW_CATEGORY,
+        });
+
+        if (!result.delivered) {
+            return res.status(200).json({
+                message: 'Arrival review push notification could not be delivered.',
+                delivered: false,
+                skipped: false,
+                errorMessage: result.errorMessage,
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Arrival review push notification sent successfully.',
+            delivered: true,
+            notificationId: result.notificationId,
+            deviceId: result.deviceId,
+        });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
     getMappedDevicesHandlerJSON,
     deleteMappedDeviceHandlerJSON,
@@ -485,4 +649,5 @@ module.exports = {
     savePushSubscriptionHandlerJSON,
     deletePushSubscriptionHandlerJSON,
     sendPushSubscriptionTestHandlerJSON,
+    sendArrivalReviewPromptHandlerJSON,
 };

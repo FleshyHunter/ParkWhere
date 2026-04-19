@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import userService from '../services/userService';
@@ -12,6 +12,9 @@ const DEFAULT_SINGAPORE_CENTER = { lat: 1.3521, lng: 103.8198 };
 const INITIAL_VISIBLE_MAP_POINTS = 30;
 const MAP_POINTS_REVEAL_STEP = 10;
 const MAX_VISIBLE_MAP_POINTS = 180;
+const ARRIVAL_REVIEW_DISTANCE_METERS = 150;
+const ARRIVAL_REVIEW_STORAGE_KEY = 'parkwhere-arrival-review-push';
+const ARRIVAL_REVIEW_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const OSRM_ROUTE_ENDPOINTS = {
   driving: [
     'https://router.project-osrm.org',
@@ -26,6 +29,60 @@ const OSRM_TABLE_ENDPOINTS = [
   'https://router.project-osrm.org',
   'https://routing.openstreetmap.de/routed-car',
 ];
+
+function canUseLocalStorage() {
+  return typeof window !== 'undefined' && Boolean(window.localStorage);
+}
+
+function readArrivalReviewState() {
+  if (!canUseLocalStorage()) {
+    return {};
+  }
+
+  try {
+    const rawValue = window.localStorage.getItem(ARRIVAL_REVIEW_STORAGE_KEY);
+    if (!rawValue) {
+      return {};
+    }
+
+    const parsedValue = JSON.parse(rawValue);
+    if (!parsedValue || typeof parsedValue !== 'object') {
+      return {};
+    }
+
+    return parsedValue;
+  } catch {
+    return {};
+  }
+}
+
+function wasArrivalReviewSentRecently(targetKey) {
+  if (!targetKey) {
+    return false;
+  }
+
+  const state = readArrivalReviewState();
+  const sentAt = Number(state[targetKey]);
+  if (!Number.isFinite(sentAt)) {
+    return false;
+  }
+
+  return (Date.now() - sentAt) < ARRIVAL_REVIEW_COOLDOWN_MS;
+}
+
+function markArrivalReviewSent(targetKey) {
+  if (!targetKey || !canUseLocalStorage()) {
+    return;
+  }
+
+  const state = readArrivalReviewState();
+  const nextState = {
+    ...state,
+    [targetKey]: Date.now(),
+  };
+
+  window.localStorage.setItem(ARRIVAL_REVIEW_STORAGE_KEY, JSON.stringify(nextState));
+}
 
 const carparkMarkerRedIcon = L.icon({
   iconUrl: carparkMarkerRedUrl,
@@ -277,29 +334,6 @@ function resolveCostRangeKey(value) {
   return 'high';
 }
 
-function formatAttributeLabel(key) {
-  return String(key || '')
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/_/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^./, (char) => char.toUpperCase());
-}
-
-function getCarparkRateEntries(carpark) {
-  const attributes = carpark?.attributes && typeof carpark.attributes === 'object'
-    ? carpark.attributes
-    : {};
-
-  return Object.entries(attributes)
-    .filter(([key, value]) => /rate/i.test(String(key)) && value !== null && value !== undefined && value !== '')
-    .map(([key, value]) => ({
-      key,
-      label: formatAttributeLabel(key),
-      value: String(value),
-    }));
-}
-
 function getLotStatusMeta(availableLots, totalLots) {
   const available = Number(availableLots);
 
@@ -307,11 +341,11 @@ function getLotStatusMeta(availableLots, totalLots) {
     return { label: 'Unknown', className: 'text-secondary' };
   }
 
-  if (available <= 10) {
+  if (available < 10) {
     return { label: 'Low lots', className: 'text-danger' };
   }
 
-  if (available <= 50) {
+  if (available < 30) {
     return { label: 'Moderate lots', className: 'text-warning' };
   }
 
@@ -325,11 +359,11 @@ function getLotStatusIndicator(availableLots) {
     return { label: 'Unknown', color: '#6c757d' };
   }
 
-  if (available <= 10) {
+  if (available < 10) {
     return { label: 'Low lots', color: '#dc3545' };
   }
 
-  if (available <= 50) {
+  if (available < 30) {
     return { label: 'Moderate lots', color: '#ffc107' };
   }
 
@@ -878,6 +912,7 @@ async function searchSingaporeLocations(query) {
 }
 
 function FindCarpark() {
+  const location = useLocation();
   const [listingsData, setListingsData] = useState({ lastUpdated: null, items: [] });
   const [evChargingData, setEvChargingData] = useState({ lastUpdated: null, items: [] });
   const [loading, setLoading] = useState(true);
@@ -941,6 +976,8 @@ function FindCarpark() {
   const endCarparkInputWrapperRef = useRef(null);
   const searchInputRef = useRef(null);
   const endCarparkInputRef = useRef(null);
+  const arrivalReviewInFlightRef = useRef(false);
+  const arrivalReviewTriggeredKeysRef = useRef(new Set());
 
   // Accept hand-off from the carpark details page: if the URL carries
   // lat/lng (and optionally a label), center the map on that point and
@@ -963,6 +1000,20 @@ function FindCarpark() {
       setSearchQuery(label);
     }
   }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const filter = String(params.get('filter') || '').trim().toLowerCase();
+
+    if (filter === 'ev') {
+      setMapLayerFilter('ev');
+      return;
+    }
+
+    if (filter === 'carparks') {
+      setMapLayerFilter('carparks');
+    }
+  }, [location.search]);
 
   useEffect(() => {
     let isMounted = true;
@@ -2228,6 +2279,80 @@ function FindCarpark() {
   }, [isRoutePlannerVisible, referencePoint, routeDestination, routeMode]);
 
   useEffect(() => {
+    if (
+      !isRoutePlannerVisible
+      || routeDestinationType !== 'carpark'
+      || !selectedCarpark
+      || !navigator.geolocation
+    ) {
+      return undefined;
+    }
+
+    const targetKey = selectedCarpark.id;
+    let isDisposed = false;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        if (isDisposed) {
+          return;
+        }
+
+        if (arrivalReviewInFlightRef.current || arrivalReviewTriggeredKeysRef.current.has(targetKey)) {
+          return;
+        }
+
+        if (wasArrivalReviewSentRecently(targetKey)) {
+          arrivalReviewTriggeredKeysRef.current.add(targetKey);
+          return;
+        }
+
+        const currentPoint = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
+
+        const distanceMeters = calculateDistanceKm(currentPoint, selectedCarpark) * 1000;
+        if (!Number.isFinite(distanceMeters) || distanceMeters > ARRIVAL_REVIEW_DISTANCE_METERS) {
+          return;
+        }
+
+        arrivalReviewInFlightRef.current = true;
+
+        userService.sendArrivalReviewPrompt({
+          source: selectedCarpark.source,
+          code: selectedCarpark.code,
+          title: selectedCarpark.title,
+        })
+          .then((response) => {
+            if (response?.delivered || response?.skipped) {
+              markArrivalReviewSent(targetKey);
+            }
+          })
+          .catch(() => {
+            // Arrival-triggered review notification is best-effort.
+          })
+          .finally(() => {
+            arrivalReviewTriggeredKeysRef.current.add(targetKey);
+            arrivalReviewInFlightRef.current = false;
+          });
+      },
+      () => {
+        // Ignore geolocation watch errors here. The route UI already handles location feedback.
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 15000,
+      },
+    );
+
+    return () => {
+      isDisposed = true;
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [isRoutePlannerVisible, routeDestinationType, selectedCarpark]);
+
+  useEffect(() => {
     if (!mapRef.current || !routeLayerRef.current) {
       return;
     }
@@ -2896,19 +3021,6 @@ function FindCarpark() {
                     Live available lots (LTA API): {formatValue(selectedCarparkPoint.availableCarLots)}
                   </div>
 
-                  <div className="small mb-2">
-                    <span className="text-muted">Rates:</span>
-                    {getCarparkRateEntries(selectedCarparkPoint).length === 0 ? (
-                      <div>N/A</div>
-                    ) : (
-                      getCarparkRateEntries(selectedCarparkPoint).map((rateEntry) => (
-                        <div key={`selected-${selectedCarparkPoint.id}-${rateEntry.key}`} style={{ whiteSpace: 'pre-line' }}>
-                          {rateEntry.label}: {rateEntry.value}
-                        </div>
-                      ))
-                    )}
-                  </div>
-
                   <div className="d-flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -2922,7 +3034,7 @@ function FindCarpark() {
                       Directions
                     </button>
                   </div>
-                </div>
+                 </div>
               )}
 
               {selectedEVPoint && (
@@ -3003,7 +3115,6 @@ function FindCarpark() {
                   const distanceLabel = Number.isFinite(drivingDistanceByCarparkId[item.id])
                     ? formatDistanceFromMeters(drivingDistanceByCarparkId[item.id])
                     : formatDistance(item.distanceKm);
-                  const rateEntries = getCarparkRateEntries(item);
                   const isSelected = selectedMapPoint?.type === 'carpark' && selectedMapPoint.id === item.id;
 
                   return (
@@ -3028,18 +3139,6 @@ function FindCarpark() {
                           <div className="small text-muted mb-1">Distance: {distanceLabel}</div>
                           <div className="small text-muted mb-2">
                             Live available lots (LTA API): {formatValue(item.availableCarLots)}
-                          </div>
-                          <div className="small">
-                            <span className="text-muted">Rates:</span>
-                            {rateEntries.length === 0 ? (
-                              <div>N/A</div>
-                            ) : (
-                              rateEntries.map((rateEntry) => (
-                                <div key={`${item.id}-${rateEntry.key}`} style={{ whiteSpace: 'pre-line' }}>
-                                  {rateEntry.label}: {rateEntry.value}
-                                </div>
-                              ))
-                            )}
                           </div>
                         </div>
 

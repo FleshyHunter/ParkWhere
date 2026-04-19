@@ -8,21 +8,21 @@ const LOCATION_TARGET_RADIUS_KM = 3;
 const BILLING_PLAN_META = {
     monthly: {
         label: 'Monthly',
-        recurring: { interval: 'month', interval_count: 1 },
         multiplier: 1,
         discount: 0,
+        durationLabel: '1 month',
     },
     six_month: {
         label: '6-Month',
-        recurring: { interval: 'month', interval_count: 6 },
         multiplier: 6,
         discount: 0.1,
+        durationLabel: '6 months',
     },
     yearly: {
         label: '1-Year',
-        recurring: { interval: 'year', interval_count: 1 },
         multiplier: 12,
         discount: 0.2,
+        durationLabel: '1 year',
     },
 };
 
@@ -133,11 +133,10 @@ function getBillingPlanConfig(billingPlan, monthlyPriceCents, monthlyCurrency) {
         key: planKey,
         unitAmount: planAmount,
         currency: monthlyCurrency,
-        recurring: meta.recurring,
-        productName: `ParkWhere Business Ad Subscription (${meta.label})`,
+        productName: `ParkWhere Business Ad Plan (${meta.label})`,
         productDescription: savePercent > 0
-            ? `Location-targeted ads billed every ${meta.recurring.interval_count} ${meta.recurring.interval}(s). Save ${savePercent}% vs monthly.`
-            : 'Location-targeted ad placement billed monthly.',
+            ? `One-time payment for ${meta.durationLabel} of location-targeted ad placement. Save ${savePercent}% vs monthly.`
+            : `One-time payment for ${meta.durationLabel} of location-targeted ad placement.`,
     };
 }
 
@@ -147,15 +146,14 @@ async function createStripeCheckoutSession({ ad, businessUser }) {
     const monthlyCurrency = getMonthlyCurrency();
     const billingPlanConfig = getBillingPlanConfig(ad.billingPlan, monthlyPriceCents, monthlyCurrency);
 
-    return stripe.checkout.sessions.create({
-        mode: 'subscription',
+    const session = await stripe.checkout.sessions.create({
+        mode: 'payment',
         payment_method_types: ['card'],
         line_items: [
             {
                 price_data: {
                     currency: billingPlanConfig.currency,
                     unit_amount: billingPlanConfig.unitAmount,
-                    recurring: billingPlanConfig.recurring,
                     product_data: {
                         name: billingPlanConfig.productName,
                         description: billingPlanConfig.productDescription,
@@ -172,14 +170,9 @@ async function createStripeCheckoutSession({ ad, businessUser }) {
             businessUserId: String(businessUser._id),
             billingPlan: billingPlanConfig.key,
         },
-        subscription_data: {
-            metadata: {
-                adId: String(ad._id),
-                businessUserId: String(businessUser._id),
-                billingPlan: billingPlanConfig.key,
-            },
-        },
     });
+
+    return { session, billingPlanConfig };
 }
 
 const uploadAdImageHandlerJSON = async (req, res) => {
@@ -235,16 +228,16 @@ const createAdAndCheckoutHandlerJSON = async (req, res) => {
         });
 
         try {
-            const session = await createStripeCheckoutSession({ ad, businessUser: req.user });
+            const { session, billingPlanConfig } = await createStripeCheckoutSession({ ad, businessUser: req.user });
 
-            ad.stripePriceId = `dynamic-${ad.billingPlan || 'monthly'}-${getMonthlyCurrency()}-${getMonthlyPriceCents()}`;
+            ad.stripePriceId = `dynamic-payment-${billingPlanConfig.key}-${billingPlanConfig.currency}-${billingPlanConfig.unitAmount}`;
             ad.stripeCheckoutSessionId = session.id;
             ad.stripeCustomerId = typeof session.customer === 'string' ? session.customer : null;
             ad.updatedBy = req.user._id;
             await ad.save();
 
             return res.status(201).json({
-                message: 'Ad created. Proceed to checkout to start your monthly subscription.',
+                message: 'Ad created. Proceed to checkout to complete one-time payment for your selected plan.',
                 ad: sanitizeAd(ad, req),
                 checkoutUrl: session.url,
                 checkoutSessionId: session.id,
@@ -298,11 +291,11 @@ const createCheckoutSessionForAdHandlerJSON = async (req, res) => {
             ad.billingPlan = 'monthly';
         }
 
-        const session = await createStripeCheckoutSession({ ad, businessUser: req.user });
+        const { session, billingPlanConfig } = await createStripeCheckoutSession({ ad, businessUser: req.user });
         ad.workflowStatus = 'pending_payment';
         ad.paymentStatus = 'unpaid';
         ad.stripeCheckoutSessionId = session.id;
-        ad.stripePriceId = `dynamic-${ad.billingPlan || 'monthly'}-${getMonthlyCurrency()}-${getMonthlyPriceCents()}`;
+        ad.stripePriceId = `dynamic-payment-${billingPlanConfig.key}-${billingPlanConfig.currency}-${billingPlanConfig.unitAmount}`;
         ad.updatedBy = req.user._id;
         await ad.save();
 
@@ -325,9 +318,7 @@ const verifyCheckoutHandlerJSON = async (req, res) => {
         }
 
         const stripe = getStripeClient();
-        const session = await stripe.checkout.sessions.retrieve(sessionId, {
-            expand: ['subscription.latest_invoice.payment_intent', 'payment_intent'],
-        });
+        const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ['payment_intent'] });
 
         if (!session) {
             return res.status(404).json({ errors: ['Checkout session not found.'] });
@@ -357,11 +348,22 @@ const verifyCheckoutHandlerJSON = async (req, res) => {
         const subscriptionId = typeof subscription === 'string' ? subscription : subscription?.id || null;
         const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id || null;
 
-        const paymentIntent = typeof session.payment_intent === 'string'
+        let paymentIntent = typeof session.payment_intent === 'string'
             ? session.payment_intent
             : session.payment_intent?.id
-                || subscription?.latest_invoice?.payment_intent?.id
                 || null;
+
+        if (!paymentIntent && subscriptionId) {
+            try {
+                const subscriptionDetails = await stripe.subscriptions.retrieve(subscriptionId, {
+                    expand: ['latest_invoice.payment_intent'],
+                });
+
+                paymentIntent = subscriptionDetails?.latest_invoice?.payment_intent?.id || null;
+            } catch {
+                // Ignore subscription lookup failures and continue with available payment metadata.
+            }
+        }
 
         ad.workflowStatus = 'pending_approval';
         ad.paymentStatus = 'paid';

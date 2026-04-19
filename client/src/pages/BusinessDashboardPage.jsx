@@ -4,26 +4,38 @@ import BrowserTitle from '../components/BrowserTitle';
 import PageHeader from '../components/PageHeader';
 import adService from '../services/adService';
 
+const BASE_MONTHLY_PRICE_CENTS = 3000;
+
 const PLAN_OPTIONS = [
   {
     value: 'monthly',
     label: 'Monthly',
-    priceLabel: '$30 / month',
-    note: 'Best for short campaigns',
+    durationMonths: 1,
+    totalCents: 3000,
+    priceLabel: '$30 total',
+    note: 'One-time payment for 1 month',
   },
   {
     value: 'six_month',
     label: '6 Months',
-    priceLabel: '$162 / 6 months',
-    note: 'Save 10% compared to monthly',
+    durationMonths: 6,
+    totalCents: 16200,
+    priceLabel: '$162 total',
+    note: 'One-time payment, save 10% compared to monthly',
   },
   {
     value: 'yearly',
     label: '1 Year',
-    priceLabel: '$288 / year',
-    note: 'Save 20% compared to monthly',
+    durationMonths: 12,
+    totalCents: 28800,
+    priceLabel: '$288 total',
+    note: 'One-time payment, save 20% compared to monthly',
   },
 ];
+
+function formatCurrencyFromCents(amountCents) {
+  return `$${Math.round(Number(amountCents || 0) / 100)}`;
+}
 
 function formatBillingPlanLabel(plan) {
   if (plan === 'six_month') {
@@ -181,6 +193,17 @@ function BusinessDashboardPage() {
     };
   }, [ads]);
 
+  const selectedPlanSummary = useMemo(() => {
+    const selectedPlan = PLAN_OPTIONS.find((plan) => plan.value === formData.billingPlan) || PLAN_OPTIONS[0];
+    const nonDiscountTotalCents = BASE_MONTHLY_PRICE_CENTS * selectedPlan.durationMonths;
+    const savingsCents = Math.max(0, nonDiscountTotalCents - selectedPlan.totalCents);
+
+    return {
+      ...selectedPlan,
+      savingsCents,
+    };
+  }, [formData.billingPlan]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setIsSubmitting(true);
@@ -308,7 +331,7 @@ function BusinessDashboardPage() {
       <BrowserTitle title="Business Dashboard" />
       <PageHeader
         title="Business Advertisement Dashboard"
-        subtitle="Create location-based ads and choose Monthly, 6-Month (10% off), or 1-Year (20% off) billing plans."
+        subtitle="Create location-based ads and pay one-time based on your selected plan: Monthly, 6-Month (10% off), or 1-Year (20% off)."
         className="mb-4"
       />
 
@@ -390,24 +413,45 @@ function BusinessDashboardPage() {
               <div className="small text-muted">Billing plan</div>
             </div>
             <div className="col-12">
-              <div className="row g-2">
-                {PLAN_OPTIONS.map((planOption) => {
-                  const isSelected = formData.billingPlan === planOption.value;
+              <div className="row g-3 align-items-stretch">
+                <div className="col-12 col-xl-8">
+                  <div className="row g-2">
+                    {PLAN_OPTIONS.map((planOption) => {
+                      const isSelected = formData.billingPlan === planOption.value;
 
-                  return (
-                    <div key={planOption.value} className="col-12 col-md-4">
-                      <button
-                        type="button"
-                        className={`w-100 text-start btn ${isSelected ? 'btn-primary' : 'btn-outline-primary'}`}
-                        onClick={() => setFormData((prev) => ({ ...prev, billingPlan: planOption.value }))}
-                      >
-                        <div className="fw-semibold">{planOption.label}</div>
-                        <div className="small">{planOption.priceLabel}</div>
-                        <div className="small opacity-75">{planOption.note}</div>
-                      </button>
+                      return (
+                        <div key={planOption.value} className="col-12 col-md-4">
+                          <button
+                            type="button"
+                            className={`w-100 text-start btn ${isSelected ? 'btn-primary' : 'btn-outline-primary'}`}
+                            onClick={() => setFormData((prev) => ({ ...prev, billingPlan: planOption.value }))}
+                          >
+                            <div className="fw-semibold">{planOption.label}</div>
+                            <div className="small">{planOption.priceLabel}</div>
+                            <div className="small opacity-75">{planOption.note}</div>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="col-12 col-xl-4">
+                  <div className="card border-primary h-100">
+                    <div className="card-body bg-primary-subtle">
+                      <div className="small text-uppercase fw-semibold text-primary mb-2">Checkout Summary</div>
+                      <div className="small text-muted">You are paying one-time</div>
+                      <div className="h4 mb-1">{formatCurrencyFromCents(selectedPlanSummary.totalCents)}</div>
+                      <div className="small text-muted mb-2">for {selectedPlanSummary.label} plan</div>
+                      <div className="small text-muted">Coverage: {selectedPlanSummary.durationMonths} month{selectedPlanSummary.durationMonths > 1 ? 's' : ''}</div>
+                      {selectedPlanSummary.savingsCents > 0 && (
+                        <div className="small text-success fw-semibold mt-2">
+                          You save {formatCurrencyFromCents(selectedPlanSummary.savingsCents)} compared to monthly pricing.
+                        </div>
+                      )}
                     </div>
-                  );
-                })}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -456,7 +500,7 @@ function BusinessDashboardPage() {
 
               <div className="col-12">
                 <button type="submit" className="btn btn-primary" disabled={isSubmitting || isUploadingImage}>
-                  {isSubmitting ? 'Preparing Checkout...' : `Create Ad & Subscribe (${formatBillingPlanLabel(formData.billingPlan)})`}
+                  {isSubmitting ? 'Preparing Checkout...' : `Create Ad & Pay (${formatBillingPlanLabel(formData.billingPlan)})`}
                 </button>
               </div>
             </form>
