@@ -234,7 +234,7 @@ function AdBanner() {
           href={currentAd.targetUrl}
           target="_blank"
           rel="noreferrer"
-          className="text-decoration-none"
+          className="text-decoration-none d-block"
         >
           <div
             className="card border-0 shadow position-relative"
@@ -258,26 +258,25 @@ function AdBanner() {
               onClick={handleCloseClick}
             ></button>
             <div
-              className="card-body p-2 p-md-3 d-flex align-items-center gap-3"
-              style={{ paddingRight: '3.25rem' }}
+              className="card-body p-2 p-md-3 pe-4 pe-sm-5 d-flex align-items-center gap-2 gap-md-3 flex-wrap flex-sm-nowrap"
             >
               <img
                 src={adService.resolveAdImageUrl(currentAd.imageUrl)}
                 alt={currentAd.title}
                 className="rounded"
                 style={{
-                  width: '72px',
-                  height: '72px',
+                  width: 'clamp(56px, 18vw, 72px)',
+                  height: 'clamp(56px, 18vw, 72px)',
                   objectFit: 'cover',
                   flexShrink: 0,
                 }}
               />
-              <div className="min-w-0 flex-grow-1">
+              <div className="min-w-0 flex-grow-1" style={{ flexBasis: '140px' }}>
                 <div className="small text-muted">Sponsored</div>
                 <div className="fw-semibold text-dark text-truncate">{currentAd.title}</div>
                 <div className="small text-muted text-truncate">{currentAd.description || currentAd.targetLocationName || 'Discover local promotions near you.'}</div>
               </div>
-              <span className="btn btn-sm btn-primary flex-shrink-0">{currentAd.ctaLabel || 'Learn More'}</span>
+              <span className="btn btn-sm btn-primary flex-shrink-0 ms-auto mt-2 mt-sm-0">{currentAd.ctaLabel || 'Learn More'}</span>
             </div>
           </div>
         </a>
