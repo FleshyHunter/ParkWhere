@@ -255,6 +255,13 @@ function Navbar({ onAddMessage }) {
 		const handleHidden = () => {
 			setLoginErrorMessage('');
 			setFormData({ email: '', password: '' });
+			// hidden.bs.modal fires after Bootstrap has done its own cleanup.
+			// Remove any backdrop or body class that didn't get cleaned up
+			// (e.g. an orphaned offcanvas-backdrop from the mobile login flow).
+			document.querySelectorAll('.modal-backdrop, .offcanvas-backdrop').forEach((el) => el.remove());
+			document.body.classList.remove('modal-open', 'overflow-hidden');
+			document.body.style.overflow = '';
+			document.body.style.paddingRight = '';
 
 			if (loginButtonRef.current) {
 				loginButtonRef.current.focus();
@@ -355,10 +362,26 @@ function Navbar({ onAddMessage }) {
 		navigate('/createuser');
 	};
 
-	const handleMobileLoginClick = () => {
+	const handleMobileLoginClick = useCallback(() => {
+		const element = mobileMenuRef.current;
+		if (!element || !bootstrap.Offcanvas.getInstance(element)) {
+			openLoginModal();
+			return;
+		}
+
+		const handleHidden = () => {
+			element.removeEventListener('hidden.bs.offcanvas', handleHidden);
+			// Force-remove any offcanvas backdrop and body classes before the
+			// modal opens — Bootstrap's fade-out transition may still be
+			// completing even though hidden.bs.offcanvas has already fired.
+			document.querySelectorAll('.offcanvas-backdrop').forEach((el) => el.remove());
+			document.body.classList.remove('overflow-hidden');
+			openLoginModal();
+		};
+
+		element.addEventListener('hidden.bs.offcanvas', handleHidden);
 		closeMobileMenu();
-		openLoginModal();
-	};
+	}, [closeMobileMenu, openLoginModal]);
 
 	const handleMobileLogout = () => {
 		closeMobileMenu();
@@ -500,6 +523,14 @@ function Navbar({ onAddMessage }) {
 							items={API_MENU_ITEMS}
 							onNavigate={closeMobileMenu}
 						/>
+						{isAuthenticated && isAdmin && (
+							<MobileNavbarSection
+								heading="Admin"
+								sectionId="mobile-admin"
+								items={ADMIN_MENU_ITEMS}
+								onNavigate={closeMobileMenu}
+							/>
+						)}
 						{!isAuthenticated && (
 							<MobileNavbarSection
 								heading="Account"
@@ -514,14 +545,6 @@ function Navbar({ onAddMessage }) {
 								sectionId="mobile-account-authenticated"
 								items={AUTHENTICATED_ACCOUNT_MENU_ITEMS}
 								actionItems={mobileAccountActionItems}
-								onNavigate={closeMobileMenu}
-							/>
-						)}
-						{isAuthenticated && isAdmin && (
-							<MobileNavbarSection
-								heading="Admin"
-								sectionId="mobile-admin"
-								items={ADMIN_MENU_ITEMS}
 								onNavigate={closeMobileMenu}
 							/>
 						)}
