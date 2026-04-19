@@ -86,7 +86,7 @@ async function initializeSeedData() {
 // Configure CORS to allow requests from the frontend
 const configuredFrontEndUrl = String(process.env.FRONT_END_URL || '').trim();
 const allowedOrigins = new Set(
-    [configuredFrontEndUrl, 'http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000']
+    [configuredFrontEndUrl, 'http://localhost:5173', 'http://localhost:3000']
         .filter(Boolean)
 );
 
