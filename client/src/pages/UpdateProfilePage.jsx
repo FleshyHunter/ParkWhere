@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BrowserTitle from '../components/BrowserTitle';
-import PushNotifications from '../components/PushNotifications';
+import PushNotifications, { PUSH_SUBSCRIPTION_CHANGED_EVENT_NAME } from '../components/PushNotifications';
 import userService from '../services/userService';
 import authTokenStore from '../services/authTokenStore';
 import PageHeader from '../components/PageHeader';
@@ -45,6 +45,26 @@ function UpdateProfilePage({ onAddMessage }) {
 	const [mappedDevices, setMappedDevices] = useState([]);
 	const [isLoadingMappedDevices, setIsLoadingMappedDevices] = useState(false);
 	const [deletingMappedDeviceId, setDeletingMappedDeviceId] = useState(null);
+
+	const loadMappedDevices = useCallback(async () => {
+		if (!authTokenStore.hasAuthSession()) {
+			return;
+		}
+
+		try {
+			setIsLoadingMappedDevices(true);
+			const result = await userService.getMappedDevices();
+			setMappedDevices(result?.devices || []);
+		} catch (err) {
+			onAddMessage?.({
+				type: 'danger',
+				title: 'Unable to load mapped devices',
+				content: err instanceof Error ? err.message : 'Unable to retrieve mapped devices right now.',
+			});
+		} finally {
+			setIsLoadingMappedDevices(false);
+		}
+	}, [onAddMessage]);
 
 	useEffect(() => {
 		let isActive = true;
@@ -113,44 +133,15 @@ function UpdateProfilePage({ onAddMessage }) {
 	}, [navigate, onAddMessage]);
 
 	useEffect(() => {
-		let isActive = true;
-
-		const loadMappedDevices = async () => {
-			if (!authTokenStore.hasAuthSession()) {
-				return;
-			}
-
-			try {
-				setIsLoadingMappedDevices(true);
-				const result = await userService.getMappedDevices();
-				if (!isActive) {
-					return;
-				}
-
-				setMappedDevices(result?.devices || []);
-			} catch (err) {
-				if (!isActive) {
-					return;
-				}
-
-				onAddMessage?.({
-					type: 'danger',
-					title: 'Unable to load mapped devices',
-					content: err instanceof Error ? err.message : 'Unable to retrieve mapped devices right now.',
-				});
-			} finally {
-				if (isActive) {
-					setIsLoadingMappedDevices(false);
-				}
-			}
-		};
-
 		loadMappedDevices();
+	}, [loadMappedDevices]);
 
+	useEffect(() => {
+		window.addEventListener(PUSH_SUBSCRIPTION_CHANGED_EVENT_NAME, loadMappedDevices);
 		return () => {
-			isActive = false;
+			window.removeEventListener(PUSH_SUBSCRIPTION_CHANGED_EVENT_NAME, loadMappedDevices);
 		};
-	}, [onAddMessage]);
+	}, [loadMappedDevices]);
 
 	const handleChange = (event) => {
 		const { name, value } = event.target;

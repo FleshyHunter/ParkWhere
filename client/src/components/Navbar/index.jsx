@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { PUSH_NOTIFICATION_EVENT_NAME } from '../PushNotifications';
+import { PUSH_NOTIFICATION_EVENT_NAME, USER_LOGIN_EVENT_NAME } from '../PushNotifications';
 import userService from '../../services/userService';
 import businessAuthService from '../../services/businessAuthService';
 import authTokenStore from '../../services/authTokenStore';
@@ -256,6 +256,7 @@ function Navbar({ onAddMessage }) {
 				content: loginResult?.message || 'You are now logged in.',
 			});
 			if (typeof window !== 'undefined') {
+				window.dispatchEvent(new CustomEvent(USER_LOGIN_EVENT_NAME));
 				window.dispatchEvent(new CustomEvent(PUSH_NOTIFICATION_EVENT_NAME, {
 					detail: {
 						title: 'Login successful',

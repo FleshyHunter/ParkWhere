@@ -205,8 +205,17 @@ const savePushSubscriptionHandlerJSON = async (req, res) => {
             return res.status(400).json({ errors });
         }
 
-        const existingSubscription = await PushSubscription.findOne({ endpoint: normalizedSubscription.endpoint });
-        const mappedUserId = resolveMappedUserId(req, existingSubscription);
+        const mappedUserId = req.user?._id || null;
+
+        // Remove any stale records for this device+user that have a different endpoint,
+        // so a user never has more than one mapped device entry per physical device.
+        if (mappedUserId) {
+            await PushSubscription.deleteMany({
+                deviceId,
+                userId: mappedUserId,
+                endpoint: { $ne: normalizedSubscription.endpoint },
+            });
+        }
 
         const subscription = await PushSubscription.findOneAndUpdate(
             { endpoint: normalizedSubscription.endpoint },
