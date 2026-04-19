@@ -95,8 +95,12 @@ function reviewMatchesKeywordTag(review, tag) {
   return review.tags.some((reviewTag) => String(reviewTag || '').trim().toLowerCase().includes(normalizedTag));
 }
 
-function shouldShowAppReview(review, currentUserId) {
+function shouldShowAppReview(review, currentUserId, isAdmin) {
   if (!review?.flagged) {
+    return true;
+  }
+
+  if (isAdmin) {
     return true;
   }
 
@@ -208,6 +212,7 @@ function ReviewList({
   appAverageRating = null,
   googlePlace = null,
   currentUserId = null,
+  isAdmin = false,
   onEdit,
   onDelete,
   onAddReview,
@@ -227,8 +232,8 @@ function ReviewList({
   );
 
   const visibleAppReviews = useMemo(
-    () => appReviews.filter((review) => shouldShowAppReview(review, currentUserId)),
-    [appReviews, currentUserId],
+    () => appReviews.filter((review) => shouldShowAppReview(review, currentUserId, isAdmin)),
+    [appReviews, currentUserId, isAdmin],
   );
 
   const combined = useMemo(

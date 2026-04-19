@@ -724,6 +724,7 @@ function CarparkDetailsPage() {
                     appAverageRating={reviewsData?.appAverageRating || null}
                     googlePlace={reviewsData?.googlePlace || null}
                     currentUserId={currentUserId}
+                    isAdmin={String(authUserProfile?.role || '').toLowerCase() === 'admin'}
                     onEdit={async (review) => {
                       const canWrite = await ensureCanWriteReview();
                       if (!canWrite) return;
