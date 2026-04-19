@@ -212,23 +212,81 @@ async function notifyBusinessUserOnAdModeration({ ad, status, reason = '' }) {
     }
 
     const adTitle = String(ad?.title || 'Your advertisement');
-    const title = status === 'approved'
-        ? 'Ad approved'
-        : 'Ad rejected';
+    const moderationMetaByStatus = {
+        approved: {
+            title: 'Ad approved',
+            body: `${adTitle} was approved by admin and is now available in the campaign pipeline.`,
+            category: 'business-ad-approved',
+        },
+        rejected: {
+            title: 'Ad rejected',
+            body: `${adTitle} was rejected by admin.${reason ? ` Reason: ${reason}` : ''}`,
+            category: 'business-ad-rejected',
+        },
+        canceled: {
+            title: 'Ad canceled',
+            body: `${adTitle} was canceled by admin.${reason ? ` Reason: ${reason}` : ''}`,
+            category: 'business-ad-canceled',
+        },
+    };
 
-    const body = status === 'approved'
-        ? `${adTitle} was approved by admin and is now available in the campaign pipeline.`
-        : `${adTitle} was rejected by admin.${reason ? ` Reason: ${reason}` : ''}`;
+    const moderationMeta = moderationMetaByStatus[status] || moderationMetaByStatus.rejected;
 
     await sendPushNotificationToUser({
         userId: businessUserId,
-        title,
-        body,
+        title: moderationMeta.title,
+        body: moderationMeta.body,
         url: getFrontEndUrl('/business/dashboard'),
         tag: `business-ad-${status}-${ad._id}-${Date.now()}`,
-        category: status === 'approved' ? 'business-ad-approved' : 'business-ad-rejected',
+        category: moderationMeta.category,
         dedupeByCategoryTag: false,
     });
+}
+
+async function processAdRefund({ ad, issueRefund }) {
+    const refundResult = {
+        attempted: false,
+        refunded: false,
+        message: 'Refund not requested.',
+        refundId: null,
+    };
+
+    if (issueRefund) {
+        refundResult.attempted = true;
+
+        try {
+            const stripe = getStripeClient();
+            const paymentIntentId = await resolvePaymentIntentForRefund(ad, stripe);
+
+            if (paymentIntentId) {
+                const refund = await stripe.refunds.create({
+                    payment_intent: paymentIntentId,
+                    reason: 'requested_by_customer',
+                });
+
+                refundResult.refunded = true;
+                refundResult.refundId = refund.id;
+                refundResult.message = 'Refund processed successfully.';
+                ad.stripeLastRefundId = refund.id;
+                ad.stripeLastPaymentIntentId = paymentIntentId;
+                ad.paymentStatus = 'refunded';
+            } else {
+                refundResult.message = 'No payment record found to refund.';
+            }
+
+            if (ad.stripeSubscriptionId) {
+                await stripe.subscriptions.cancel(ad.stripeSubscriptionId);
+            }
+        } catch (refundError) {
+            refundResult.message = `Refund attempt failed: ${refundError.message}`;
+        }
+    }
+
+    if (!issueRefund) {
+        ad.paymentStatus = ad.paymentStatus === 'paid' ? 'canceled' : ad.paymentStatus;
+    }
+
+    return refundResult;
 }
 
 async function notifyAdExpiringInOneDay({ ad, endDate }) {
@@ -414,47 +472,7 @@ const rejectAdHandlerJSON = async (req, res) => {
             return res.status(404).json({ errors: ['Ad not found.'] });
         }
 
-        const refundResult = {
-            attempted: false,
-            refunded: false,
-            message: 'Refund not requested.',
-            refundId: null,
-        };
-
-        if (issueRefund) {
-            refundResult.attempted = true;
-
-            try {
-                const stripe = getStripeClient();
-                const paymentIntentId = await resolvePaymentIntentForRefund(ad, stripe);
-
-                if (paymentIntentId) {
-                    const refund = await stripe.refunds.create({
-                        payment_intent: paymentIntentId,
-                        reason: 'requested_by_customer',
-                    });
-
-                    refundResult.refunded = true;
-                    refundResult.refundId = refund.id;
-                    refundResult.message = 'Refund processed successfully.';
-                    ad.stripeLastRefundId = refund.id;
-                    ad.stripeLastPaymentIntentId = paymentIntentId;
-                    ad.paymentStatus = 'refunded';
-                } else {
-                    refundResult.message = 'No payment record found to refund.';
-                }
-
-                if (ad.stripeSubscriptionId) {
-                    await stripe.subscriptions.cancel(ad.stripeSubscriptionId);
-                }
-            } catch (refundError) {
-                refundResult.message = `Refund attempt failed: ${refundError.message}`;
-            }
-        }
-
-        if (!issueRefund) {
-            ad.paymentStatus = ad.paymentStatus === 'paid' ? 'canceled' : ad.paymentStatus;
-        }
+        const refundResult = await processAdRefund({ ad, issueRefund });
 
         ad.workflowStatus = 'rejected';
         ad.isActive = false;
@@ -476,6 +494,59 @@ const rejectAdHandlerJSON = async (req, res) => {
 
         return res.status(200).json({
             message: 'Ad rejected successfully.',
+            ad: sanitizeAdminAd(ad, req),
+            refund: refundResult,
+        });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+const cancelAdHandlerJSON = async (req, res) => {
+    try {
+        const { id } = req.params;
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ errors: ['Invalid ad id.'] });
+        }
+
+        const reason = String(req.body?.reason || '').trim();
+        const issueRefund = req.body?.issueRefund !== false;
+
+        if (!reason) {
+            return res.status(400).json({ errors: ['Cancellation reason is required.'] });
+        }
+
+        const ad = await Advertisement.findOne({ _id: id, deletedAt: null }).populate('businessUserId', 'name email role');
+        if (!ad) {
+            return res.status(404).json({ errors: ['Ad not found.'] });
+        }
+
+        if (!['approved', 'paused'].includes(ad.workflowStatus)) {
+            return res.status(400).json({ errors: ['Only approved or paused ads can be canceled.'] });
+        }
+
+        const refundResult = await processAdRefund({ ad, issueRefund });
+
+        ad.workflowStatus = 'canceled';
+        ad.isActive = false;
+        ad.rejectionReason = reason;
+        ad.reviewedBy = req.user._id;
+        ad.reviewedAt = new Date();
+        ad.updatedBy = req.user._id;
+        await ad.save();
+
+        try {
+            await notifyBusinessUserOnAdModeration({
+                ad,
+                status: 'canceled',
+                reason,
+            });
+        } catch (notificationError) {
+            console.error(`[AdModerationPush] cancel notification failed for ad ${ad._id}: ${notificationError.message}`);
+        }
+
+        return res.status(200).json({
+            message: 'Ad canceled successfully.',
             ad: sanitizeAdminAd(ad, req),
             refund: refundResult,
         });
@@ -550,5 +621,6 @@ module.exports = {
     updateAdStatusHandlerJSON,
     approveAdHandlerJSON,
     rejectAdHandlerJSON,
+    cancelAdHandlerJSON,
     startAdExpiryReminderJob,
 };

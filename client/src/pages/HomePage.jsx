@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import BrowserTitle from '../components/BrowserTitle';
+import PlacesSearchBar from '../components/PlacesSearchBar';
 import userService from '../services/userService';
+import { persistAdTargetLocation } from '../utils/adTargetLocation';
+import { searchSingaporeLocations } from '../utils/placesAutocomplete';
 
 
 const INCIDENT_ICON_BY_TYPE = {
@@ -49,10 +52,11 @@ async function getGrantedLocation() {
 function HomePage() {
 	const navigate = useNavigate();
 	const [query, setQuery] = useState('');
+	const [selectedSearchLocation, setSelectedSearchLocation] = useState(null);
 	const [traffic, setTraffic] = useState({ items: [], lastUpdated: null });
 	const [trafficLoading, setTrafficLoading] = useState(true);
 	const [trafficError, setTrafficError] = useState('');
-	const [isLocating, setIsLocating] = useState(false);
+	const [isSearchResolving, setIsSearchResolving] = useState(false);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -87,33 +91,63 @@ function HomePage() {
 		};
 	}, []);
 
-	const handleSearchSubmit = (event) => {
+	const handleSearchSubmit = async (event) => {
 		event.preventDefault();
 		const trimmed = query.trim();
-		if (trimmed) {
-			navigate(`/browse?q=${encodeURIComponent(trimmed)}`);
-		} else {
+		if (!trimmed) {
 			navigate('/browse');
-		}
-	};
-
-	const handleUseLocation = () => {
-		if (!navigator.geolocation) {
-			navigate('/browse?tab=nearby');
 			return;
 		}
-		setIsLocating(true);
-		navigator.geolocation.getCurrentPosition(
-			() => {
-				setIsLocating(false);
-				navigate('/browse?tab=nearby');
-			},
-			() => {
-				setIsLocating(false);
-				navigate('/browse?tab=nearby');
-			},
-			{ enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
-		);
+
+		let resolvedLocation = null;
+		if (
+			selectedSearchLocation
+			&& String(selectedSearchLocation.label || '').trim().toLowerCase() === trimmed.toLowerCase()
+		) {
+			resolvedLocation = selectedSearchLocation;
+		}
+
+		if (!resolvedLocation && trimmed.length >= 2) {
+			setIsSearchResolving(true);
+			try {
+				const results = await searchSingaporeLocations(trimmed, { limit: 1 });
+				resolvedLocation = results[0] || null;
+			} catch {
+				resolvedLocation = null;
+			} finally {
+				setIsSearchResolving(false);
+			}
+		}
+
+		if (resolvedLocation) {
+			persistAdTargetLocation({
+				lat: resolvedLocation.lat,
+				lng: resolvedLocation.lng,
+				label: resolvedLocation.label || trimmed,
+				source: 'search',
+			});
+		}
+
+		navigate(`/browse?q=${encodeURIComponent(trimmed)}`);
+	};
+
+	const handleHomeLocationSelected = (location) => {
+		if (!location) {
+			return;
+		}
+
+		const label = String(location.label || location.name || '').trim();
+		setSelectedSearchLocation(location);
+		if (label) {
+			setQuery(label);
+		}
+
+		persistAdTargetLocation({
+			lat: location.lat,
+			lng: location.lng,
+			label: label || 'Your location',
+			source: 'search',
+		});
 	};
 
 	return (
@@ -131,32 +165,21 @@ function HomePage() {
 					</p>
 
 					<form onSubmit={handleSearchSubmit} className="mx-auto" style={{ maxWidth: 520 }}>
-						<div className="d-flex gap-2 mb-3">
-							<div className="input-group">
-								<span className="input-group-text bg-white">
-									<i className="bi bi-search" />
-								</span>
-								<input
-									type="text"
-									className="form-control"
-									placeholder="Enter location or carpark name"
-									value={query}
-									onChange={(e) => setQuery(e.target.value)}
-								/>
-							</div>
-							<button
-								type="button"
-								className="btn btn-light border"
-								onClick={handleUseLocation}
-								disabled={isLocating}
-								title="Use my location"
-								aria-label="Use my location"
-							>
-								<i className={`bi ${isLocating ? 'bi-hourglass-split' : 'bi-crosshair'}`} />
-							</button>
+						<div className="mb-3">
+							<PlacesSearchBar
+								value={query}
+								onChange={(nextValue) => {
+									setQuery(nextValue);
+									setSelectedSearchLocation(null);
+								}}
+								onLocationSelected={handleHomeLocationSelected}
+								placeholder="Search places in Singapore"
+								source="search"
+								inputClassName="form-control form-control-lg rounded-4 pe-5"
+							/>
 						</div>
-						<button type="submit" className="btn btn-primary w-100 fw-semibold">
-							Find Nearest Carparks
+						<button type="submit" className="btn btn-primary w-100 fw-semibold" disabled={isSearchResolving}>
+							{isSearchResolving ? 'Searching places...' : 'Find Nearest Carparks'}
 						</button>
 					</form>
 				</section>

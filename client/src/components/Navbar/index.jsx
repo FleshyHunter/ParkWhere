@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { PUSH_NOTIFICATION_EVENT_NAME, USER_LOGIN_EVENT_NAME, OPEN_LOGIN_MODAL_EVENT_NAME } from '../PushNotifications';
+import { USER_LOGIN_EVENT_NAME, OPEN_LOGIN_MODAL_EVENT_NAME } from '../PushNotifications';
 import userService from '../../services/userService';
 import businessAuthService from '../../services/businessAuthService';
 import authTokenStore from '../../services/authTokenStore';
@@ -180,6 +180,7 @@ function Navbar({ onAddMessage }) {
 	const accountMenuRef = useRef(null);
 	const adminMenuRef = useRef(null);
 	const apiMenuRef = useRef(null);
+	const navbarCollapseRef = useRef(null);
 	const [formData, setFormData] = useState({ email: '', password: '' });
 	const [isAuthenticated, setIsAuthenticated] = useState(readAuthenticatedState);
 	const [isAdmin, setIsAdmin] = useState(false);
@@ -254,6 +255,13 @@ function Navbar({ onAddMessage }) {
 		const handleHidden = () => {
 			setLoginErrorMessage('');
 			setFormData({ email: '', password: '' });
+			// hidden.bs.modal fires after Bootstrap has done its own cleanup.
+			// Remove any backdrop or body class that didn't get cleaned up
+			// (e.g. an orphaned offcanvas-backdrop from the mobile login flow).
+			document.querySelectorAll('.modal-backdrop, .offcanvas-backdrop').forEach((el) => el.remove());
+			document.body.classList.remove('modal-open', 'overflow-hidden');
+			document.body.style.overflow = '';
+			document.body.style.paddingRight = '';
 
 			if (loginButtonRef.current) {
 				loginButtonRef.current.focus();
@@ -312,8 +320,26 @@ function Navbar({ onAddMessage }) {
 			return;
 		}
 
-		const offcanvas = bootstrap.Offcanvas.getInstance(element);
-		offcanvas?.hide();
+		bootstrap.Offcanvas.getOrCreateInstance(element).hide();
+	}, []);
+
+	useEffect(() => {
+		const element = mobileMenuRef.current;
+		if (!element) {
+			return undefined;
+		}
+
+		const handleOffcanvasHidden = () => {
+			document.querySelectorAll('.offcanvas-backdrop').forEach((el) => el.remove());
+			document.body.classList.remove('overflow-hidden');
+			document.body.style.overflow = '';
+			document.body.style.paddingRight = '';
+		};
+
+		element.addEventListener('hidden.bs.offcanvas', handleOffcanvasHidden);
+		return () => {
+			element.removeEventListener('hidden.bs.offcanvas', handleOffcanvasHidden);
+		};
 	}, []);
 
 	const handleNavbarToggle = useCallback(() => {
@@ -354,10 +380,21 @@ function Navbar({ onAddMessage }) {
 		navigate('/createuser');
 	};
 
-	const handleMobileLoginClick = () => {
+	const handleMobileLoginClick = useCallback(() => {
+		const element = mobileMenuRef.current;
+		if (!element || !bootstrap.Offcanvas.getInstance(element)) {
+			openLoginModal();
+			return;
+		}
+
+		const handleHidden = () => {
+			element.removeEventListener('hidden.bs.offcanvas', handleHidden);
+			openLoginModal();
+		};
+
+		element.addEventListener('hidden.bs.offcanvas', handleHidden);
 		closeMobileMenu();
-		openLoginModal();
-	};
+	}, [closeMobileMenu, openLoginModal]);
 
 	const handleMobileLogout = () => {
 		closeMobileMenu();
@@ -376,23 +413,13 @@ function Navbar({ onAddMessage }) {
 
 			setIsAuthenticated(true);
 			setIsAdmin((hydratedSession?.user?.role || '').toLowerCase() === 'admin');
-			setIsBusiness(false);
+			setIsBusiness((hydratedSession?.user?.role || '').toLowerCase() === 'business');
 			onAddMessage?.({
 				type: 'success',
 				title: 'Login successful',
 				content: loginResult?.message || 'You are now logged in.',
 			});
-			if (typeof window !== 'undefined') {
-				window.dispatchEvent(new CustomEvent(USER_LOGIN_EVENT_NAME));
-				window.dispatchEvent(new CustomEvent(PUSH_NOTIFICATION_EVENT_NAME, {
-					detail: {
-						title: 'Login successful',
-						body: loginResult?.message || 'You are now logged in to ParkWhere.',
-						tag: 'parkwhere-login-success',
-						url: window.location.pathname || '/',
-					},
-				}));
-			}
+			window.dispatchEvent(new CustomEvent(USER_LOGIN_EVENT_NAME));
 
 			const modal = bootstrap.Modal.getOrCreateInstance(loginModalRef.current);
 			modal.hide();
@@ -476,13 +503,12 @@ function Navbar({ onAddMessage }) {
 				<div className="offcanvas-body d-flex flex-column">
 					<div className="nav flex-column gap-2 pb-3 border-bottom">
 						<NavLink className="nav-link px-0" to="/" onClick={closeMobileMenu}>Home</NavLink>
-						{!isAuthenticated && (
-							<>
-								<button type="button" className="btn btn-link nav-link px-0 text-start" onClick={handleMobileLoginClick}>Login</button>
-							</>
-						)}
+						<NavLink className="nav-link px-0" to="/ads/advertise" onClick={closeMobileMenu}>Advertise With Us</NavLink>
 						{isAuthenticated && isBusiness && (
 							<NavLink className="nav-link px-0" to="/business/dashboard" onClick={closeMobileMenu}>Business Ads</NavLink>
+						)}
+						{!isAuthenticated && (
+							<button type="button" className="btn btn-link nav-link px-0 text-start" onClick={handleMobileLoginClick}>Login</button>
 						)}
 					</div>
 
@@ -499,6 +525,14 @@ function Navbar({ onAddMessage }) {
 							items={API_MENU_ITEMS}
 							onNavigate={closeMobileMenu}
 						/>
+						{isAuthenticated && isAdmin && (
+							<MobileNavbarSection
+								heading="Admin"
+								sectionId="mobile-admin"
+								items={ADMIN_MENU_ITEMS}
+								onNavigate={closeMobileMenu}
+							/>
+						)}
 						{!isAuthenticated && (
 							<MobileNavbarSection
 								heading="Account"
@@ -516,14 +550,6 @@ function Navbar({ onAddMessage }) {
 								onNavigate={closeMobileMenu}
 							/>
 						)}
-						{isAuthenticated && isAdmin && (
-							<MobileNavbarSection
-								heading="Admin"
-								sectionId="mobile-admin"
-								items={ADMIN_MENU_ITEMS}
-								onNavigate={closeMobileMenu}
-							/>
-						)}
 					</div>
 				</div>
 			</div>
@@ -534,7 +560,7 @@ function Navbar({ onAddMessage }) {
 					<span>ParkWhere</span>
 				</NavLink>
 				<button
-					className="navbar-toggler"
+					className={`navbar-toggler${isNavExpanded ? '' : ' collapsed'}`}
 					type="button"
 					onClick={handleNavbarToggle}
 					aria-controls="navbarNav"
@@ -543,7 +569,7 @@ function Navbar({ onAddMessage }) {
 				>
 					<span className="navbar-toggler-icon"></span>
 				</button>
-				<div className={`collapse navbar-collapse${isNavExpanded ? ' show' : ''}`} id="navbarNav">
+				<div className="collapse navbar-collapse" id="navbarNav" ref={navbarCollapseRef}>
 					<ul className="navbar-nav ms-auto">
 						<li className="nav-item"><NavLink className={getNavClassName} to="/" onClick={closeNavbarMenus}>Home</NavLink></li>
 						<NavbarDropdown

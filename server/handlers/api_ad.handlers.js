@@ -129,7 +129,8 @@ const getActiveAdsHandlerJSON = async (req, res) => {
     try {
         const lat = toFiniteNumber(req.query?.lat);
         const lng = toFiniteNumber(req.query?.lng);
-        const limit = Math.max(Math.min(Number(req.query?.limit) || 12, 50), 1);
+        const targetedOnly = ['1', 'true', 'yes'].includes(String(req.query?.targetedOnly || '').trim().toLowerCase());
+        const limit = Math.max(Math.min(Number(req.query?.limit) || 10, 50), 1);
 
         const ads = await Advertisement.find({
             deletedAt: null,
@@ -140,9 +141,8 @@ const getActiveAdsHandlerJSON = async (req, res) => {
 
         let filteredAds = ads;
 
-        if (lat !== null && lng !== null) {
+        if (targetedOnly && lat !== null && lng !== null) {
             const targetedMatches = [];
-            const untargetedAds = [];
 
             const locationNameSet = new Set();
             ads.forEach((ad) => {
@@ -163,13 +163,11 @@ const getActiveAdsHandlerJSON = async (req, res) => {
             ads.forEach((ad) => {
                 const locationName = String(ad.targetLocationName || '').trim();
                 if (!locationName) {
-                    untargetedAds.push(ad);
                     return;
                 }
 
                 const targetCoords = geocodedByLocationName.get(locationName) || null;
                 if (!targetCoords) {
-                    untargetedAds.push(ad);
                     return;
                 }
 
@@ -180,11 +178,9 @@ const getActiveAdsHandlerJSON = async (req, res) => {
                 }
             });
 
-            // If any location-tagged ads match the searched/current location, prioritize only those.
-            // Otherwise use untargeted ads; if none exist, fall back to all active ads.
-            filteredAds = targetedMatches.length > 0
-                ? targetedMatches
-                : (untargetedAds.length > 0 ? untargetedAds : ads);
+            // Targeting is preferred. If no location-tagged ad is within range,
+            // fall back to the general approved ad pool instead of empty results.
+            filteredAds = targetedMatches.length > 0 ? targetedMatches : ads;
         }
 
         return res.status(200).json({ items: filteredAds.slice(0, limit).map((ad) => sanitizePublicAd(ad, req)) });

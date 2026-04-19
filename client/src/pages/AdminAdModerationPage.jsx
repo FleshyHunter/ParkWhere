@@ -10,6 +10,7 @@ const STATUS_CLASS = {
   approved: 'text-bg-success',
   rejected: 'text-bg-danger',
   paused: 'text-bg-dark',
+  canceled: 'text-bg-secondary',
 };
 
 const STATUS_FILTERS = [
@@ -18,6 +19,7 @@ const STATUS_FILTERS = [
   { value: 'pending_approval', label: 'Pending Approval' },
   { value: 'paused', label: 'Paused' },
   { value: 'rejected', label: 'Rejected' },
+  { value: 'canceled', label: 'Canceled' },
 ];
 
 function getStatusLabel(status) {
@@ -93,7 +95,12 @@ function AdminAdModerationPage() {
   const [feedback, setFeedback] = useState({ type: '', message: '' });
   const [updatingId, setUpdatingId] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [rejectModal, setRejectModal] = useState({ ad: null, reason: '', issueRefund: true });
+  const [moderationModal, setModerationModal] = useState({
+    ad: null,
+    mode: 'reject',
+    reason: '',
+    issueRefund: true,
+  });
 
   const loadAds = async () => {
     try {
@@ -145,41 +152,69 @@ function AdminAdModerationPage() {
     }
   };
 
-  const openRejectModal = (ad) => {
-    setRejectModal({
+  const openModerationModal = (ad, mode = 'reject') => {
+    setModerationModal({
       ad,
+      mode,
       reason: '',
       issueRefund: true,
     });
   };
 
-  const closeRejectModal = () => {
-    setRejectModal({ ad: null, reason: '', issueRefund: true });
+  const closeModerationModal = () => {
+    setModerationModal({ ad: null, mode: 'reject', reason: '', issueRefund: true });
   };
 
-  const handleReject = async () => {
-    const ad = rejectModal.ad;
+  const handleModerationAction = async () => {
+    const ad = moderationModal.ad;
     if (!ad) {
       return;
     }
 
-    const trimmedReason = rejectModal.reason.trim();
+    const trimmedReason = moderationModal.reason.trim();
     if (!trimmedReason) {
-      setFeedback({ type: 'warning', message: 'Please provide a rejection reason before submitting.' });
+      setFeedback({
+        type: 'warning',
+        message: moderationModal.mode === 'cancel'
+          ? 'Please provide a cancellation reason before submitting.'
+          : 'Please provide a rejection reason before submitting.',
+      });
       return;
     }
 
     try {
       setUpdatingId(ad.id);
-      await adService.adminRejectAd(ad.id, {
-        reason: trimmedReason,
-        issueRefund: rejectModal.issueRefund,
-      });
-      setFeedback({ type: 'warning', message: rejectModal.issueRefund ? 'Ad rejected and refund requested.' : 'Ad rejected.' });
-      closeRejectModal();
+      if (moderationModal.mode === 'cancel') {
+        await adService.adminCancelAd(ad.id, {
+          reason: trimmedReason,
+          issueRefund: moderationModal.issueRefund,
+        });
+        setFeedback({
+          type: 'warning',
+          message: moderationModal.issueRefund ? 'Ad canceled and refund requested.' : 'Ad canceled.',
+        });
+      } else {
+        await adService.adminRejectAd(ad.id, {
+          reason: trimmedReason,
+          issueRefund: moderationModal.issueRefund,
+        });
+        setFeedback({
+          type: 'warning',
+          message: moderationModal.issueRefund ? 'Ad rejected and refund requested.' : 'Ad rejected.',
+        });
+      }
+
+      closeModerationModal();
       await loadAds();
     } catch (error) {
-      setFeedback({ type: 'danger', message: error instanceof Error ? error.message : 'Failed to reject ad.' });
+      setFeedback({
+        type: 'danger',
+        message: error instanceof Error
+          ? error.message
+          : moderationModal.mode === 'cancel'
+            ? 'Failed to cancel ad.'
+            : 'Failed to reject ad.',
+      });
     } finally {
       setUpdatingId('');
     }
@@ -306,7 +341,7 @@ function AdminAdModerationPage() {
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-danger"
-                                onClick={() => openRejectModal(ad)}
+                                onClick={() => openModerationModal(ad, 'reject')}
                                 disabled={updatingId === ad.id}
                               >
                                 Reject
@@ -327,10 +362,10 @@ function AdminAdModerationPage() {
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-danger"
-                                onClick={() => openRejectModal(ad)}
+                                onClick={() => openModerationModal(ad, 'cancel')}
                                 disabled={updatingId === ad.id}
                               >
-                                Reject
+                                Cancel
                               </button>
                             </>
                           )}
@@ -348,10 +383,10 @@ function AdminAdModerationPage() {
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-danger"
-                                onClick={() => openRejectModal(ad)}
+                                onClick={() => openModerationModal(ad, 'cancel')}
                                 disabled={updatingId === ad.id}
                               >
-                                Reject
+                                Cancel
                               </button>
                             </>
                           )}
@@ -383,37 +418,45 @@ function AdminAdModerationPage() {
       </div>
       </section>
 
-      {rejectModal.ad && (
+      {moderationModal.ad && (
         <>
           <div className="modal fade show d-block" tabIndex="-1" role="dialog" aria-modal="true">
             <div className="modal-dialog modal-dialog-centered" role="document">
               <div className="modal-content">
                 <div className="modal-header">
-                  <h5 className="modal-title">Reject Advertisement</h5>
-                  <button type="button" className="btn-close" onClick={closeRejectModal} aria-label="Close" disabled={updatingId === rejectModal.ad.id}></button>
+                  <h5 className="modal-title">
+                    {moderationModal.mode === 'cancel' ? 'Cancel Advertisement' : 'Reject Advertisement'}
+                  </h5>
+                  <button type="button" className="btn-close" onClick={closeModerationModal} aria-label="Close" disabled={updatingId === moderationModal.ad.id}></button>
                 </div>
                 <div className="modal-body">
                   <p className="mb-2 small text-muted">
-                    Provide the rejection reason shown to the business account for <strong>{rejectModal.ad.title}</strong>.
+                    {moderationModal.mode === 'cancel'
+                      ? <>Provide the cancellation reason shown to the business account for <strong>{moderationModal.ad.title}</strong>.</>
+                      : <>Provide the rejection reason shown to the business account for <strong>{moderationModal.ad.title}</strong>.</>}
                   </p>
-                  <label className="form-label" htmlFor="rejectReason">Rejection reason</label>
+                  <label className="form-label" htmlFor="moderationReason">
+                    {moderationModal.mode === 'cancel' ? 'Cancellation reason' : 'Rejection reason'}
+                  </label>
                   <textarea
-                    id="rejectReason"
+                    id="moderationReason"
                     className="form-control"
                     rows="4"
-                    placeholder="E.g. Inappropriate content, misleading claims, broken landing page URL, low-quality image."
-                    value={rejectModal.reason}
-                    onChange={(event) => setRejectModal((prev) => ({ ...prev, reason: event.target.value }))}
-                    disabled={updatingId === rejectModal.ad.id}
+                    placeholder={moderationModal.mode === 'cancel'
+                      ? 'E.g. Policy violation discovered post-approval, fraudulent content, advertiser request to terminate campaign.'
+                      : 'E.g. Inappropriate content, misleading claims, broken landing page URL, low-quality image.'}
+                    value={moderationModal.reason}
+                    onChange={(event) => setModerationModal((prev) => ({ ...prev, reason: event.target.value }))}
+                    disabled={updatingId === moderationModal.ad.id}
                   />
                   <div className="form-check mt-3">
                     <input
                       className="form-check-input"
                       type="checkbox"
                       id="issueRefund"
-                      checked={rejectModal.issueRefund}
-                      onChange={(event) => setRejectModal((prev) => ({ ...prev, issueRefund: event.target.checked }))}
-                      disabled={updatingId === rejectModal.ad.id}
+                      checked={moderationModal.issueRefund}
+                      onChange={(event) => setModerationModal((prev) => ({ ...prev, issueRefund: event.target.checked }))}
+                      disabled={updatingId === moderationModal.ad.id}
                     />
                     <label className="form-check-label" htmlFor="issueRefund">
                       Issue Stripe refund if payment was completed.
@@ -421,16 +464,18 @@ function AdminAdModerationPage() {
                   </div>
                 </div>
                 <div className="modal-footer">
-                  <button type="button" className="btn btn-outline-secondary" onClick={closeRejectModal} disabled={updatingId === rejectModal.ad.id}>
+                  <button type="button" className="btn btn-outline-secondary" onClick={closeModerationModal} disabled={updatingId === moderationModal.ad.id}>
                     Cancel
                   </button>
                   <button
                     type="button"
                     className="btn btn-danger"
-                    onClick={handleReject}
-                    disabled={updatingId === rejectModal.ad.id || !rejectModal.reason.trim()}
+                    onClick={handleModerationAction}
+                    disabled={updatingId === moderationModal.ad.id || !moderationModal.reason.trim()}
                   >
-                    {updatingId === rejectModal.ad.id ? 'Rejecting...' : 'Reject Advertisement'}
+                    {updatingId === moderationModal.ad.id
+                      ? (moderationModal.mode === 'cancel' ? 'Canceling...' : 'Rejecting...')
+                      : (moderationModal.mode === 'cancel' ? 'Cancel Advertisement' : 'Reject Advertisement')}
                   </button>
                 </div>
               </div>

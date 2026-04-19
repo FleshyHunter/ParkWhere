@@ -12,15 +12,12 @@ function ForgotPasswordPage({ onAddMessage }) {
 		setIsSubmitting(true);
 
 		try {
-			const result = await userService.forgetPassword(email);
-			const content = result?.resetToken
-				? `Use this reset URL: /resetpassword/<user-id>/${result.resetToken}`
-				: 'Password reset instructions were sent if this email exists in our system.';
+			await userService.forgetPassword(email);
 
 			onAddMessage?.({
 				type: 'success',
 				title: 'Password reset requested',
-				content,
+				content: 'A reset password link has been sent to the email if the account exists.',
 			});
 		} catch (err) {
 			onAddMessage?.({

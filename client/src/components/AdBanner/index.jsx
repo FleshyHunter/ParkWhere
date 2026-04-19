@@ -3,11 +3,13 @@ import adService from '../../services/adService';
 
 const ROTATION_MS = 10000;
 const FADE_MS = 450;
+const ROTATION_POOL_LIMIT = 5;
 const DISMISS_REAPPEAR_SECONDS = 30;
 const DISMISS_REAPPEAR_MS = DISMISS_REAPPEAR_SECONDS * 1000;
 const DISMISS_STORAGE_KEY = 'parkwhere-ad-dismiss-until';
 const LOCATION_STORAGE_KEY = 'parkwhere-ad-target-location';
 const LOCATION_EVENT_NAME = 'parkwhere:location-updated';
+const TARGETED_SEARCH_SOURCES = new Set(['browse-search', 'search', 'browse-nearby']);
 
 function readDismissedUntil() {
   if (typeof window === 'undefined') {
@@ -41,7 +43,8 @@ function readStoredTargetLocation() {
       return null;
     }
 
-    return { lat, lng };
+    const source = typeof parsed?.source === 'string' ? parsed.source : '';
+    return { lat, lng, source };
   } catch {
     return null;
   }
@@ -56,16 +59,18 @@ function AdBanner() {
 
   const targetLat = targetLocation?.lat;
   const targetLng = targetLocation?.lng;
+  const targetSource = targetLocation?.source || '';
 
   useEffect(() => {
     const handleLocationEvent = (event) => {
       const lat = Number(event?.detail?.lat);
       const lng = Number(event?.detail?.lng);
+      const source = typeof event?.detail?.source === 'string' ? event.detail.source : '';
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
         return;
       }
 
-      setTargetLocation({ lat, lng });
+      setTargetLocation({ lat, lng, source });
     };
 
     const handleStorageEvent = (event) => {
@@ -93,7 +98,8 @@ function AdBanner() {
         const items = await adService.getActiveAds({
           lat: coords?.lat,
           lng: coords?.lng,
-          limit: 20,
+          limit: ROTATION_POOL_LIMIT,
+          targetedOnly: TARGETED_SEARCH_SOURCES.has(String(coords?.source || '').trim().toLowerCase()),
         });
 
         if (!isMounted) {
@@ -111,7 +117,7 @@ function AdBanner() {
 
     const refreshAds = () => {
       if (Number.isFinite(targetLat) && Number.isFinite(targetLng)) {
-        void loadAds({ lat: targetLat, lng: targetLng });
+        void loadAds({ lat: targetLat, lng: targetLng, source: targetSource });
         return;
       }
 
@@ -147,7 +153,7 @@ function AdBanner() {
       isMounted = false;
       clearInterval(refreshTimer);
     };
-  }, [targetLat, targetLng]);
+  }, [targetLat, targetLng, targetSource]);
 
   useEffect(() => {
     if (ads.length <= 1) {

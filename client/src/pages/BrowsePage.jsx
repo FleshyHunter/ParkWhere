@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import userService from '../services/userService';
 import PageHeader from '../components/PageHeader';
+import PlacesSearchBar from '../components/PlacesSearchBar';
 import { calculateDistanceKm, formatDistance, toFiniteNumber } from '../utils/geo';
+import { persistAdTargetLocation } from '../utils/adTargetLocation';
+import { searchSingaporeLocations } from '../utils/placesAutocomplete';
 import {
   carAvailabilityBadgeClass,
   formatCarLotsCompact,
@@ -110,6 +113,8 @@ function BrowsePage() {
   const [data, setData] = useState({ lastUpdated: null, summary: null, items: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const lastBrowseAdTargetRef = useRef('');
+  const lastNearbyAdTargetRef = useRef('');
 
   const [userLocation, setUserLocation] = useState(null);
   const [locationError, setLocationError] = useState('');
@@ -165,6 +170,45 @@ function BrowsePage() {
     return () => { cancelled = true; };
   }, []);
 
+  // Once location is available, keep it updated in the background so nearby
+  // experiences (including ad targeting) can react when the user moves.
+  useEffect(() => {
+    if (!userLocation || !navigator.geolocation) {
+      return undefined;
+    }
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const nextLat = pos.coords.latitude;
+        const nextLng = pos.coords.longitude;
+
+        setUserLocation((current) => {
+          if (
+            current
+            && Math.abs(current.lat - nextLat) < 0.00005
+            && Math.abs(current.lng - nextLng) < 0.00005
+          ) {
+            return current;
+          }
+
+          return { lat: nextLat, lng: nextLng };
+        });
+      },
+      () => {
+        // Ignore background watch errors; manual location button remains available.
+      },
+      {
+        enableHighAccuracy: false,
+        timeout: 10000,
+        maximumAge: 30000,
+      },
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [Boolean(userLocation)]);
+
   // Persist filters back to URL
   useEffect(() => {
     const next = new URLSearchParams();
@@ -191,6 +235,91 @@ function BrowsePage() {
       return true;
     });
   }, [data.items, availabilityFilter, normalizedQuery]);
+
+  const handleBrowseLocationSelected = useCallback((location) => {
+    if (!location) {
+      return;
+    }
+
+    const label = String(location.label || location.name || 'Selected location').trim();
+    if (!label) {
+      return;
+    }
+
+    const targetKey = `${location.lat.toFixed(5)},${location.lng.toFixed(5)}:${label.toLowerCase()}`;
+    lastBrowseAdTargetRef.current = targetKey;
+
+    persistAdTargetLocation({
+      lat: location.lat,
+      lng: location.lng,
+      label,
+      source: 'browse-search',
+    });
+  }, []);
+
+  useEffect(() => {
+    const searchQuery = query.trim();
+    if (searchQuery.length < 2) {
+      return undefined;
+    }
+
+    let isCancelled = false;
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const matchedLocations = await searchSingaporeLocations(searchQuery, { limit: 1 });
+        const firstMatchedLocation = matchedLocations[0];
+        if (!firstMatchedLocation || isCancelled) {
+          return;
+        }
+
+        const targetKey = `${firstMatchedLocation.lat.toFixed(5)},${firstMatchedLocation.lng.toFixed(5)}:${searchQuery.toLowerCase()}`;
+        if (lastBrowseAdTargetRef.current === targetKey) {
+          return;
+        }
+
+        lastBrowseAdTargetRef.current = targetKey;
+
+        persistAdTargetLocation({
+          lat: firstMatchedLocation.lat,
+          lng: firstMatchedLocation.lng,
+          label: firstMatchedLocation.label || searchQuery,
+          source: 'browse-search',
+        });
+      } catch {
+        // Silent fail so filtering still works even if external geocode is unavailable.
+      }
+    }, 300);
+
+    return () => {
+      isCancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [query]);
+
+  useEffect(() => {
+    if (!userLocation) {
+      return;
+    }
+
+    // Keep nearby targeting active only when not in explicit search mode.
+    if (query.trim().length >= 2) {
+      return;
+    }
+
+    const nearbyKey = `${userLocation.lat.toFixed(5)},${userLocation.lng.toFixed(5)}`;
+    if (lastNearbyAdTargetRef.current === nearbyKey) {
+      return;
+    }
+
+    lastNearbyAdTargetRef.current = nearbyKey;
+
+    persistAdTargetLocation({
+      lat: userLocation.lat,
+      lng: userLocation.lng,
+      label: 'Nearby location',
+      source: 'browse-nearby',
+    });
+  }, [query, userLocation]);
 
 
   const handleLocateMe = () => {
@@ -245,16 +374,15 @@ function BrowsePage() {
 
       <div className="bg-white pb-2 mb-3">
         <div className="d-flex align-items-center gap-2 mb-4">
-          <div className="input-group input-group-sm flex-grow-1">
-            <span className="input-group-text bg-white">
-              <i className="bi bi-search" />
-            </span>
-            <input
-              type="text"
-              className="form-control"
-              placeholder="Search by name, address, or area"
+          <div className="flex-grow-1">
+            <PlacesSearchBar
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={setQuery}
+              onLocationSelected={handleBrowseLocationSelected}
+              placeholder="Search by place, name, address, or area"
+              source="browse-search"
+              disabled={loading}
+              inputClassName="form-control form-control-sm rounded-3 pe-5"
             />
           </div>
           <button

@@ -19,7 +19,7 @@ const adSchema = new mongoose.Schema({
 
     workflowStatus: {
         type: String,
-        enum: ['draft', 'pending_payment', 'pending_approval', 'approved', 'rejected', 'paused'],
+        enum: ['draft', 'pending_payment', 'pending_approval', 'approved', 'rejected', 'paused', 'canceled'],
         default: 'draft',
         index: true,
     },
