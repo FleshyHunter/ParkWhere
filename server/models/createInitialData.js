@@ -462,12 +462,12 @@ async function ensureCarparkProviderRateData() {
     await ensureURACarparkRateData();
 }
 
-async function syncLTACarparkData(items) {
+function syncLTACarparkData(items) {
     if (!Array.isArray(items) || items.length === 0) {
-        return 0;
+        return [];
     }
 
-    const ltaCarparkRecords = items
+    return items
         .filter((item) => normalizeLTAAgency(item?.Agency) === 'LTA' && normalizeLTACarparkCode(item?.CarParkID))
         .map((item) => ({
             CarParkID: normalizeLTACarparkCode(item?.CarParkID),
@@ -477,13 +477,20 @@ async function syncLTACarparkData(items) {
             Latitude: parseNullableNumber(item?.Latitude),
             Longitude: parseNullableNumber(item?.Longitude)
         }));
+}
 
-    if (ltaCarparkRecords.length === 0) {
+async function saveLTACarparkData(records) {
+    if (!Array.isArray(records) || records.length === 0) {
+        return 0;
+    }
+
+    const existingCount = await LTACarpark.estimatedDocumentCount();
+    if (existingCount > 0) {
         return 0;
     }
 
     await LTACarpark.bulkWrite(
-        ltaCarparkRecords.map((record) => ({
+        records.map((record) => ({
             updateOne: {
                 filter: { CarParkID: record.CarParkID },
                 update: { $set: record },
@@ -493,7 +500,7 @@ async function syncLTACarparkData(items) {
         { ordered: false }
     );
 
-    return ltaCarparkRecords.length;
+    return records.length;
 }
 
 async function cleanupGenericCarparkNullLinks() {
@@ -611,6 +618,7 @@ module.exports = {
     syncEVChargingPointsFull,
     ensureCarparkProviderRateData,
     syncLTACarparkData,
+    saveLTACarparkData,
     syncGenericCarparkData,
     syncCarparkRatesData
 };
