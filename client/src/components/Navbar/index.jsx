@@ -320,8 +320,26 @@ function Navbar({ onAddMessage }) {
 			return;
 		}
 
-		const offcanvas = bootstrap.Offcanvas.getInstance(element);
-		offcanvas?.hide();
+		bootstrap.Offcanvas.getOrCreateInstance(element).hide();
+	}, []);
+
+	useEffect(() => {
+		const element = mobileMenuRef.current;
+		if (!element) {
+			return undefined;
+		}
+
+		const handleOffcanvasHidden = () => {
+			document.querySelectorAll('.offcanvas-backdrop').forEach((el) => el.remove());
+			document.body.classList.remove('overflow-hidden');
+			document.body.style.overflow = '';
+			document.body.style.paddingRight = '';
+		};
+
+		element.addEventListener('hidden.bs.offcanvas', handleOffcanvasHidden);
+		return () => {
+			element.removeEventListener('hidden.bs.offcanvas', handleOffcanvasHidden);
+		};
 	}, []);
 
 	const handleNavbarToggle = useCallback(() => {
@@ -371,11 +389,6 @@ function Navbar({ onAddMessage }) {
 
 		const handleHidden = () => {
 			element.removeEventListener('hidden.bs.offcanvas', handleHidden);
-			// Force-remove any offcanvas backdrop and body classes before the
-			// modal opens — Bootstrap's fade-out transition may still be
-			// completing even though hidden.bs.offcanvas has already fired.
-			document.querySelectorAll('.offcanvas-backdrop').forEach((el) => el.remove());
-			document.body.classList.remove('overflow-hidden');
 			openLoginModal();
 		};
 
@@ -400,7 +413,7 @@ function Navbar({ onAddMessage }) {
 
 			setIsAuthenticated(true);
 			setIsAdmin((hydratedSession?.user?.role || '').toLowerCase() === 'admin');
-			setIsBusiness(false);
+			setIsBusiness((hydratedSession?.user?.role || '').toLowerCase() === 'business');
 			onAddMessage?.({
 				type: 'success',
 				title: 'Login successful',
