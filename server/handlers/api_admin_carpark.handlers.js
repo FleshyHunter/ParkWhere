@@ -447,6 +447,7 @@ function shapeUnifiedRow(source, doc) {
         address: doc.address || null,
         structure: doc.carparkStructure || 'CUSTOM',
         published: doc.published !== false,
+        inactiveReason: doc.inactiveReason || null,
         deleted: doc.deleted || null,
         updatedAt: doc.updatedAt || null,
     };

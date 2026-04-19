@@ -99,6 +99,15 @@ function HomePage() {
 			return;
 		}
 
+		// "Use your current location" isn't a place name — coords are already
+		// persisted via handleHomeLocationSelected. Navigate to /browse without
+		// a text query so Nearby uses the user's real coordinates for sorting.
+		const isCurrentLocation = trimmed.toLowerCase() === 'your location';
+		if (isCurrentLocation) {
+			navigate('/browse');
+			return;
+		}
+
 		let resolvedLocation = null;
 		if (
 			selectedSearchLocation

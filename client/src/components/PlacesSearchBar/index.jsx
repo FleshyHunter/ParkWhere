@@ -127,31 +127,16 @@ function PlacesSearchBar({
     };
   }, []);
 
-  const handleInputKeyDown = async (event) => {
+  // Enter should submit the enclosing form (e.g. HomePage's "Find Nearest
+  // Carparks"). Close the suggestion dropdown so the submit handler receives a
+  // clean state, but do NOT call preventDefault — the browser's native form
+  // submission handles the rest.
+  const handleInputKeyDown = (event) => {
     if (event.key !== 'Enter') {
       return;
     }
-
-    const submittedQuery = normalizedQuery;
-    if (submittedQuery.length < 2) {
-      return;
-    }
-
-    event.preventDefault();
-
-    if (results.length > 0) {
-      handleSelectResult(results[0]);
-      return;
-    }
-
-    try {
-      const suggestions = await searchSingaporeLocations(submittedQuery, { limit: 1 });
-      if (suggestions.length > 0) {
-        handleSelectResult(suggestions[0]);
-      }
-    } catch {
-      // Silent fail: users can keep typing and retry.
-    }
+    setIsInputFocused(false);
+    setResults([]);
   };
 
   return (

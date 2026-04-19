@@ -767,6 +767,15 @@ function normalizeCustomRates(rateRows) {
 }
 
 function normalizeRates(item, rates) {
+  // Admin-authored override rate rows win across all sources. The server
+  // packages them under `customRateRows` for HDB/URA/LTA carparks when
+  // `adminRateRowOverrides` is set, so drivers see the admin's edits instead
+  // of the source-published rates.
+  const overrideRows = Array.isArray(rates?.customRateRows) ? rates.customRateRows : [];
+  if (overrideRows.length > 0) {
+    return normalizeCustomRates(overrideRows);
+  }
+
   const source = String(item?.source || '').toUpperCase();
   if (source === 'HDB') return normalizeHdbRates(item);
   if (source === 'URA') return normalizeUraRates(rates?.uraRawRates);
