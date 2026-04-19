@@ -500,7 +500,7 @@ function Navbar({ onAddMessage }) {
 					</div>
 					<button type="button" className="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
 				</div>
-				<div className="offcanvas-body d-flex flex-column">
+				<div className="offcanvas-body d-flex flex-column overflow-auto" style={{ minHeight: 0 }}>
 					<div className="nav flex-column gap-2 pb-3 border-bottom">
 						<NavLink className="nav-link px-0" to="/" onClick={closeMobileMenu}>Home</NavLink>
 						<NavLink className="nav-link px-0" to="/ads/advertise" onClick={closeMobileMenu}>Advertise With Us</NavLink>
