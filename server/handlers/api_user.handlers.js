@@ -194,6 +194,9 @@ const resetPasswordPOSTHandlerJSON = async (req, res) => {
         }
 
         user.password = await bcrypt.hash(password, 10);
+        if (user.role === 'user') {
+            user.status = 'Activated';
+        }
         await user.save();
 
         return res.status(200).json({ messages: ['Password has been updated successfully.'] });
