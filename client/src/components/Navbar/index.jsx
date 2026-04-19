@@ -13,11 +13,6 @@ const CARPARK_MENU_ITEMS = [
 	{ to: '/find-carpark?filter=ev', label: 'Find EV Chargers' },
 ];
 
-const API_MENU_ITEMS = [
-	{ to: '/api/carparks', label: 'Carpark API Explorer' },
-	{ to: '/api/auth', label: 'Auth API Explorer' },
-];
-
 const PUBLIC_ACCOUNT_MENU_ITEMS = [
 	{ to: '/createuser', label: 'Create Account' },
 	{ to: '/forgetpassword', label: 'Forgot Password' },
@@ -179,7 +174,6 @@ function Navbar({ onAddMessage }) {
 	const carparkMenuRef = useRef(null);
 	const accountMenuRef = useRef(null);
 	const adminMenuRef = useRef(null);
-	const apiMenuRef = useRef(null);
 	const navbarCollapseRef = useRef(null);
 	const [formData, setFormData] = useState({ email: '', password: '' });
 	const [isAuthenticated, setIsAuthenticated] = useState(readAuthenticatedState);
@@ -276,7 +270,7 @@ function Navbar({ onAddMessage }) {
 
 	useEffect(() => {
 		const handleClickOutside = (event) => {
-			const menuRefs = [carparkMenuRef, accountMenuRef, adminMenuRef, apiMenuRef];
+			const menuRefs = [carparkMenuRef, accountMenuRef, adminMenuRef];
 			const clickedInsideAnyMenu = menuRefs.some((menuRef) => menuRef.current?.contains(event.target));
 
 			if (!clickedInsideAnyMenu) {
@@ -519,12 +513,6 @@ function Navbar({ onAddMessage }) {
 							items={CARPARK_MENU_ITEMS}
 							onNavigate={closeMobileMenu}
 						/>
-						<MobileNavbarSection
-							heading="Explore"
-							sectionId="mobile-explore"
-							items={API_MENU_ITEMS}
-							onNavigate={closeMobileMenu}
-						/>
 						{isAuthenticated && isAdmin && (
 							<MobileNavbarSection
 								heading="Admin"
@@ -596,15 +584,7 @@ function Navbar({ onAddMessage }) {
 								onItemClick={closeNavbarMenus}
 							/>
 						)}
-						<NavbarDropdown
-							label="Explore"
-							menuKey="explore"
-							items={API_MENU_ITEMS}
-							openMenuKey={openMenuKey}
-							setOpenMenuKey={setOpenMenuKey}
-							menuRef={apiMenuRef}
-							onItemClick={closeNavbarMenus}
-						/>
+
 						{!isAuthenticated && (
 							<li className="nav-item">
 								<button type="button" className="btn btn-link nav-link px-2" onClick={() => {

@@ -411,47 +411,6 @@ const userService = {
     return result.data;
   },
 
-  // Carpark APIs
-  getLTALiveCarparkAvailability: async () => {
-    const result = await httpService.request({
-      url: `${API_BASE_URL}/api/carpark/LTALiveCarparkAvailability`,
-      method: 'GET',
-    });
-    return result.data;
-  },
-
-  getHDBCarparkInformation: async () => {
-    const result = await httpService.request({
-      url: `${API_BASE_URL}/api/carpark/HDBCarparkInformation`,
-      method: 'GET',
-    });
-    return result.data;
-  },
-
-  getLTARawCarparkRates: async () => {
-    const result = await httpService.request({
-      url: `${API_BASE_URL}/api/carpark/rates/raw/lta`,
-      method: 'GET',
-    });
-    return result.data;
-  },
-
-  getURARawCarparkRates: async () => {
-    const result = await httpService.request({
-      url: `${API_BASE_URL}/api/carpark/rates/raw/ura`,
-      method: 'GET',
-    });
-    return result.data;
-  },
-
-  getURAParkingPlacesDB: async () => {
-    const result = await httpService.request({
-      url: `${API_BASE_URL}/api/carpark/URAParkingPlaces`,
-      method: 'GET',
-    });
-    return result.data;
-  },
-
   getEVChargingPoints: async () => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/ev-charging`,

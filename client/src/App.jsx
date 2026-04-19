@@ -7,7 +7,6 @@ import Messages from './components/Messages';
 import BrowsePage from './pages/BrowsePage';
 import PushNotifications from './components/PushNotifications';
 import AdBanner from './components/AdBanner';
-import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
 import FindCarpark from './pages/FindCarpark';
 import BusinessDashboardPage from './pages/BusinessDashboardPage';
@@ -26,7 +25,6 @@ import AdminAdModerationPage from './pages/AdminAdModerationPage';
 import AdminCarparkList from './pages/AdminCarparkList';
 import AdminCarparkForm from './pages/AdminCarparkForm';
 import AdminSourceCarparkForm from './pages/AdminSourceCarparkForm';
-import AuthAPIsList from './pages/AuthAPIsList';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
@@ -300,8 +298,6 @@ function App() {
 						<Route path="/resetpassword/:id/:token" element={<ResetPasswordPage onAddMessage={addMessage} />} />
 						<Route path="/changeemail/:id/:token" element={<ChangeEmailRouteHandler onAddMessage={addMessage} />} />
 						<Route path="/verifyemail/:id/:token" element={<VerifyEmailRouteHandler onAddMessage={addMessage} />} />
-						<Route path="/api/carparks" element={<CarparkAPIsList onAddMessage={addMessage} />} />
-						<Route path="/api/auth" element={<AuthAPIsList onAddMessage={addMessage} />} />
 						<Route path="/admin/users" element={<AdminRoute onAddMessage={addMessage}><AdminUserList /></AdminRoute>} />
 						<Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage onAddMessage={addMessage} /></AdminRoute>} />
 						<Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />
