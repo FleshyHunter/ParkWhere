@@ -137,6 +137,15 @@ function CarparkDetailsPage() {
   const currentUserId = authTokenStore.getAuthUserId();
   const [hasAuthSession, setHasAuthSession] = useState(() => authTokenStore.hasAuthSession());
 
+  // Hoisted up so the effects below can use them in their dep arrays without
+  // hitting the temporal-dead-zone error that fires when React reads the dep
+  // array during render before a later `const` has been initialised.
+  const normalizedAccountStatus = authUserProfile?.status || 'Unverified';
+  const isActivatedUser = normalizedAccountStatus === 'Activated';
+  const isUnverifiedUser = normalizedAccountStatus === 'Unverified';
+  const canWriteReviews = hasAuthSession && normalizedAccountStatus === 'Activated';
+  const resolvedAccountStatus = ACCOUNT_STATUS_META[normalizedAccountStatus] || ACCOUNT_STATUS_META.Unverified;
+
   useEffect(() => {
     let isMounted = true;
 
@@ -456,12 +465,6 @@ function CarparkDetailsPage() {
     const qs = params.toString();
     return qs ? `/find-carpark?${qs}` : '/find-carpark';
   }, [item, latitude, longitude]);
-
-  const normalizedAccountStatus = authUserProfile?.status || 'Unverified';
-  const isActivatedUser = normalizedAccountStatus === 'Activated';
-  const isUnverifiedUser = normalizedAccountStatus === 'Unverified';
-  const canWriteReviews = hasAuthSession && normalizedAccountStatus === 'Activated';
-  const resolvedAccountStatus = ACCOUNT_STATUS_META[normalizedAccountStatus] || ACCOUNT_STATUS_META.Unverified;
 
   return (
     <section className="py-4">

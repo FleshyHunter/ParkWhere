@@ -634,22 +634,24 @@ function AdminUserList() {
 													</div>
 
 													<div className="col-sm-12 col-md-3 d-flex align-items-center justify-content-md-end">
-														<div className="btn-group flex-wrap" role="group">
+														<div className="btn-group btn-group-sm" role="group" aria-label="User actions">
 															<button
 																type="button"
 																className="btn btn-outline-secondary"
 																onClick={() => handleViewDetails(user._id)}
+																title="View"
+																aria-label="View"
 															>
-																<i className="bi bi-eye me-1"></i>
-																View
+																<i className="bi bi-eye"></i>
 															</button>
 															<button
 																type="button"
 																className="btn btn-outline-primary"
 																onClick={() => navigate(`/admin/users/edit/${user._id}`)}
+																title="Edit"
+																aria-label="Edit"
 															>
-																<i className="bi bi-pencil me-1"></i>
-																Edit
+																<i className="bi bi-pencil"></i>
 															</button>
 															{isBusinessAccount && (
 																<button
@@ -658,14 +660,12 @@ function AdminUserList() {
 																	onClick={() => handleApproveBusinessAccount(user)}
 																	disabled={!canApproveBusiness || approvingUserId === user._id}
 																	title={canApproveBusiness ? 'Approve this pending business account' : 'Only pending business accounts can be approved'}
+																	aria-label="Approve business account"
 																>
 																	{approvingUserId === user._id ? (
 																		<span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
 																	) : (
-																		<>
-																			<i className="bi bi-check2-circle me-1"></i>
-																			Approve
-																		</>
+																		<i className="bi bi-check2-circle"></i>
 																	)}
 																</button>
 															)}
@@ -674,22 +674,21 @@ function AdminUserList() {
 																className="btn btn-outline-danger"
 																onClick={() => handleDelete(user._id)}
 																disabled={deletingId === user._id || approvingUserId === user._id}
+																title="Delete"
+																aria-label="Delete"
 															>
 																{deletingId === user._id ? (
 																	<span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
 																) : (
-																	<>
-																		<i className="bi bi-trash me-1"></i>
-																		Delete
-																	</>
+																	<i className="bi bi-trash"></i>
 																)}
 															</button>
 														</div>
 													</div>
+													</div>
 												</div>
 											</div>
 										</div>
-									</div>
 								);
 							})}
 						</div>

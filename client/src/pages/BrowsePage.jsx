@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import userService from '../services/userService';
 import PageHeader from '../components/PageHeader';
 import PlacesSearchBar from '../components/PlacesSearchBar';
