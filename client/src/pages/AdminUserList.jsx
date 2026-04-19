@@ -633,8 +633,26 @@ function AdminUserList() {
 														</div>
 													</div>
 
-													<div className="col-sm-12 col-md-3 d-flex align-items-center justify-content-md-end">
-														<div className="btn-group btn-group-sm" role="group" aria-label="User actions">
+													<div className="col-sm-12 col-md-3 d-flex flex-column align-items-md-end gap-2">
+														{canApproveBusiness && (
+															<button
+																type="button"
+																className="btn btn-outline-success w-100"
+																onClick={() => handleApproveBusinessAccount(user)}
+																disabled={approvingUserId === user._id}
+																title="Approve this pending business account"
+															>
+																{approvingUserId === user._id ? (
+																	<span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+																) : (
+																	<>
+																		<i className="bi bi-check2-circle me-1"></i>
+																		Approve
+																	</>
+																)}
+															</button>
+														)}
+														<div className="btn-group flex-wrap" role="group">
 															<button
 																type="button"
 																className="btn btn-outline-secondary"
