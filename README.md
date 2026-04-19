@@ -18,10 +18,7 @@ npm run all // Runs both node.js and React server
 
 ## Additional Requirements
 A `.env` file is required at the base directory of this project, along with the following variables:
-- MONGODB_USERNAME
-- MONGODB_PASSWORD
-- MONGODB_CLUSTERNAME
-- MONGODB_DBNAME
+- MONGODB_URI
 - URL
 - FRONT_END_URL
 - VITE_API_URL (Optional in development mode, required when deployed)
@@ -31,7 +28,11 @@ A `.env` file is required at the base directory of this project, along with the 
 - LTA_DATAMALL_KEY
 - DATA_GOV_SG_KEY
 - GOOGLE_PLACES_KEY
+- URA_DATA_SERVICE_API_KEY
+- STRIPE_SECRET_KEY
 - JWT_SECRET
+- GMAIL_ADDRESS
+- GMAIL_PASSWORD
 
 ### Push notifications setup
 The client now includes a browser push notifications manager and a service worker at `client/public/push-notifications-sw.js`.
@@ -63,6 +64,30 @@ The Reviews feature pulls reviews from Google's **Places API (New)** using `GOOG
 3. Paste the key into `.env` as `GOOGLE_PLACES_KEY`.
 
 If the key is missing or the API is disabled, the in-app review CRUD still works — the UI simply shows "N/A" for the Google rating and an empty Google reviews section. Server-side errors are logged once and negative-cached for 5 minutes to avoid retry storms.
+
+## Carpark Listings API
+
+The carpark listings are served from a server-side snapshot cache (5-minute TTL) combined with a live LTA availability feed refreshed every minute. All endpoints below are under `/api/carpark`.
+
+### Browse endpoints (`/api/carpark/listings/...`)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/listings` | Full combined listing (all carparks) — kept for backward compatibility |
+| GET | `/listings/nearby?lat=<lat>&lng=<lng>&limit=<n>` | Top `n` nearest carparks (default 8) sorted by Haversine distance. Optionally filter by `distance=<km>`. |
+| GET | `/listings/az-letters` | Returns the set of first letters that have at least one car-lot carpark (e.g. `{ letters: ["A","B",...] }`). |
+| GET | `/listings/az?letter=<L>` | Carparks whose name starts with letter `L` (A–Z or `#` for non-alpha). |
+| GET | `/listings/search?q=<query>` | Full-text search across carpark code, name, address and area (minimum 2 characters). |
+
+The browse page lazy-loads each section independently — nearby fetches only on location grant, A–Z fetches per letter click, and search debounces 300 ms before querying the server.
+
+### Details endpoint
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/details/:source/:code` | Full details for a single carpark (rates, lots, attributes). |
+
+---
 
 ## Reviews API
 The Reviews module lets users post reviews on carparks (referenced by their LTA `CarParkID` or URA `ppCode`) and merges in up to five Google reviews for the same carpark.
