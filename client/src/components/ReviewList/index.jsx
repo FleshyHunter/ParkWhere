@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { REVIEW_TAGS } from '../ReviewTags';
 import { computeCommunityInsights, reviewMatchesInsightTag } from '../../utils/communityInsights';
+import { censorProfanity } from '../ReviewDisplay';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
@@ -72,27 +73,21 @@ function normalizeGoogleReviewText(text) {
     .trim();
 }
 
-function googleReviewMentionsCarpark(review) {
-  const haystack = normalizeGoogleReviewText(`${review.title || ''} ${review.body || ''}`);
-  return NORMALIZED_GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
+function getReviewBodyText(review) {
+  if (typeof review?.body === 'string') {
+    return review.body;
+  }
+
+  if (typeof review?.text === 'string') {
+    return review.text;
+  }
+
+  return '';
 }
 
-function reviewMatchesKeywordTag(review, tag) {
-  const normalizedTag = String(tag || '').trim().toLowerCase();
-  if (!normalizedTag) {
-    return false;
-  }
-
-  const textHaystack = `${review?.title || ''} ${review?.body || ''}`.toLowerCase();
-  if (textHaystack.includes(normalizedTag)) {
-    return true;
-  }
-
-  if (!Array.isArray(review?.tags)) {
-    return false;
-  }
-
-  return review.tags.some((reviewTag) => String(reviewTag || '').trim().toLowerCase().includes(normalizedTag));
+function googleReviewMentionsCarpark(review) {
+  const haystack = normalizeGoogleReviewText(`${review.title || ''} ${getReviewBodyText(review)}`);
+  return NORMALIZED_GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
 }
 
 function shouldShowAppReview(review, currentUserId, isAdmin) {
@@ -135,6 +130,9 @@ function ReviewItem({ review, currentUserId, onEdit, onDelete }) {
   const isApp = review.source === 'app';
   const isOwner = isApp && currentUserId && String(review.userId) === String(currentUserId);
   const imageUrl = getReviewImageUrl(review);
+  const bodyText = getReviewBodyText(review);
+  const censoredBody = censorProfanity(bodyText);
+  const censoredTitle = censorProfanity(review.title || '');
 
   return (
     <div className="py-3">
@@ -157,7 +155,7 @@ function ReviewItem({ review, currentUserId, onEdit, onDelete }) {
           <StarRating value={review.rating} />
           {review.rating != null && <span className="ms-2 text-muted small">{Number(review.rating).toFixed(1)}</span>}
         </div>
-        {review.title && <h6 className="mb-1">{review.title}</h6>}
+        {review.title && <h6 className="mb-1">{censoredTitle}</h6>}
         {imageUrl && (
           <div className="mb-3">
             <img
@@ -168,7 +166,7 @@ function ReviewItem({ review, currentUserId, onEdit, onDelete }) {
             />
           </div>
         )}
-        <p className="mb-2 text-body" style={{ whiteSpace: 'pre-wrap' }}>{review.body}</p>
+        <p className="mb-2 text-body" style={{ whiteSpace: 'pre-wrap' }}>{censoredBody || '—'}</p>
         {isApp && Array.isArray(review.tags) && review.tags.length > 0 && (
           <div className="d-flex flex-wrap gap-1 mb-2">
             {review.tags.map((tag) => (
