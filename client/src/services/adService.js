@@ -172,6 +172,24 @@ const adService = {
     return result.data;
   },
 
+  adminCancelAd: async (adId, payload) => {
+    const requestPayload = {
+      reason: payload?.reason,
+      issueRefund: payload?.issueRefund,
+    };
+
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/ad/${encodeURIComponent(adId)}/cancel`,
+      method: 'POST',
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+      payload: requestPayload,
+    });
+
+    return result.data;
+  },
+
   resolveAdImageUrl,
 };
 
