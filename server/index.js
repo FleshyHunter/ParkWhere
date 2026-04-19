@@ -2,23 +2,23 @@ require('dotenv').config({ path: '../.env' });
 
 const { configureWebPush } = require('./config/webPush');
 
-const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'VITE_API_URL', 'VITE_WEB_PUSH_PUBLIC_KEY', 'WEB_PUSH_PRIVATE_KEY', 'WEB_PUSH_SUBJECT', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'GOOGLE_PLACES_KEY', 'URA_DATA_SERVICE_API_KEY', 'JWT_SECRET', 'GMAIL_ADDRESS', 'GMAIL_PASSWORD'];
+// const requiredEnvVars = ['MONGODB_USERNAME', 'MONGODB_PASSWORD', 'MONGODB_CLUSTERNAME', 'MONGODB_DBNAME', 'URL', 'FRONT_END_URL', 'VITE_API_URL', 'VITE_WEB_PUSH_PUBLIC_KEY', 'WEB_PUSH_PRIVATE_KEY', 'WEB_PUSH_SUBJECT', 'LTA_DATAMALL_KEY', 'DATA_GOV_SG_KEY', 'GOOGLE_PLACES_KEY', 'URA_DATA_SERVICE_API_KEY', 'JWT_SECRET', 'GMAIL_ADDRESS', 'GMAIL_PASSWORD'];
 
-try {
-    let missingEnvVars = [];
-    for (const varName of requiredEnvVars) {
-        if (!process.env[varName]) {
-            missingEnvVars.push(varName);
-        }
-    }
-    if (missingEnvVars.length != 0) {
-        throw new Error(`Missing required environment variable: ${missingEnvVars}. Please add it to your .env file or environment configuration.`);
-    }
-    console.log('All required environment variables are present and valid.');
-} catch (error) {
-    console.error(error.message);
-    process.exit(1);
-}
+// try {
+//     let missingEnvVars = [];
+//     for (const varName of requiredEnvVars) {
+//         if (!process.env[varName]) {
+//             missingEnvVars.push(varName);
+//         }
+//     }
+//     if (missingEnvVars.length != 0) {
+//         throw new Error(`Missing required environment variable: ${missingEnvVars}. Please add it to your .env file or environment configuration.`);
+//     }
+//     console.log('All required environment variables are present and valid.');
+// } catch (error) {
+//     console.error(error.message);
+//     process.exit(1);
+// }
 
 const webPushConfig = configureWebPush();
 if (webPushConfig.configured) {
