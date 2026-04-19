@@ -479,7 +479,6 @@ function Navbar({ onAddMessage }) {
 						{!isAuthenticated && (
 							<>
 								<button type="button" className="btn btn-link nav-link px-0 text-start" onClick={handleMobileLoginClick}>Login</button>
-								<NavLink className="nav-link px-0" to="/business/login" onClick={closeMobileMenu}>Business Login</NavLink>
 							</>
 						)}
 						{isAuthenticated && isBusiness && (
