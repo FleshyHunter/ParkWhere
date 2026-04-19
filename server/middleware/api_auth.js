@@ -89,8 +89,23 @@ async function attachApiUserIfAuthenticated(req, res, next) {
     }
 }
 
+async function ensureApiBusinessAuthenticated(req, res, next) {
+    try {
+        await ensureApiUserAuthenticated(req, res, () => {
+            if (!req.user || String(req.user.role || '').toLowerCase() !== 'business') {
+                return res.status(403).json({ message: 'Forbidden' });
+            }
+
+            return next();
+        });
+    } catch (error) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+}
+
 module.exports = {
     attachApiUserIfAuthenticated,
     ensureApiUserAuthenticated,
     ensureApiAdminAuthenticated,
+    ensureApiBusinessAuthenticated,
 };

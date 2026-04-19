@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as bootstrap from 'bootstrap';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { PUSH_NOTIFICATION_EVENT_NAME } from '../PushNotifications';
 import userService from '../../services/userService';
+import businessAuthService from '../../services/businessAuthService';
 import authTokenStore from '../../services/authTokenStore';
 import parkWhereLogo from '../../assets/ParkWhere.png';
 
@@ -23,7 +24,7 @@ const PUBLIC_ACCOUNT_MENU_ITEMS = [
 
 const AUTHENTICATED_ACCOUNT_MENU_ITEMS = [
 	{ to: '/activity', label: 'My Activity' },
-	{ to: '/updateprofile', label: 'Update Profile' },
+	{ to: '/updateprofile', label: 'Profile' },
 	{ to: '/notifications', label: 'Notification History' },
 ];
 
@@ -87,6 +88,7 @@ function NavbarDropdown({ label, menuKey, items, actionItems = [], openMenuKey, 
 
 function Navbar({ onAddMessage }) {
 	const navigate = useNavigate();
+	const location = useLocation();
 	const loginButtonRef = useRef(null);
 	const loginModalRef = useRef(null);
 	const carparkMenuRef = useRef(null);
@@ -96,6 +98,7 @@ function Navbar({ onAddMessage }) {
 	const [formData, setFormData] = useState({ email: '', password: '' });
 	const [isAuthenticated, setIsAuthenticated] = useState(readAuthenticatedState);
 	const [isAdmin, setIsAdmin] = useState(false);
+	const [isBusiness, setIsBusiness] = useState(false);
 	const [openMenuKey, setOpenMenuKey] = useState(null);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -105,17 +108,41 @@ function Navbar({ onAddMessage }) {
 		let isMounted = true;
 
 		const syncAuthState = async () => {
-			try {
-				const { isAuthenticated: authenticated, user } = await userService.getAuthSessionStatus();
-
-				if (isMounted) {
-					setIsAuthenticated(authenticated);
-					setIsAdmin((user?.role || '').toLowerCase() === 'admin');
-				}
-			} catch {
+			if (!authTokenStore.hasAuthSession()) {
 				if (isMounted) {
 					setIsAuthenticated(false);
 					setIsAdmin(false);
+					setIsBusiness(false);
+				}
+				return;
+			}
+
+			try {
+				const data = await userService.getProfile();
+				const role = (data?.user?.role || '').toLowerCase();
+
+				if (isMounted) {
+					setIsAuthenticated(Boolean(data?.user?.id || data?.user?._id));
+					setIsAdmin(role === 'admin');
+					setIsBusiness(role === 'business');
+				}
+			} catch {
+				try {
+					const data = await businessAuthService.getProfile();
+					const role = (data?.user?.role || '').toLowerCase();
+
+					if (isMounted) {
+						setIsAuthenticated(Boolean(data?.user?.id || data?.user?._id));
+						setIsAdmin(false);
+						setIsBusiness(role === 'business');
+					}
+				} catch {
+					authTokenStore.clearAuthSession();
+					if (isMounted) {
+						setIsAuthenticated(false);
+						setIsAdmin(false);
+						setIsBusiness(false);
+					}
 				}
 			}
 		};
@@ -125,7 +152,7 @@ function Navbar({ onAddMessage }) {
 		return () => {
 			isMounted = false;
 		};
-	}, []);
+	}, [location.pathname]);
 
 	useEffect(() => {
 		const element = loginModalRef.current;
@@ -218,10 +245,11 @@ function Navbar({ onAddMessage }) {
 		try {
 			const loginResult = await userService.login(formData);
 
-			const hydratedSession = await userService.hydrateAuthSession();
+			const hydratedSession = await userService.getProfile();
 
 			setIsAuthenticated(true);
 			setIsAdmin((hydratedSession?.user?.role || '').toLowerCase() === 'admin');
+			setIsBusiness(false);
 			onAddMessage?.({
 				type: 'success',
 				title: 'Login successful',
@@ -252,8 +280,13 @@ function Navbar({ onAddMessage }) {
 
 		try {
 			await userService.logout();
+		} catch {
+			// Business auth does not currently expose a logout endpoint; clear local session either way.
+		} finally {
+			authTokenStore.clearAuthSession();
 			setIsAuthenticated(false);
 			setIsAdmin(false);
+			setIsBusiness(false);
 			setOpenMenuKey(null);
 			onAddMessage?.({
 				type: 'success',
@@ -261,13 +294,6 @@ function Navbar({ onAddMessage }) {
 				content: 'You have been logged out.',
 			});
 			navigate('/');
-		} catch (err) {
-			onAddMessage?.({
-				type: 'danger',
-				title: 'Logout failed',
-				content: err instanceof Error ? err.message : 'Unable to logout right now.',
-			});
-		} finally {
 			setIsLoggingOut(false);
 		}
 	};
@@ -308,7 +334,13 @@ function Navbar({ onAddMessage }) {
 						{!isAuthenticated && (
 							<li className="nav-item"><NavLink className={getNavClassName} to="/createuser">Create User</NavLink></li>
 						)}
-						{isAuthenticated && (
+						{!isAuthenticated && (
+							<li className="nav-item"><NavLink className={getNavClassName} to="/business/login">Business Login</NavLink></li>
+						)}
+						{isAuthenticated && isBusiness && (
+							<li className="nav-item"><NavLink className={getNavClassName} to="/business/dashboard">Business Ads</NavLink></li>
+						)}
+						{isAuthenticated && !isBusiness && (
 							<li className="nav-item"><NavLink className={getNavClassName} to="/updateprofile">Update Profile</NavLink></li>
 						)}
 						{isAuthenticated && isAdmin && (

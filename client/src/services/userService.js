@@ -4,6 +4,10 @@ import httpService from './httpService';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
+function isUnauthorizedError(error) {
+  return error instanceof httpService.ApiRequestError && error.status === 401;
+}
+
 function buildDeviceHeaders() {
   return {
     'X-Device-Id': deviceIdentityStore.getDeviceId(),
@@ -52,6 +56,16 @@ const userService = {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/admin/user/${id}/devices`,
       method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+
+    return result.data;
+  },
+
+  deleteUserDevice: async (id, deviceId) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/user/${id}/devices/${deviceId}`,
+      method: 'DELETE',
       headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
     });
 
@@ -130,22 +144,41 @@ const userService = {
       const data = await userService.getProfile();
       authTokenStore.setAuthSession(null, data?.user || null);
       return data;
-    } catch {
+    } catch (error) {
+      if (!isUnauthorizedError(error)) {
+        throw error;
+      }
+
       authTokenStore.clearAuthSession();
       return null;
     }
   },
 
   getAuthSessionStatus: async () => {
-    if (!authTokenStore.hasAuthSession()) {
-      return { isAuthenticated: false, user: null };
-    }
+    const hasLocalSession = authTokenStore.hasAuthSession();
 
-    const data = await userService.hydrateAuthSession();
-    return {
-      isAuthenticated: Boolean(data?.user?.id || data?.user?._id),
-      user: data?.user || null,
-    };
+    try {
+      const data = await userService.hydrateAuthSession();
+
+      if (!data?.user) {
+        return { isAuthenticated: false, user: null };
+      }
+
+      return {
+        isAuthenticated: Boolean(data?.user?.id || data?.user?._id),
+        user: data?.user || null,
+      };
+    } catch {
+      if (!hasLocalSession) {
+        return { isAuthenticated: false, user: null };
+      }
+
+      const storedUserId = authTokenStore.getAuthUserId();
+      return {
+        isAuthenticated: true,
+        user: storedUserId ? { id: storedUserId, _id: storedUserId } : null,
+      };
+    }
   },
 
   getProfile: async () => {
@@ -244,6 +277,24 @@ const userService = {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/resendverifyemail`,
       method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  getMappedDevices: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/mapped-devices`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  deleteMappedDevice: async (mappedDeviceId) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/mapped-devices/${encodeURIComponent(mappedDeviceId)}`,
+      method: 'DELETE',
       headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
     });
     return result.data;
@@ -364,6 +415,14 @@ const userService = {
     return result.data;
   },
 
+  getEVChargingPoints: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/ev-charging`,
+      method: 'GET',
+    });
+    return result.data;
+  },
+
   getCarparkListings: async ({ bypassCache = false } = {}) => {
     const now = Date.now();
     if (
@@ -380,10 +439,6 @@ const userService = {
     });
     carparkListingsCache = { data: result.data, fetchedAt: now };
     return result.data;
-  },
-
-  invalidateCarparkListingsCache: () => {
-    carparkListingsCache = null;
   },
 
   getCarparkDetails: async (source, code) => {

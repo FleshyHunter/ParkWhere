@@ -283,6 +283,7 @@ function UserForm({ userId, onSuccess, onCancel, onAddMessage }) {
 													required
 												>
 													<option value="user">User</option>
+													<option value="business">Business</option>
 													<option value="admin">Admin</option>
 												</select>
 												<small className="text-muted">

@@ -44,8 +44,8 @@ function ReviewManagementList({
                     </div>
                   </div>
 
-                  <div className="col-sm-12 col-md-3 d-flex align-items-center justify-content-md-end">
-                    <div className="btn-group flex-wrap" role="group">
+                  <div className="col-12 col-md-3 d-flex align-items-center">
+                    <div className="d-flex flex-wrap gap-2 justify-content-start justify-content-md-end w-100" role="group">
                       {renderActions(review)}
                     </div>
                   </div>

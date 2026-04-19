@@ -42,9 +42,11 @@ const {
     ensureMockAdminAccount,
     ensureCarparkCsvData,
     ensureURAParkingPlacesData,
+    ensureEVChargingPointsData,
     syncGenericCarparkData,
     syncCarparkRatesData
 } = require('./models/createInitialData');
+const { startEVChargingSyncJobs } = require('./handlers/api_ev_charging.handlers');
 
 app.listen(port, () => {
     console.log(`Example app listening at http://localhost:${port}`);
@@ -65,11 +67,17 @@ async function initializeSeedData() {
     await ensureMockAdminAccount();
     await ensureCarparkCsvData();
     await ensureURAParkingPlacesData();
+    await ensureEVChargingPointsData().catch((error) => {
+        console.error(`[EVChargingPointsSeed] startup seed failed: ${error.message}`);
+        return null;
+    });
     await syncGenericCarparkData();
     await syncCarparkRatesData().catch((error) => {
         console.error(`[CarparkRatesSync] startup sync failed: ${error.message}`);
         return null;
     });
+
+    startEVChargingSyncJobs();
 }
 
 // Configure CORS to allow requests from the frontend
@@ -102,6 +110,7 @@ app.set("view engine", "ejs");
 const path = require('path');
 app.set('views', path.join(__dirname, '/views'));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Enable express-ejs-layouts middleware
 app.use(expressLayouts);
@@ -127,6 +136,11 @@ const apiReviewRoutes = require('./routes/api_review.routes');
 const apiAdminReviewRoutes = require('./routes/api_admin_review.routes');
 const apiAdminCarparkRoutes = require('./routes/api_admin_carpark.routes');
 const apiTrafficRoutes = require('./routes/api_traffic.routes');
+const apiBusinessAuthRoutes = require('./routes/api_business_auth.routes');
+const apiBusinessAdRoutes = require('./routes/api_business_ad.routes');
+const apiAdminAdRoutes = require('./routes/api_admin_ad.routes');
+const apiAdRoutes = require('./routes/api_ad.routes');
+const apiEVChargingRoutes = require('./routes/api_ev_charging.routes');
 app.use('/api/user', apiUserRoutes);
 app.use('/api/admin/user', apiAdminUserRoutes);
 app.use('/api/carpark', apiCarparkRoutes);
@@ -134,3 +148,8 @@ app.use('/api/review', apiReviewRoutes);
 app.use('/api/admin/review', apiAdminReviewRoutes);
 app.use('/api/admin/carpark', apiAdminCarparkRoutes);
 app.use('/api/traffic', apiTrafficRoutes);
+app.use('/api/business/auth', apiBusinessAuthRoutes);
+app.use('/api/business/ad', apiBusinessAdRoutes);
+app.use('/api/admin/ad', apiAdminAdRoutes);
+app.use('/api/ad', apiAdRoutes);
+app.use('/api/ev-charging', apiEVChargingRoutes);

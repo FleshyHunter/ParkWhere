@@ -6,10 +6,13 @@ import Footer from './components/Footer';
 import Messages from './components/Messages';
 import BrowsePage from './pages/BrowsePage';
 import PushNotifications from './components/PushNotifications';
+import AdBanner from './components/AdBanner';
 import CarparkAPIsList from './pages/CarparkAPIsList';
 import CarparkDetailsPage from './pages/CarparkDetailsPage';
 import CarparksListingPage from './pages/CarparksListingPage';
 import FindCarpark from './pages/FindCarpark';
+import BusinessLoginPage from './pages/BusinessLoginPage';
+import BusinessDashboardPage from './pages/BusinessDashboardPage';
 import ActivityPage from './pages/ActivityPage';
 import CreateUserPage from './pages/CreateUserPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -20,12 +23,14 @@ import UpdateProfilePage from './pages/UpdateProfilePage';
 import AdminUserForm from './pages/AdminUserForm';
 import AdminUserList from './pages/AdminUserList';
 import AdminReviewList from './pages/AdminReviewList';
+import AdminAdModerationPage from './pages/AdminAdModerationPage';
 import AdminCarparkList from './pages/AdminCarparkList';
 import AdminCarparkForm from './pages/AdminCarparkForm';
 import AuthAPIsList from './pages/AuthAPIsList';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
 import userService from './services/userService';
+import businessAuthService from './services/businessAuthService';
 
 const NOTIFICATION_READ_QUERY_PARAM = 'notificationReadId';
 
@@ -123,6 +128,70 @@ function AdminRoute({ children, onAddMessage }) {
 	return children;
 }
 
+function BusinessRoute({ children, onAddMessage }) {
+	const [isLoading, setIsLoading] = useState(true);
+	const [isAuthorized, setIsAuthorized] = useState(false);
+	const hasNotifiedRef = useRef(false);
+
+	useEffect(() => {
+		let isMounted = true;
+
+		const checkAccess = async () => {
+			try {
+				const data = await businessAuthService.getProfile();
+				const role = (data?.user?.role || '').toLowerCase();
+
+				if (isMounted) {
+					setIsAuthorized(role === 'business');
+				}
+			} catch {
+				if (isMounted) {
+					setIsAuthorized(false);
+				}
+			} finally {
+				if (isMounted) {
+					setIsLoading(false);
+				}
+			}
+		};
+
+		checkAccess();
+
+		return () => {
+			isMounted = false;
+		};
+	}, []);
+
+	useEffect(() => {
+		if (isLoading || isAuthorized || hasNotifiedRef.current) {
+			return;
+		}
+
+		onAddMessage?.({
+			type: 'danger',
+			title: 'Access denied',
+			content: 'You are not authorized to access business pages.',
+		});
+		hasNotifiedRef.current = true;
+	}, [isLoading, isAuthorized, onAddMessage]);
+
+	if (isLoading) {
+		return (
+			<div className="container py-5 text-center">
+				<div className="spinner-border text-primary" role="status">
+					<span className="visually-hidden">Loading...</span>
+				</div>
+			</div>
+		);
+	}
+
+	if (!isAuthorized) {
+		return <Navigate to="/business/login" replace />;
+	}
+
+	return children;
+}
+
 function App() {
 	const location = useLocation();
 	const navigate = useNavigate();
@@ -205,12 +274,14 @@ function App() {
 					<PushNotifications onAddMessage={addMessage} onDismissMessage={dismissMessage} />
 				)}
 				<Messages messages={messages} onDismiss={dismissMessage} />
-				<main className="flex-grow-1">
+				<main className="flex-grow-1 pb-5">
 					<Routes>
 						<Route path="/" element={<HomePage />} />
 						<Route path="/browse" element={<BrowsePage />} />
 						<Route path="/carparks" element={<CarparksListingPage />} />
 						<Route path="/find-carpark" element={<FindCarpark />} />
+						<Route path="/business/login" element={<BusinessLoginPage />} />
+						<Route path="/business/dashboard" element={<BusinessRoute onAddMessage={addMessage}><BusinessDashboardPage /></BusinessRoute>} />
 						<Route path="/activity" element={<ActivityPage />} />
 						<Route path="/carparks/:source/:code" element={<CarparkDetailsPage />} />
 						<Route path="/createuser" element={<CreateUserPage onAddMessage={addMessage} />} />
@@ -226,6 +297,7 @@ function App() {
 						<Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage onAddMessage={addMessage} /></AdminRoute>} />
 						<Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />
 						<Route path="/admin/reviews" element={<AdminRoute onAddMessage={addMessage}><AdminReviewList /></AdminRoute>} />
+						<Route path="/admin/ads" element={<AdminRoute onAddMessage={addMessage}><AdminAdModerationPage /></AdminRoute>} />
 						<Route path="/admin/carparks" element={<AdminRoute onAddMessage={addMessage}><AdminCarparkList /></AdminRoute>} />
 						<Route path="/admin/carparks/create" element={<AdminRoute onAddMessage={addMessage}><AdminCarparkForm /></AdminRoute>} />
 						<Route path="/admin/carparks/edit/:id" element={<AdminRoute onAddMessage={addMessage}><AdminCarparkForm /></AdminRoute>} />
@@ -233,6 +305,7 @@ function App() {
 					</Routes>
 				</main>
 				<Footer />
+				<AdBanner />
 			</div>
 		</HelmetProvider>
 	);

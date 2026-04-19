@@ -13,12 +13,38 @@ const initialFormData = {
 	confirmPassword: '',
 };
 
+function getMappedDeviceLabel(device) {
+	const trimmedDeviceId = typeof device?.deviceId === 'string' ? device.deviceId.trim() : '';
+	if (trimmedDeviceId && trimmedDeviceId !== 'undefined' && trimmedDeviceId !== 'null') {
+		return trimmedDeviceId;
+	}
+
+	const trimmedUserAgent = typeof device?.userAgent === 'string' ? device.userAgent.trim() : '';
+	if (trimmedUserAgent && trimmedUserAgent !== 'undefined' && trimmedUserAgent !== 'null') {
+		return trimmedUserAgent;
+	}
+
+	return 'selected device';
+}
+
+function getMappedDeviceTitle(device) {
+	const trimmedDeviceId = typeof device?.deviceId === 'string' ? device.deviceId.trim() : '';
+	if (trimmedDeviceId && trimmedDeviceId !== 'undefined' && trimmedDeviceId !== 'null') {
+		return trimmedDeviceId;
+	}
+
+	return 'Mapped device';
+}
+
 function UpdateProfilePage({ onAddMessage }) {
 	const navigate = useNavigate();
 	const [formData, setFormData] = useState(initialFormData);
 	const [userProfile, setUserProfile] = useState(null);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isSendingVerification, setIsSendingVerification] = useState(false);
+	const [mappedDevices, setMappedDevices] = useState([]);
+	const [isLoadingMappedDevices, setIsLoadingMappedDevices] = useState(false);
+	const [deletingMappedDeviceId, setDeletingMappedDeviceId] = useState(null);
 
 	useEffect(() => {
 		let isActive = true;
@@ -86,6 +112,46 @@ function UpdateProfilePage({ onAddMessage }) {
 		};
 	}, [navigate, onAddMessage]);
 
+	useEffect(() => {
+		let isActive = true;
+
+		const loadMappedDevices = async () => {
+			if (!authTokenStore.hasAuthSession()) {
+				return;
+			}
+
+			try {
+				setIsLoadingMappedDevices(true);
+				const result = await userService.getMappedDevices();
+				if (!isActive) {
+					return;
+				}
+
+				setMappedDevices(result?.devices || []);
+			} catch (err) {
+				if (!isActive) {
+					return;
+				}
+
+				onAddMessage?.({
+					type: 'danger',
+					title: 'Unable to load mapped devices',
+					content: err instanceof Error ? err.message : 'Unable to retrieve mapped devices right now.',
+				});
+			} finally {
+				if (isActive) {
+					setIsLoadingMappedDevices(false);
+				}
+			}
+		};
+
+		loadMappedDevices();
+
+		return () => {
+			isActive = false;
+		};
+	}, [onAddMessage]);
+
 	const handleChange = (event) => {
 		const { name, value } = event.target;
 		setFormData((prev) => ({ ...prev, [name]: value }));
@@ -113,6 +179,37 @@ function UpdateProfilePage({ onAddMessage }) {
 			});
 		} finally {
 			setIsSendingVerification(false);
+		}
+	};
+
+	const handleDeleteMappedDevice = async (device) => {
+		if (!device?.id || deletingMappedDeviceId) {
+			return;
+		}
+
+		const mappedDeviceLabel = getMappedDeviceLabel(device);
+		if (!window.confirm(`Delete mapped device ${mappedDeviceLabel}?`)) {
+			return;
+		}
+
+		try {
+			setDeletingMappedDeviceId(device.id);
+			const result = await userService.deleteMappedDevice(device.id);
+			const deletedDeviceId = result?.device?.deviceId || mappedDeviceLabel;
+			setMappedDevices((currentDevices) => currentDevices.filter((entry) => entry.id !== device.id));
+			onAddMessage?.({
+				type: 'success',
+				title: 'Mapped device deleted',
+				content: `Deleted mapped device ${deletedDeviceId}.`,
+			});
+		} catch (err) {
+			onAddMessage?.({
+				type: 'danger',
+				title: 'Unable to delete mapped device',
+				content: err instanceof Error ? err.message : 'Unable to delete mapped device right now.',
+			});
+		} finally {
+			setDeletingMappedDeviceId(null);
 		}
 	};
 
@@ -303,6 +400,53 @@ function UpdateProfilePage({ onAddMessage }) {
 								</div>
 
 								<PushNotifications onAddMessage={onAddMessage} renderInline />
+
+								<div className="card border-0 shadow-sm mb-4">
+									<div className="card-header bg-white">
+										<h5 className="mb-0">
+											<i className="bi bi-phone me-2"></i>Mapped Devices
+										</h5>
+									</div>
+									<div className="card-body">
+										<p className="text-muted small mb-3">These devices can receive user-targeted push notifications for your account.</p>
+
+										{isLoadingMappedDevices ? (
+											<div className="text-muted small">Loading mapped devices...</div>
+										) : mappedDevices.length === 0 ? (
+											<div className="text-muted small">No mapped devices found for your account.</div>
+										) : (
+											<div className="list-group list-group-flush">
+												{mappedDevices.map((device) => (
+													<div key={device.id} className="list-group-item px-0">
+														<div className="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+															<div>
+																<div className="fw-semibold mb-1 text-break">{getMappedDeviceTitle(device)}</div>
+																<div className="small text-muted text-break mb-1">User agent: {device.userAgent || 'Not available'}</div>
+																<div className="text-muted small text-break mb-1">{device.endpoint}</div>
+																<div className="small text-muted">Last used: {device.lastUsedAt ? new Date(device.lastUsedAt).toLocaleString() : 'Not available'}</div>
+															</div>
+															<button
+																type="button"
+																className="btn btn-sm btn-outline-danger"
+																onClick={() => handleDeleteMappedDevice(device)}
+																disabled={deletingMappedDeviceId === device.id}
+															>
+																{deletingMappedDeviceId === device.id ? (
+																	<span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+																) : (
+																	<>
+																		<i className="bi bi-trash me-1"></i>
+																		Delete
+																	</>
+																)}
+															</button>
+														</div>
+													</div>
+												))}
+											</div>
+										)}
+									</div>
+								</div>
 
 								<div className="card border-0 shadow-sm mb-4">
 									<div className="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">

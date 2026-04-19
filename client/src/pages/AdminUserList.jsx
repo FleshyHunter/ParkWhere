@@ -15,12 +15,14 @@ const STATUS_META = {
 
 const ROLE_META = {
 	admin: { badgeClass: 'bg-danger', label: 'Admin' },
+	business: { badgeClass: 'bg-warning text-dark', label: 'Business' },
 	user: { badgeClass: 'bg-info text-dark', label: 'User' },
 };
 
 const ROLE_FILTERS = [
 	{ value: '', label: 'All Roles' },
 	{ value: 'admin', label: 'Admin' },
+	{ value: 'business', label: 'Business' },
 	{ value: 'user', label: 'User' },
 ];
 
@@ -46,6 +48,29 @@ function getPaginationWindow(currentPage, totalPages) {
 	return Array.from({ length: endPage - startPage + 1 }, (_, index) => startPage + index);
 }
 
+function getMappedDeviceLabel(device) {
+	const trimmedDeviceId = typeof device?.deviceId === 'string' ? device.deviceId.trim() : '';
+	if (trimmedDeviceId && trimmedDeviceId !== 'undefined' && trimmedDeviceId !== 'null') {
+		return trimmedDeviceId;
+	}
+
+	const trimmedUserAgent = typeof device?.userAgent === 'string' ? device.userAgent.trim() : '';
+	if (trimmedUserAgent && trimmedUserAgent !== 'undefined' && trimmedUserAgent !== 'null') {
+		return trimmedUserAgent;
+	}
+
+	return 'selected device';
+}
+
+function getMappedDeviceTitle(device) {
+	const trimmedDeviceId = typeof device?.deviceId === 'string' ? device.deviceId.trim() : '';
+	if (trimmedDeviceId && trimmedDeviceId !== 'undefined' && trimmedDeviceId !== 'null') {
+		return trimmedDeviceId;
+	}
+
+	return 'Mapped device';
+}
+
 function AdminUserList() {
 	const navigate = useNavigate();
 	const [searchParams, setSearchParams] = useSearchParams();
@@ -64,6 +89,7 @@ function AdminUserList() {
 	const [selectedUser, setSelectedUser] = useState(null);
 	const [selectedUserDevices, setSelectedUserDevices] = useState([]);
 	const [isLoadingUserDevices, setIsLoadingUserDevices] = useState(false);
+	const [deletingDeviceId, setDeletingDeviceId] = useState(null);
 	const [notificationForm, setNotificationForm] = useState({
 		title: '',
 		body: '',
@@ -166,6 +192,7 @@ function AdminUserList() {
 	const handleViewDetails = async (id) => {
 		try {
 			setIsLoadingUserDevices(true);
+			setDeletingDeviceId(null);
 			setNotificationResult(null);
 			setNotificationForm({
 				title: '',
@@ -185,6 +212,41 @@ function AdminUserList() {
 			setSelectedUserDevices([]);
 		} finally {
 			setIsLoadingUserDevices(false);
+		}
+	};
+
+	const handleDeleteMappedDevice = async (device) => {
+		if (!selectedUser?._id || !device?.id || deletingDeviceId) {
+			return;
+		}
+
+		const mappedDeviceLabel = getMappedDeviceLabel(device);
+
+		if (!window.confirm(`Delete mapped device ${mappedDeviceLabel}?`)) {
+			return;
+		}
+
+		try {
+			setDeletingDeviceId(device.id);
+			setNotificationResult(null);
+			const result = await userService.deleteUserDevice(selectedUser._id, device.id);
+			const deletedDeviceId = result?.device?.deviceId || mappedDeviceLabel;
+			setNotificationResult({
+				type: 'success',
+				message: `Deleted mapped device ${deletedDeviceId}.`,
+				summary: null,
+				results: [],
+			});
+			setSelectedUserDevices((currentDevices) => currentDevices.filter((entry) => entry.id !== device.id));
+			setUsers((currentUsers) => currentUsers.map((entry) => (
+				entry._id === selectedUser._id
+					? { ...entry, mappedDevicesCount: Math.max((entry.mappedDevicesCount || 0) - 1, 0) }
+					: entry
+			)));
+		} catch (err) {
+			setError(err.message);
+		} finally {
+			setDeletingDeviceId(null);
 		}
 	};
 
@@ -687,9 +749,29 @@ function AdminUserList() {
 												<div className="list-group list-group-flush">
 													{selectedUserDevices.map((device) => (
 														<div key={device.id} className="list-group-item bg-transparent px-0">
-															<div className="fw-semibold mb-1 text-break">{device.deviceId}</div>
-															<div className="text-muted small text-break mb-1">{device.endpoint}</div>
-															<div className="small text-muted">Last used: {device.lastUsedAt ? new Date(device.lastUsedAt).toLocaleString() : 'Not available'}</div>
+															<div className="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+																<div>
+																	<div className="fw-semibold mb-1 text-break">{getMappedDeviceTitle(device)}</div>
+																	<div className="small text-muted text-break mb-1">User agent: {device.userAgent || 'Not available'}</div>
+																	<div className="text-muted small text-break mb-1">{device.endpoint}</div>
+																	<div className="small text-muted">Last used: {device.lastUsedAt ? new Date(device.lastUsedAt).toLocaleString() : 'Not available'}</div>
+																</div>
+																<button
+																	type="button"
+																	className="btn btn-sm btn-outline-danger"
+																	onClick={() => handleDeleteMappedDevice(device)}
+																	disabled={deletingDeviceId === device.id}
+																>
+																	{deletingDeviceId === device.id ? (
+																		<span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+																	) : (
+																		<>
+																			<i className="bi bi-trash me-1"></i>
+																			Delete
+																		</>
+																	)}
+																</button>
+															</div>
 														</div>
 													))}
 												</div>

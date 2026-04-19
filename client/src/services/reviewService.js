@@ -43,6 +43,9 @@ const reviewService = {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/review?${params.toString()}`,
       method: 'GET',
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
     });
     return result.data;
   },
@@ -124,6 +127,17 @@ const reviewService = {
   adminFlag: async (id) => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/admin/review/${id}/flag`,
+      method: 'PATCH',
+      headers: {
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+    });
+    return result.data;
+  },
+
+  adminUnflag: async (id) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/review/${id}/unflag`,
       method: 'PATCH',
       headers: {
         ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
