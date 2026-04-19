@@ -6,7 +6,7 @@ import ReviewForm from '../components/ReviewForm';
 import reviewService from '../services/reviewService';
 import { getDynamicReviewBoxStyle, getReviewImageUrl } from '../components/ReviewDisplay';
 
-const DEFAULT_LIMIT = 10;
+const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 200;
 
 const REVIEW_SOURCE_META = {
