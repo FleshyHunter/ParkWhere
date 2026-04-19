@@ -86,11 +86,66 @@ function NavbarDropdown({ label, menuKey, items, actionItems = [], openMenuKey, 
 	);
 }
 
+function MobileNavbarSection({ heading, sectionId, items, actionItems = [], onNavigate }) {
+	if (items.length === 0 && actionItems.length === 0) {
+		return null;
+	}
+
+	return (
+		<div className="accordion-item border-0 border-bottom rounded-0">
+			<h2 className="accordion-header" id={`${sectionId}-heading`}>
+				<button
+					className="accordion-button collapsed px-0"
+					type="button"
+					data-bs-toggle="collapse"
+					data-bs-target={`#${sectionId}-collapse`}
+					aria-expanded="false"
+					aria-controls={`${sectionId}-collapse`}
+				>
+					{heading}
+				</button>
+			</h2>
+			<div
+				id={`${sectionId}-collapse`}
+				className="accordion-collapse collapse"
+				aria-labelledby={`${sectionId}-heading`}
+			>
+				<div className="accordion-body px-0 pb-2 pt-1">
+					<div className="nav flex-column gap-1">
+						{items.map((item) => (
+							<NavLink
+								key={item.to}
+								className="nav-link px-0"
+								to={item.to}
+								onClick={onNavigate}
+							>
+								{item.label}
+							</NavLink>
+						))}
+						{actionItems.map((item) => (
+							<button
+								key={item.key}
+								type="button"
+								className="btn btn-link nav-link px-0 text-start"
+								onClick={item.onClick}
+								disabled={item.disabled}
+							>
+								{item.label}
+							</button>
+						))}
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
+
 function Navbar({ onAddMessage }) {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const loginButtonRef = useRef(null);
 	const loginModalRef = useRef(null);
+	const mobileMenuRef = useRef(null);
 	const carparkMenuRef = useRef(null);
 	const accountMenuRef = useRef(null);
 	const adminMenuRef = useRef(null);
@@ -212,6 +267,16 @@ function Navbar({ onAddMessage }) {
 		modal.show();
 	};
 
+	const closeMobileMenu = () => {
+		const element = mobileMenuRef.current;
+		if (!element) {
+			return;
+		}
+
+		const offcanvas = bootstrap.Offcanvas.getInstance(element);
+		offcanvas?.hide();
+	};
+
 	const getNavClassName = ({ isActive }) => `nav-link px-2${isActive ? ' link-dark' : ''}`;
 
 	const handleChange = (event) => {
@@ -244,6 +309,16 @@ function Navbar({ onAddMessage }) {
 		}
 
 		navigate('/createuser');
+	};
+
+	const handleMobileLoginClick = () => {
+		closeMobileMenu();
+		openLoginModal();
+	};
+
+	const handleMobileLogout = () => {
+		closeMobileMenu();
+		handleLogout();
 	};
 
 	const handleSubmit = async (event) => {
@@ -317,9 +392,101 @@ function Navbar({ onAddMessage }) {
 		}]
 		: [];
 
+	const mobileAccountActionItems = isAuthenticated
+		? [{
+			key: 'logout',
+			label: isLoggingOut ? 'Logging out...' : 'Logout',
+			onClick: handleMobileLogout,
+			disabled: isLoggingOut,
+		}]
+		: [];
+
 	return (
 		<>
-			<nav className="navbar navbar-expand-lg py-4">
+			<nav className="navbar py-3 d-lg-none">
+				<div className="container-fluid px-0">
+					<NavLink className="navbar-brand fw-bold d-inline-flex align-items-center gap-2" to="/">
+						<img src={parkWhereLogo} alt="ParkWhere logo" width="34" height="34" className="rounded" />
+						<span>ParkWhere</span>
+					</NavLink>
+					<button
+						className="navbar-toggler border-0 shadow-none px-0"
+						type="button"
+						data-bs-toggle="offcanvas"
+						data-bs-target="#mobileNavbar"
+						aria-controls="mobileNavbar"
+						aria-label="Open navigation"
+					>
+						<span className="navbar-toggler-icon"></span>
+					</button>
+				</div>
+			</nav>
+
+			<div className="offcanvas offcanvas-end d-lg-none" tabIndex="-1" id="mobileNavbar" aria-labelledby="mobileNavbarLabel" ref={mobileMenuRef}>
+				<div className="offcanvas-header border-bottom">
+					<div className="d-flex align-items-center gap-2">
+						<img src={parkWhereLogo} alt="ParkWhere logo" width="34" height="34" className="rounded" />
+						<h5 className="offcanvas-title mb-0" id="mobileNavbarLabel">ParkWhere</h5>
+					</div>
+					<button type="button" className="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+				</div>
+				<div className="offcanvas-body d-flex flex-column">
+					<div className="nav flex-column gap-2 pb-3 border-bottom">
+						<NavLink className="nav-link px-0" to="/" onClick={closeMobileMenu}>Home</NavLink>
+						{!isAuthenticated && (
+							<>
+								<button type="button" className="btn btn-link nav-link px-0 text-start" onClick={handleMobileLoginClick}>Login</button>
+								<NavLink className="nav-link px-0" to="/business/login" onClick={closeMobileMenu}>Business Login</NavLink>
+							</>
+						)}
+						{isAuthenticated && isBusiness && (
+							<NavLink className="nav-link px-0" to="/business/dashboard" onClick={closeMobileMenu}>Business Ads</NavLink>
+						)}
+					</div>
+
+					<div className="accordion accordion-flush" id="mobileNavbarSections">
+						<MobileNavbarSection
+							heading="Carparks"
+							sectionId="mobile-carparks"
+							items={CARPARK_MENU_ITEMS}
+							onNavigate={closeMobileMenu}
+						/>
+						<MobileNavbarSection
+							heading="Explore"
+							sectionId="mobile-explore"
+							items={API_MENU_ITEMS}
+							onNavigate={closeMobileMenu}
+						/>
+						{!isAuthenticated && (
+							<MobileNavbarSection
+								heading="Account"
+								sectionId="mobile-account-public"
+								items={PUBLIC_ACCOUNT_MENU_ITEMS}
+								onNavigate={closeMobileMenu}
+							/>
+						)}
+						{isAuthenticated && (
+							<MobileNavbarSection
+								heading="Account"
+								sectionId="mobile-account-authenticated"
+								items={AUTHENTICATED_ACCOUNT_MENU_ITEMS}
+								actionItems={mobileAccountActionItems}
+								onNavigate={closeMobileMenu}
+							/>
+						)}
+						{isAuthenticated && isAdmin && (
+							<MobileNavbarSection
+								heading="Admin"
+								sectionId="mobile-admin"
+								items={ADMIN_MENU_ITEMS}
+								onNavigate={closeMobileMenu}
+							/>
+						)}
+					</div>
+				</div>
+			</div>
+
+			<nav className="navbar navbar-expand-lg py-4 d-none d-lg-flex">
 				<NavLink className="navbar-brand fw-bold d-inline-flex align-items-center gap-2" to="/">
 					<img src={parkWhereLogo} alt="ParkWhere logo" width="34" height="34" className="rounded" />
 					<span>ParkWhere</span>
