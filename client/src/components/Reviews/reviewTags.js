@@ -7,8 +7,10 @@ export const REVIEW_TAGS = [
   'Clean',
   'Spacious',
   'Affordable',
+  'Expensive',
   'Killer Kerbs',
   'Narrow Entrance',
+  'Steep Ramp',
 ];
 
 export const MAX_TAGS_PER_REVIEW = 5;

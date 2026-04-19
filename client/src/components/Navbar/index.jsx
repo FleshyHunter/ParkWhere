@@ -30,6 +30,7 @@ const AUTHENTICATED_ACCOUNT_MENU_ITEMS = [
 const ADMIN_MENU_ITEMS = [
 	{ to: '/admin/users', label: 'User Management' },
 	{ to: '/admin/reviews', label: 'Review Moderation' },
+	{ to: '/admin/carparks', label: 'Carpark Management' },
 ];
 
 function readAuthenticatedState() {

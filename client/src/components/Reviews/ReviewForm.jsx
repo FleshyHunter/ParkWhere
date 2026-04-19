@@ -20,6 +20,7 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [hoverRating, setHoverRating] = useState(0);
   const hasAuthSession = authTokenStore.hasAuthSession();
 
   const isEditMode = Boolean(editingReview && editingReview._id);
@@ -132,18 +133,37 @@ function ReviewForm({ carparkId, carparkSource, carparkName, editingReview, onSa
         )}
 
         <div className="mb-3">
-          <label className="form-label">Rating</label>
-          <select
-            name="rating"
-            className="form-select"
-            value={formData.rating}
-            onChange={handleChange}
-            disabled={loading || !hasAuthSession}
-          >
-            {[5, 4, 3, 2, 1].map((n) => (
-              <option key={n} value={n}>{n} - {'\u2605'.repeat(n)}{'\u2606'.repeat(5 - n)}</option>
-            ))}
-          </select>
+          <label className="form-label d-block">Rating</label>
+          <div className="d-flex align-items-center gap-1" role="radiogroup" aria-label="Rating">
+            {[1, 2, 3, 4, 5].map((n) => {
+              const displayRating = hoverRating || formData.rating;
+              const filled = n <= displayRating;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  className="btn btn-link p-0 border-0"
+                  style={{ lineHeight: 1, textDecoration: 'none' }}
+                  onClick={() => setFormData((prev) => ({ ...prev, rating: n }))}
+                  onMouseEnter={() => setHoverRating(n)}
+                  onMouseLeave={() => setHoverRating(0)}
+                  onFocus={() => setHoverRating(n)}
+                  onBlur={() => setHoverRating(0)}
+                  disabled={loading || !hasAuthSession}
+                  aria-label={`${n} star${n > 1 ? 's' : ''}`}
+                  aria-pressed={formData.rating === n}
+                >
+                  <i
+                    className={`bi ${filled ? 'bi-star-fill text-warning' : 'bi-star text-muted'}`}
+                    style={{ fontSize: '1.75rem' }}
+                  />
+                </button>
+              );
+            })}
+            <span className="ms-2 text-muted small">
+              {hoverRating || formData.rating} / 5
+            </span>
+          </div>
         </div>
 
         <div className="mb-3">

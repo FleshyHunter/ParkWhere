@@ -7,6 +7,7 @@ import ReviewList from '../components/Reviews/ReviewList';
 import ReviewForm from '../components/Reviews/ReviewForm';
 import authTokenStore from '../services/authTokenStore';
 import { getAvailabilityTier, getCarAvailability } from '../utils/availability';
+import { computeCommunityInsights } from '../utils/communityInsights';
 
 function formatLastUpdated(value) {
   if (!value) {
@@ -776,11 +777,26 @@ function normalizeLtaRates(records) {
   return mergeDuplicateRateRows(rows);
 }
 
+// Admin-created carparks store their rates as structured rows already — no
+// string parsing needed. Just map them straight into the table row shape.
+function normalizeCustomRates(rateRows) {
+  if (!Array.isArray(rateRows) || rateRows.length === 0) return [];
+  return rateRows
+    .filter((r) => r && (r.period || r.time || r.rate))
+    .sort((a, b) => (Number(a?.orderIndex) || 0) - (Number(b?.orderIndex) || 0))
+    .map((r) => ({
+      period: String(r.period || '').trim() || 'All days',
+      time: String(r.time || '').trim() || 'All day',
+      rate: String(r.rate || '').trim(),
+    }));
+}
+
 function normalizeRates(item, rates) {
   const source = String(item?.source || '').toUpperCase();
   if (source === 'HDB') return normalizeHdbRates(item);
   if (source === 'URA') return normalizeUraRates(rates?.uraRawRates);
   if (source === 'LTA') return normalizeLtaRates(rates?.ltaRawRates);
+  if (source === 'CUSTOM') return normalizeCustomRates(rates?.customRateRows);
   return [];
 }
 
@@ -815,6 +831,25 @@ function getFacilityRows(item, rates) {
     pushIf('Parking System', parkingSystem);
   } else if (source === 'LTA') {
     pushIf('Location Area', item?.area);
+  } else if (source === 'CUSTOM') {
+    // The admin chose which real source's fields to display via the
+    // `carparkStructure` picker on the form. Mirror that branching here so
+    // CUSTOM carparks render exactly like the source they modelled after.
+    const structure = String(item?.carparkStructure || '').toUpperCase();
+    if (structure === 'HDB') {
+      pushIf('Carpark Type', attrs.carParkType);
+      pushIf('Parking System', attrs.parkingSystem);
+      pushIf('Visitor Parking', attrs.shortTermParking);
+      pushIf('Night Parking', attrs.nightParking);
+      pushIf('Free Parking', attrs.freeParking);
+      if (Number.isFinite(Number(attrs.gantryHeight)) && Number(attrs.gantryHeight) > 0) {
+        rows.push({ label: 'Gantry Height', value: `${Number(attrs.gantryHeight).toFixed(1)} m` });
+      }
+    } else if (structure === 'URA') {
+      pushIf('Parking System', attrs.parkingSystem);
+    } else if (structure === 'LTA') {
+      pushIf('Location Area', item?.area);
+    }
   }
 
   return rows;
@@ -841,16 +876,6 @@ const ACCOUNT_STATUS_META = {
   },
 };
 
-// TODO: replace with real community tag aggregation from review data.
-const PLACEHOLDER_COMMUNITY_TAGS = [
-  'Narrow Lots',
-  'Killer Kerbs',
-  'Steep Ramp',
-  'EV Charging',
-  'Sheltered',
-  'Clean Toilets',
-];
-
 function CarparkDetailsPage() {
   const { source = '', code = '' } = useParams();
   const location = useLocation();
@@ -861,12 +886,15 @@ function CarparkDetailsPage() {
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
   const [item, setItem] = useState(null);
-  const [rates, setRates] = useState({ ltaRawRates: [], uraRawRates: [] });
+  const [rates, setRates] = useState({ ltaRawRates: [], uraRawRates: [], customRateRows: [] });
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewsError, setReviewsError] = useState('');
   const [reviewsData, setReviewsData] = useState(null);
   const [editingReview, setEditingReview] = useState(null);
-  const [showReviewForm, setShowReviewForm] = useState(false);
+  // Review form visibility is managed by the Bootstrap modal instance rather
+  // than a React state flag, so there's no explicit `showReviewForm` here.
+  // `editingReview` still exists to tell the form whether it's a create or
+  // an edit.
   const [loginPrompt, setLoginPrompt] = useState(false);
   const [authUserProfile, setAuthUserProfile] = useState(null);
   const [isSendingVerification, setIsSendingVerification] = useState(false);
@@ -894,6 +922,7 @@ function CarparkDetailsPage() {
         setRates({
           ltaRawRates: Array.isArray(response?.rates?.ltaRawRates) ? response.rates.ltaRawRates : [],
           uraRawRates: Array.isArray(response?.rates?.uraRawRates) ? response.rates.uraRawRates : [],
+          customRateRows: Array.isArray(response?.rates?.customRateRows) ? response.rates.customRateRows : [],
         });
 
         if (!matchedItem) {
@@ -938,13 +967,38 @@ function CarparkDetailsPage() {
 
   useEffect(() => {
     setEditingReview(null);
-    setShowReviewForm(false);
+    closeReviewFormModal();
     loadReviews();
   }, [loadReviews]);
 
+  const openReviewFormModal = () => {
+    const modalEl = document.getElementById('ReviewFormModal');
+    if (modalEl) {
+      bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+  };
+
+  const closeReviewFormModal = () => {
+    const modalEl = document.getElementById('ReviewFormModal');
+    if (modalEl) {
+      const instance = bootstrap.Modal.getInstance(modalEl);
+      if (instance) instance.hide();
+    }
+  };
+
+  // Reset editing state when the modal is dismissed via backdrop / X so the
+  // next "Add Your Review" click starts from a clean form.
+  useEffect(() => {
+    const modalEl = document.getElementById('ReviewFormModal');
+    if (!modalEl) return undefined;
+    const handleHidden = () => setEditingReview(null);
+    modalEl.addEventListener('hidden.bs.modal', handleHidden);
+    return () => modalEl.removeEventListener('hidden.bs.modal', handleHidden);
+  }, []);
+
   const handleReviewSaved = async () => {
     setEditingReview(null);
-    setShowReviewForm(false);
+    closeReviewFormModal();
     await loadReviews();
   };
 
@@ -1110,6 +1164,14 @@ function CarparkDetailsPage() {
     [item, rates],
   );
 
+  const { communityInsights, insightsReviewCount } = useMemo(() => {
+    const { insights, totalReviews } = computeCommunityInsights(
+      reviewsData?.appReviews || [],
+      reviewsData?.googleReviews || [],
+    );
+    return { communityInsights: insights.slice(0, 8), insightsReviewCount: totalReviews };
+  }, [reviewsData?.appReviews, reviewsData?.googleReviews]);
+
   // Build the "Map View" URL — passes lat/lng directly so FindCarpark can
   // skip Nominatim and center on the exact carpark location.
   const mapViewUrl = useMemo(() => {
@@ -1195,6 +1257,28 @@ function CarparkDetailsPage() {
                 />
                 <span>{availabilityLabel}</span>
               </div>
+              {/* For CUSTOM carparks (admins enter capacities manually) we also
+                  surface motorcycle and heavy vehicle totals — they're
+                  meaningful data points that would otherwise be hidden. */}
+              {String(item?.source).toUpperCase() === 'CUSTOM' && (
+                <>
+                  {Number(item?.totalCarLots) > 0 && (
+                    <div className="text-muted small mt-2">
+                      Total car lots: {item.totalCarLots}
+                    </div>
+                  )}
+                  {Number(item?.totalMotorcycleLots) > 0 && (
+                    <div className="text-muted small">
+                      Total motorcycle lots: {item.totalMotorcycleLots}
+                    </div>
+                  )}
+                  {Number(item?.totalHeavyCarLots) > 0 && (
+                    <div className="text-muted small">
+                      Total heavy vehicle lots: {item.totalHeavyCarLots}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
 
@@ -1250,18 +1334,39 @@ function CarparkDetailsPage() {
           {/* Community Insights */}
           <div className="card shadow-sm border-0 mb-3">
             <div className="card-body">
-              <h2 className="h6 fw-bold mb-3">Community Insights</h2>
-              <div className="d-flex flex-wrap gap-2">
-                {PLACEHOLDER_COMMUNITY_TAGS.map((tag) => (
-                  <span
-                    key={tag}
-                    className="badge rounded-pill text-bg-light border text-secondary"
-                    style={{ fontWeight: 500 }}
-                  >
-                    {tag}
+              <div className="d-flex justify-content-between align-items-baseline mb-2">
+                <h2 className="h6 fw-bold mb-0">Community Insights</h2>
+                {insightsReviewCount > 0 && (
+                  <span className="text-muted small">
+                    Based on {insightsReviewCount} review{insightsReviewCount === 1 ? '' : 's'}
                   </span>
-                ))}
+                )}
               </div>
+              {communityInsights.length === 0 ? (
+                <p className="text-muted small mb-0">
+                  No insights yet — tags will appear once reviewers mention common themes.
+                </p>
+              ) : (
+                <div className="d-flex flex-wrap gap-2">
+                  {communityInsights.map(({ tag, count }, idx) => {
+                    const isTop = idx < 3;
+                    const pillClass = isTop
+                      ? 'badge rounded-pill text-bg-primary'
+                      : 'badge rounded-pill text-bg-light border text-secondary';
+                    const countClass = isTop ? 'text-white-50 ms-1' : 'text-muted ms-1';
+                    return (
+                      <span
+                        key={tag}
+                        className={pillClass}
+                        style={{ fontWeight: 500 }}
+                        title={`Mentioned in ${count} review${count === 1 ? '' : 's'}`}
+                      >
+                        {tag}<span className={countClass}>· {count}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1277,11 +1382,11 @@ function CarparkDetailsPage() {
                     const canWrite = await ensureCanWriteReview();
                     if (!canWrite) return;
                     setEditingReview(null);
-                    setShowReviewForm((prev) => !prev);
+                    openReviewFormModal();
                   }}
                 >
                   <i className="bi bi-plus-circle me-1"></i>
-                  {canWriteReviews && showReviewForm ? 'Close Form' : 'Add Your Review'}
+                  Add Your Review
                 </button>
               </div>
 
@@ -1310,20 +1415,6 @@ function CarparkDetailsPage() {
                 </div>
               )}
 
-              {canWriteReviews && showReviewForm && (
-                <ReviewForm
-                  carparkId={item.code}
-                  carparkSource={toReviewSource(item.source)}
-                  carparkName={item.title || item.code}
-                  editingReview={editingReview}
-                  onSaved={handleReviewSaved}
-                  onCancel={() => {
-                    setEditingReview(null);
-                    setShowReviewForm(false);
-                  }}
-                />
-              )}
-
               {reviewsLoading ? (
                 <div className="text-center py-4">
                   <div className="spinner-border text-primary" role="status">
@@ -1345,14 +1436,14 @@ function CarparkDetailsPage() {
                       const canWrite = await ensureCanWriteReview();
                       if (!canWrite) return;
                       setEditingReview(review);
-                      setShowReviewForm(true);
+                      openReviewFormModal();
                     }}
                     onDelete={handleReviewDelete}
                     onAddReview={async () => {
                       const canWrite = await ensureCanWriteReview();
                       if (!canWrite) return;
                       setEditingReview(null);
-                      setShowReviewForm(true);
+                      openReviewFormModal();
                     }}
                   />
                 </div>
@@ -1419,6 +1510,38 @@ function CarparkDetailsPage() {
           </div>
         </div>
       </div>
+
+      {item && canWriteReviews && (
+        <div
+          className="modal fade"
+          id="ReviewFormModal"
+          tabIndex="-1"
+          aria-labelledby="ReviewFormModalLabel"
+          aria-hidden="true"
+        >
+          <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title" id="ReviewFormModalLabel">
+                  <i className="bi bi-pencil-square me-2" />
+                  {editingReview ? 'Edit your review' : 'Write a review'}
+                </h5>
+                <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close" />
+              </div>
+              <div className="modal-body">
+                <ReviewForm
+                  carparkId={item.code}
+                  carparkSource={toReviewSource(item.source)}
+                  carparkName={item.title || item.code}
+                  editingReview={editingReview}
+                  onSaved={handleReviewSaved}
+                  onCancel={closeReviewFormModal}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="modal fade" id="DeleteReviewModal" tabIndex="-1" aria-labelledby="DeleteReviewModalLabel" aria-hidden="true">
         <div className="modal-dialog modal-dialog-centered">

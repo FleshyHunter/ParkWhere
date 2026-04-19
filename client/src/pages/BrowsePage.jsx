@@ -40,13 +40,6 @@ const COLUMN_HEADER_STYLE = {
   boxShadow: STICKY_BORDER_SHADOW,
 };
 
-// Placeholder — real community tags will come from the review aggregation API.
-// For now every carpark is treated as having a single "Popular" tag so the
-// filter UI is functional end-to-end.
-function getCommunityTags() {
-  return ['Popular'];
-}
-
 function matchesAvailabilityFilter(item, value) {
   if (value === 'ALL') return true;
   return getAvailabilityTier(item).tier === value;
@@ -96,7 +89,6 @@ function readFiltersFromSearch(searchParams) {
     query: searchParams.get('q') || '',
     distanceFilter: searchParams.get('distance') || 'ALL',
     availabilityFilter: searchParams.get('availability') || 'ALL',
-    tagFilter: searchParams.get('tag') || 'ALL',
     sortBy: searchParams.get('sortBy') || 'title',
     sortDir: searchParams.get('sortDir') === 'desc' ? 'desc' : 'asc',
   };
@@ -112,7 +104,6 @@ function BrowsePage() {
   const [query, setQuery] = useState(initial.query);
   const [distanceFilter, setDistanceFilter] = useState(initial.distanceFilter);
   const [availabilityFilter, setAvailabilityFilter] = useState(initial.availabilityFilter);
-  const [tagFilter, setTagFilter] = useState(initial.tagFilter);
   const [sortBy, setSortBy] = useState(initial.sortBy);
   const [sortDir, setSortDir] = useState(initial.sortDir);
 
@@ -181,7 +172,6 @@ function BrowsePage() {
     if (query.trim()) next.set('q', query.trim());
     if (distanceFilter !== 'ALL') next.set('distance', distanceFilter);
     if (availabilityFilter !== 'ALL') next.set('availability', availabilityFilter);
-    if (tagFilter !== 'ALL') next.set('tag', tagFilter);
     if (sortBy !== 'title') next.set('sortBy', sortBy);
     if (sortDir !== 'asc') next.set('sortDir', sortDir);
 
@@ -190,18 +180,17 @@ function BrowsePage() {
     if (nextStr !== currentStr) {
       setSearchParams(next, { replace: true });
     }
-  }, [tab, query, distanceFilter, availabilityFilter, tagFilter, sortBy, sortDir, searchParams, setSearchParams]);
+  }, [tab, query, distanceFilter, availabilityFilter, sortBy, sortDir, searchParams, setSearchParams]);
 
   const normalizedQuery = query.trim().toLowerCase();
 
   const filteredItems = useMemo(() => {
     return data.items.filter((item) => {
       if (!matchesAvailabilityFilter(item, availabilityFilter)) return false;
-      if (tagFilter !== 'ALL' && !getCommunityTags(item).includes(tagFilter)) return false;
       if (!matchesSearchQuery(item, normalizedQuery)) return false;
       return true;
     });
-  }, [data.items, availabilityFilter, tagFilter, normalizedQuery]);
+  }, [data.items, availabilityFilter, normalizedQuery]);
 
 
   const handleLocateMe = () => {
@@ -228,13 +217,11 @@ function BrowsePage() {
     setQuery('');
     setDistanceFilter('ALL');
     setAvailabilityFilter('ALL');
-    setTagFilter('ALL');
   };
 
   const activeFilterCount = [
     distanceFilter !== 'ALL',
     availabilityFilter !== 'ALL',
-    tagFilter !== 'ALL',
   ].filter(Boolean).length;
 
   return (
@@ -347,8 +334,6 @@ function BrowsePage() {
         setDistanceFilter={setDistanceFilter}
         availabilityFilter={availabilityFilter}
         setAvailabilityFilter={setAvailabilityFilter}
-        tagFilter={tagFilter}
-        setTagFilter={setTagFilter}
         onReset={resetFilters}
       />
 
@@ -441,9 +426,6 @@ function NearbyCard({ item }) {
   const dotClass = `bg-${color}`;
   const availabilityLabel = typeof lots === 'number' ? `${label} - ${lots}` : label;
 
-  // TODO: replace with real community tags from the review aggregation API when ready.
-  const communityTags = ['Popular'];
-
   return (
     <div className="card h-100 shadow-sm">
       <div className="card-body d-flex flex-column">
@@ -470,20 +452,6 @@ function NearbyCard({ item }) {
             aria-hidden="true"
           />
           <span className="small">{availabilityLabel}</span>
-        </div>
-
-        <div
-          className="d-flex flex-wrap gap-1 mb-3"
-          style={{ minHeight: '1.6em' }}
-        >
-          {communityTags.map((tag) => (
-            <span
-              key={tag}
-              className="badge rounded-pill text-bg-light border text-primary"
-            >
-              {tag}
-            </span>
-          ))}
         </div>
 
         <div className="mt-auto">
@@ -648,7 +616,7 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
     if (letterSectionsInBody && letter !== lastLetter) {
       renderedRows.push(
         <tr key={`letter-${letter}-${idx}`} className="table-light">
-          <td colSpan={4} className="fw-bold py-1" data-letter-anchor={letter}>
+          <td colSpan={3} className="fw-bold py-1" data-letter-anchor={letter}>
             {letter}
           </td>
         </tr>,
@@ -668,10 +636,6 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
           <span className={`badge ${carAvailabilityBadgeClass(item)}`}>
             {formatCarLotsCompact(item)}
           </span>
-        </td>
-        <td>
-          {/* TODO: replace with top community tag from review aggregation API when ready. */}
-          <span className="badge rounded-pill text-bg-light border text-primary">Popular</span>
         </td>
         <td className="text-end text-muted">
           <i className="bi bi-chevron-right" />
@@ -699,8 +663,8 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
   // Column widths: wider on desktop, compact on mobile so the table fits
   // narrow screens without horizontal scrolling.
   const colWidths = isDesktop
-    ? { availability: 240, tags: 160, chevron: 48 }
-    : { availability: 72, tags: 88, chevron: 32 };
+    ? { availability: 240, chevron: 48 }
+    : { availability: 72, chevron: 32 };
 
   // On mobile, the vertical rail floats on the viewport's right edge. Add
   // right padding inside the scroll area so table content doesn't run under
@@ -749,14 +713,12 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
           <colgroup>
             <col />
             <col style={{ width: `${colWidths.availability}px` }} />
-            <col style={{ width: `${colWidths.tags}px` }} />
             <col style={{ width: `${colWidths.chevron}px` }} />
           </colgroup>
           <thead className="table-light">
             <tr>
               <th style={COLUMN_HEADER_STYLE}>{renderSortHeader('Carpark', 'title')}</th>
               <th style={COLUMN_HEADER_STYLE}>{renderSortHeader('Availability', 'availability')}</th>
-              <th style={COLUMN_HEADER_STYLE}>Tags</th>
               <th style={COLUMN_HEADER_STYLE} />
             </tr>
           </thead>
@@ -812,8 +774,6 @@ function FilterOffcanvas({
   setDistanceFilter,
   availabilityFilter,
   setAvailabilityFilter,
-  tagFilter,
-  setTagFilter,
   onReset,
 }) {
   return (
@@ -855,19 +815,6 @@ function FilterOffcanvas({
               <option value="limited">Limited Lots (11–29)</option>
               <option value="many">Many Lots (30+)</option>
             </select>
-          </div>
-
-          <div className="mb-4">
-            <label className="form-label">Community tags</label>
-            <select
-              className="form-select"
-              value={tagFilter}
-              onChange={(e) => setTagFilter(e.target.value)}
-            >
-              <option value="ALL">Any</option>
-              <option value="Popular">Popular</option>
-            </select>
-            <div className="form-text">More tags coming once reviews are integrated.</div>
           </div>
 
           <div className="d-flex gap-2">

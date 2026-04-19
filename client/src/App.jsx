@@ -20,6 +20,8 @@ import UpdateProfilePage from './pages/UpdateProfilePage';
 import AdminUserForm from './pages/AdminUserForm';
 import AdminUserList from './pages/AdminUserList';
 import AdminReviewList from './pages/AdminReviewList';
+import AdminCarparkList from './pages/AdminCarparkList';
+import AdminCarparkForm from './pages/AdminCarparkForm';
 import AuthAPIsList from './pages/AuthAPIsList';
 import ChangeEmailRouteHandler from './routeHandlers/ChangeEmailRouteHandler';
 import VerifyEmailRouteHandler from './routeHandlers/VerifyEmailRouteHandler';
@@ -224,6 +226,9 @@ function App() {
 						<Route path="/admin/users/create" element={<AdminRoute onAddMessage={addMessage}><CreateUserAdminPage onAddMessage={addMessage} /></AdminRoute>} />
 						<Route path="/admin/users/edit/:id" element={<AdminRoute onAddMessage={addMessage}><EditUserPage onAddMessage={addMessage} /></AdminRoute>} />
 						<Route path="/admin/reviews" element={<AdminRoute onAddMessage={addMessage}><AdminReviewList /></AdminRoute>} />
+						<Route path="/admin/carparks" element={<AdminRoute onAddMessage={addMessage}><AdminCarparkList /></AdminRoute>} />
+						<Route path="/admin/carparks/create" element={<AdminRoute onAddMessage={addMessage}><AdminCarparkForm /></AdminRoute>} />
+						<Route path="/admin/carparks/edit/:id" element={<AdminRoute onAddMessage={addMessage}><AdminCarparkForm /></AdminRoute>} />
 						<Route path="*" element={<HomePage />} />
 					</Routes>
 				</main>

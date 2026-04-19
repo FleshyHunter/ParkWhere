@@ -6,9 +6,11 @@ const URAParkingPlace = require("../models/uraParkingPlace.models");
 const GenericCarpark = require("../models/genericcarpark.models");
 const LTACarparkRate = require("../models/ltaCarparkRate.models");
 const URACarparkRate = require("../models/uraCarparkRate.models");
+const CustomCarpark = require("../models/customCarpark.models");
+const CustomCarparkRate = require("../models/customCarparkRate.models");
 const { syncLTACarparkData, syncGenericCarparkData } = require("../models/createInitialData");
 
-const VALID_CARPARK_SOURCES = new Set(['HDB', 'URA', 'LTA']);
+const VALID_CARPARK_SOURCES = new Set(['HDB', 'URA', 'LTA', 'CUSTOM']);
 const HDB_SPECIAL_PARKING_RATE = '$1.20 per half-hour\n\n(7:00am to 5:00pm, Monday to Saturday)\n\n$0.60 per half-hour\n\n(Other hours)';
 const HDB_STANDARD_PARKING_RATE = '$0.60 per half-hour';
 
@@ -36,6 +38,18 @@ function normalizeComparableText(value) {
 function normalizeLotType(value) {
     const normalized = normalizeAgency(value);
     return ['C', 'Y', 'H'].includes(normalized) ? normalized : null;
+}
+
+const LTA_AREA_NAME_OVERRIDES = {
+    'HARBFRONT': 'Harbourfront',
+};
+
+function normalizeAreaName(value) {
+    if (value == null) return value;
+    const str = String(value).trim();
+    if (!str) return str;
+    const override = LTA_AREA_NAME_OVERRIDES[str.toUpperCase()];
+    return override || str;
 }
 
 function toNumberOrNull(value) {
@@ -80,7 +94,7 @@ function buildAvailabilityMap(items, agency) {
             }
         };
 
-        if (!existing.area && item?.Area) existing.area = item.Area;
+        if (!existing.area && item?.Area) existing.area = normalizeAreaName(item.Area);
         if (!existing.development && item?.Development) existing.development = item.Development;
         if (existing.latitude == null) existing.latitude = toNumberOrNull(item?.Latitude);
         if (existing.longitude == null) existing.longitude = toNumberOrNull(item?.Longitude);
@@ -205,13 +219,14 @@ function buildListingFromGenericCarpark(genericCarpark = {}, availabilityMaps = 
         const live = availabilityMaps.lta?.get(code) || null;
         const lotMetrics = extractLotMetrics(live);
 
+        const normalizedLtaArea = normalizeAreaName(ltaItem?.Area);
         return {
             source: 'LTA',
             code,
-            title: ltaItem?.Development || ltaItem?.Area || code,
-            subtitle: ltaItem?.Area || null,
+            title: ltaItem?.Development || normalizedLtaArea || code,
+            subtitle: normalizedLtaArea || null,
             address: null,
-            area: ltaItem?.Area || live?.area || null,
+            area: normalizedLtaArea || live?.area || null,
             availableLots: lotMetrics.availableCarLots,
             totalLots: lotMetrics.totalCarLots,
             liveDataAvailable: Boolean(live),
@@ -229,7 +244,49 @@ function buildListingFromGenericCarpark(genericCarpark = {}, availabilityMaps = 
     return null;
 }
 
-function buildCombinedCarparkListing({ genericItems, ltaItems, lastUpdated, hdbSpecialRateCodes }) {
+function buildListingFromCustomCarpark(customItem = {}) {
+    const code = normalizeCarparkCode(customItem?.code);
+    return {
+        source: 'CUSTOM',
+        // Which real source's display shape this custom carpark mimics —
+        // drives the details page's facility-field rendering.
+        carparkStructure: customItem?.carparkStructure || null,
+        code,
+        title: customItem?.name || customItem?.address || code,
+        subtitle: customItem?.carParkType || null,
+        address: customItem?.address || null,
+        area: customItem?.area || null,
+        availableLots: customItem?.availableCarLots ?? null,
+        totalLots: customItem?.totalCarLots ?? null,
+        availableCarLots: customItem?.availableCarLots ?? null,
+        totalCarLots: customItem?.totalCarLots ?? null,
+        availableMotorcycleLots: customItem?.availableMotorcycleLots ?? null,
+        totalMotorcycleLots: customItem?.totalMotorcycleLots ?? null,
+        availableHeavyCarLots: customItem?.availableHeavyCarLots ?? null,
+        totalHeavyCarLots: customItem?.totalHeavyCarLots ?? null,
+        liveDataAvailable: false,
+        availabilityStatus: customItem?.availableCarLots != null ? 'static_only' : 'none',
+        lotAvailabilityStatus: {
+            car: customItem?.availableCarLots != null ? 'static_only' : 'none',
+            motorcycle: customItem?.availableMotorcycleLots != null ? 'static_only' : 'none',
+            heavy: customItem?.availableHeavyCarLots != null ? 'static_only' : 'none'
+        },
+        latitude: customItem?.latitude ?? null,
+        longitude: customItem?.longitude ?? null,
+        genericCarparkId: '',
+        customCarparkId: String(customItem?._id || ''),
+        attributes: {
+            carParkType: customItem?.carParkType || null,
+            parkingSystem: customItem?.parkingSystem || null,
+            shortTermParking: customItem?.shortTermParking || null,
+            nightParking: customItem?.nightParking || null,
+            freeParking: customItem?.freeParking || null,
+            gantryHeight: customItem?.gantryHeight ?? null
+        }
+    };
+}
+
+function buildCombinedCarparkListing({ genericItems, ltaItems, lastUpdated, hdbSpecialRateCodes, customItems = [] }) {
     const availabilityMaps = {
         hdb: buildAvailabilityMap(ltaItems, 'HDB'),
         ura: buildAvailabilityMap(ltaItems, 'URA'),
@@ -240,11 +297,16 @@ function buildCombinedCarparkListing({ genericItems, ltaItems, lastUpdated, hdbS
         .map((item) => buildListingFromGenericCarpark(item, availabilityMaps, { hdbSpecialRateCodes }))
         .filter(Boolean);
 
+    customItems.forEach((item) => {
+        listings.push(buildListingFromCustomCarpark(item));
+    });
+
     const summary = listings.reduce((accumulator, item) => {
         accumulator.totalItems += 1;
         if (item.source === 'HDB') accumulator.hdbItems += 1;
         if (item.source === 'URA') accumulator.uraItems += 1;
         if (item.source === 'LTA') accumulator.ltaItems += 1;
+        if (item.source === 'CUSTOM') accumulator.customItems += 1;
         if (item.liveDataAvailable) accumulator.liveItems += 1;
         return accumulator;
     }, {
@@ -252,6 +314,7 @@ function buildCombinedCarparkListing({ genericItems, ltaItems, lastUpdated, hdbS
         hdbItems: 0,
         uraItems: 0,
         ltaItems: 0,
+        customItems: 0,
         liveItems: 0
     });
 
@@ -376,13 +439,16 @@ const getURAParkingPlacesDBHandler = async (req, res) => {
 
 const getCombinedCarparkListingsHandler = async (req, res) => {
     try {
-        const [genericItems, hdbSpecialRateItems] = await Promise.all([
+        const [genericItems, hdbSpecialRateItems, customItems] = await Promise.all([
             GenericCarpark.find({})
                 .populate('hdbCarparkInformationId')
                 .populate('uraParkingPlaceId')
                 .populate('ltaCarparkId')
                 .lean(),
-            HDBSpecialCarparkRate.find({}, { car_park_no: 1 }).lean()
+            HDBSpecialCarparkRate.find({}, { car_park_no: 1 }).lean(),
+            // Public listings only include published custom carparks. Drafts
+            // stay invisible until the admin ticks the Published toggle.
+            CustomCarpark.find({ published: true }).lean()
         ]);
         const hdbSpecialRateCodes = new Set(
             hdbSpecialRateItems
@@ -394,7 +460,8 @@ const getCombinedCarparkListingsHandler = async (req, res) => {
             genericItems,
             ltaItems: cachedLTALiveCarparkAvailability.items,
             lastUpdated: cachedLTALiveCarparkAvailability.lastUpdated,
-            hdbSpecialRateCodes
+            hdbSpecialRateCodes,
+            customItems
         }));
     } catch (error) {
         res.status(500).json({ error: error.message });
@@ -407,7 +474,33 @@ const getCarparkDetailsHandler = async (req, res) => {
         const code = normalizeCarparkCode(req.params.code);
 
         if (!VALID_CARPARK_SOURCES.has(source)) {
-            return res.status(400).json({ error: 'Invalid source. Use HDB, URA, or LTA.' });
+            return res.status(400).json({ error: 'Invalid source. Use HDB, URA, LTA, or CUSTOM.' });
+        }
+
+        // CUSTOM source: skip the heavy listings roundtrip — admin-created
+        // carparks live in their own collection with their own rate rows.
+        if (source === 'CUSTOM') {
+            // Drafts (published=false) are hidden from the public details
+            // endpoint too — otherwise a direct URL would leak unpublished
+            // carparks. Admins preview via the admin list page which hits the
+            // admin endpoint instead.
+            const customDoc = await CustomCarpark.findOne({ code, published: true }).lean();
+            if (!customDoc) {
+                return res.status(404).json({ error: 'Carpark not found.' });
+            }
+            const customRateRows = await CustomCarparkRate
+                .find({ carparkId: customDoc._id })
+                .sort({ orderIndex: 1 })
+                .lean();
+            return res.json({
+                lastUpdated: customDoc.updatedAt || customDoc.createdAt || null,
+                item: buildListingFromCustomCarpark(customDoc),
+                rates: {
+                    ltaRawRates: [],
+                    uraRawRates: [],
+                    customRateRows
+                }
+            });
         }
 
         const [genericItems, hdbSpecialRateItems] = await Promise.all([

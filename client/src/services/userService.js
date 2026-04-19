@@ -394,6 +394,100 @@ const userService = {
     return result.data;
   },
 
+  // Admin carpark CRUD — backs the Carpark Management screens. All routes
+  // are behind ensureApiAdminAuthenticated on the server.
+  getCustomCarparks: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  getCustomCarparkFieldOptions: async () => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/field-options`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  checkCustomCarparkDuplicate: async ({ address, name }) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/check-duplicate`,
+      method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload: { address, name },
+    });
+    return result.data;
+  },
+
+  downloadCustomCarparkExport: async () => {
+    const token = authTokenStore.getAuthToken();
+    const response = await fetch(`${API_BASE_URL}/api/admin/carpark/export`, {
+      method: 'GET',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      throw new Error(`Export failed (${response.status}).`);
+    }
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `parkwhere-custom-carparks-${Date.now()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  getCustomCarparkById: async (id) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/${encodeURIComponent(id)}`,
+      method: 'GET',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    return result.data;
+  },
+
+  createCustomCarpark: async (payload) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark`,
+      method: 'POST',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload,
+    });
+    // Invalidate the carpark-listings cache so the new row is visible without
+    // waiting out the TTL.
+    carparkListingsCache = null;
+    return result.data;
+  },
+
+  updateCustomCarpark: async (id, payload) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/${encodeURIComponent(id)}`,
+      method: 'PUT',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+      payload,
+    });
+    carparkListingsCache = null;
+    return result.data;
+  },
+
+  deleteCustomCarpark: async (id) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/admin/carpark/${encodeURIComponent(id)}`,
+      method: 'DELETE',
+      headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
+    });
+    carparkListingsCache = null;
+    return result.data;
+  },
+
   getTrafficIncidents: async ({ lat, lng, limit = 5 } = {}) => {
     const query = new URLSearchParams();
     if (Number.isFinite(lat) && Number.isFinite(lng)) {

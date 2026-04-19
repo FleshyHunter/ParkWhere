@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { REVIEW_TAGS } from './reviewTags';
+import { computeCommunityInsights, reviewMatchesInsightTag } from '../../utils/communityInsights';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
@@ -56,6 +57,13 @@ const GOOGLE_REVIEW_KEYWORDS = [
 
 const NORMALIZED_GOOGLE_REVIEW_KEYWORDS = GOOGLE_REVIEW_KEYWORDS.map((keyword) => keyword.toLowerCase());
 
+const SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest' },
+  { value: 'oldest', label: 'Oldest' },
+  { value: 'highest', label: 'Highest' },
+  { value: 'lowest', label: 'Lowest' },
+];
+
 function normalizeGoogleReviewText(text) {
   return String(text || '')
     .toLowerCase()
@@ -67,24 +75,6 @@ function normalizeGoogleReviewText(text) {
 function googleReviewMentionsCarpark(review) {
   const haystack = normalizeGoogleReviewText(`${review.title || ''} ${review.body || ''}`);
   return NORMALIZED_GOOGLE_REVIEW_KEYWORDS.some((keyword) => haystack.includes(keyword));
-}
-
-function reviewMatchesKeywordTag(review, tag) {
-  const normalizedTag = String(tag || '').trim().toLowerCase();
-  if (!normalizedTag) {
-    return false;
-  }
-
-  const textHaystack = `${review?.title || ''} ${review?.body || ''}`.toLowerCase();
-  if (textHaystack.includes(normalizedTag)) {
-    return true;
-  }
-
-  if (!Array.isArray(review?.tags)) {
-    return false;
-  }
-
-  return review.tags.some((reviewTag) => String(reviewTag || '').trim().toLowerCase().includes(normalizedTag));
 }
 
 function StarRating({ value }) {
@@ -113,8 +103,8 @@ function ReviewItem({ review, currentUserId, onEdit, onDelete }) {
   const imageUrl = getReviewImageUrl(review);
 
   return (
-    <div className="card mb-3 shadow-sm">
-      <div className="card-body">
+    <div className="py-3">
+      <div>
         <div className="d-flex justify-content-between align-items-start mb-2">
           <div>
             <strong className="me-2">
@@ -192,9 +182,8 @@ function ReviewList({
   onDelete,
   onAddReview,
 }) {
-  const [searchTerm, setSearchTerm] = useState('');
   const [selectedTags, setSelectedTags] = useState([]);
-  const [showTagFilters, setShowTagFilters] = useState(false);
+  const [sortBy, setSortBy] = useState('newest');
 
   const toggleTagFilter = (tag) => {
     setSelectedTags((prev) =>
@@ -215,22 +204,10 @@ function ReviewList({
     [appReviews, filteredGoogleReviews],
   );
 
-  const normalizedSearchTerm = searchTerm.trim().toLowerCase();
-  const searchFiltered = useMemo(
-    () => (normalizedSearchTerm
-      ? combined.filter((r) => (
-          (r.body || '').toLowerCase().includes(normalizedSearchTerm) ||
-          (r.title || '').toLowerCase().includes(normalizedSearchTerm) ||
-          (r.userName || r.author || '').toLowerCase().includes(normalizedSearchTerm)
-        ))
-      : combined),
-    [combined, normalizedSearchTerm],
-  );
-
-  const availableTags = useMemo(
-    () => REVIEW_TAGS.filter((tag) => searchFiltered.some((review) => reviewMatchesKeywordTag(review, tag))),
-    [searchFiltered],
-  );
+  const availableTags = useMemo(() => {
+    const { insights } = computeCommunityInsights(appReviews, filteredGoogleReviews);
+    return insights.map((i) => i.tag);
+  }, [appReviews, filteredGoogleReviews]);
 
   const activeSelectedTags = useMemo(
     () => selectedTags.filter((tag) => availableTags.includes(tag)),
@@ -239,10 +216,27 @@ function ReviewList({
 
   const filtered = useMemo(
     () => (activeSelectedTags.length === 0
-      ? searchFiltered
-      : searchFiltered.filter((review) => activeSelectedTags.some((tag) => reviewMatchesKeywordTag(review, tag)))),
-    [activeSelectedTags, searchFiltered],
+      ? combined
+      : combined.filter((review) => activeSelectedTags.some((tag) => reviewMatchesInsightTag(review, tag)))),
+    [activeSelectedTags, combined],
   );
+
+  const sorted = useMemo(() => {
+    const toTime = (r) => (r?.createdAt ? new Date(r.createdAt).getTime() : 0);
+    const toRating = (r) => Number(r?.rating) || 0;
+    const arr = [...filtered];
+    switch (sortBy) {
+      case 'oldest':
+        return arr.sort((a, b) => toTime(a) - toTime(b));
+      case 'highest':
+        return arr.sort((a, b) => toRating(b) - toRating(a) || toTime(b) - toTime(a));
+      case 'lowest':
+        return arr.sort((a, b) => toRating(a) - toRating(b) || toTime(b) - toTime(a));
+      case 'newest':
+      default:
+        return arr.sort((a, b) => toTime(b) - toTime(a));
+    }
+  }, [filtered, sortBy]);
 
   const googlePlacePhotos = Array.isArray(googlePlace?.photos) ? googlePlace.photos : [];
 
@@ -251,7 +245,7 @@ function ReviewList({
       <div className="row g-3 mb-3">
         <div className="col-12 col-md-6">
           <div className="border rounded p-3 h-100">
-            <div className="text-muted small">In-app average</div>
+            <div className="text-muted small">ParkWhere · Average Rating</div>
             <div className="d-flex align-items-center gap-2">
               <StarRating value={appAverageRating || 0} />
               <strong>{appAverageRating ? appAverageRating.toFixed(2) : 'No reviews yet'}</strong>
@@ -329,115 +323,99 @@ function ReviewList({
         </div>
       )}
 
-      <div className="mb-3">
-        <div className="input-group mb-2">
-          <span className="input-group-text">
-            <i className="bi bi-search"></i>
-          </span>
-          <input
-            type="text"
-            className="form-control"
-            placeholder="Search reviews..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              className="btn btn-outline-secondary"
-              onClick={() => setSearchTerm('')}
-            >
-              <i className="bi bi-x-lg"></i>
-            </button>
-          )}
-        </div>
-        <div className="text-muted small">
-          <i className="bi bi-info-circle me-1"></i>
-          Google reviews are filtered to those mentioning carpark or related parking terms.
-        </div>
-      </div>
-
-      <div className="mb-3">
-        <div className="d-flex justify-content-between align-items-center mb-2">
-          <button
-            type="button"
-            className={`btn btn-sm ${showTagFilters || activeSelectedTags.length > 0 ? 'btn-primary' : 'btn-outline-primary'}`}
-            onClick={() => setShowTagFilters((prev) => !prev)}
-            aria-expanded={showTagFilters || activeSelectedTags.length > 0}
-          >
-            <i className="bi bi-funnel me-1"></i>
-            {showTagFilters || activeSelectedTags.length > 0 ? 'Hide Filters' : 'Show Filters'}
-          </button>
-          {activeSelectedTags.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-link btn-sm p-0"
-              onClick={() => setSelectedTags([])}
-            >
-              Clear tags
-            </button>
-          )}
-        </div>
-        {(showTagFilters || activeSelectedTags.length > 0) && (
-          <>
+      <div className="card shadow-sm">
+        <div className="card-body">
+          <div className="mb-3">
+            <div className="text-muted small mb-2">Sort by</div>
             <div className="d-flex flex-wrap gap-2">
-              {availableTags.map((tag) => {
-                const active = activeSelectedTags.includes(tag);
+              {SORT_OPTIONS.map((opt) => {
+                const active = sortBy === opt.value;
                 return (
                   <button
-                    key={tag}
+                    key={opt.value}
                     type="button"
-                    className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline-primary'}`}
-                    onClick={() => toggleTagFilter(tag)}
+                    className={`btn btn-sm rounded-pill ${active ? 'btn-primary' : 'btn-outline-secondary'}`}
+                    onClick={() => setSortBy(opt.value)}
                     aria-pressed={active}
                   >
-                    {active && <i className="bi bi-check-lg me-1"></i>}
-                    {tag}
+                    {opt.label}
                   </button>
                 );
               })}
             </div>
-            {availableTags.length === 0 && (
-              <div className="alert alert-light border d-flex align-items-start gap-2 py-2 px-3 mt-3 mb-0" role="status">
-                <i className="bi bi-info-circle text-secondary"></i>
-                <div>
-                  <div className="fw-semibold small text-dark">No matching keyword tags found</div>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+          </div>
 
-      {filtered.length === 0 ? (
-        combined.length === 0 ? (
-          <div className="text-center py-4 text-muted">
-            <i className="bi bi-chat-dots display-6"></i>
-            <p className="mt-2 mb-0">No reviews yet. Be the first to leave one!</p>
-            {onAddReview && (
-              <button type="button" className="btn btn-sm btn-primary mt-3" onClick={onAddReview}>
-                <i className="bi bi-plus-circle me-1"></i>
-                Add Review
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="text-center py-4 text-muted">
-            <i className="bi bi-search display-6"></i>
-            <p className="mt-2 mb-0">No reviews match your search.</p>
-          </div>
-        )
-      ) : (
-        filtered.map((r, idx) => (
-          <ReviewItem
-            key={r._id || r.externalId || `${r.source}-${idx}`}
-            review={r}
-            currentUserId={currentUserId}
-            onEdit={onEdit}
-            onDelete={onDelete}
-          />
-        ))
-      )}
+          {availableTags.length > 0 && (
+            <div className="mb-3">
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <div className="text-muted small">Community tags</div>
+                {activeSelectedTags.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0"
+                    onClick={() => setSelectedTags([])}
+                  >
+                    Clear tags
+                  </button>
+                )}
+              </div>
+              <div className="d-flex flex-wrap gap-2">
+                {availableTags.map((tag) => {
+                  const active = activeSelectedTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      className={`btn btn-sm rounded-pill ${active ? 'btn-primary' : 'btn-outline-secondary'}`}
+                      onClick={() => toggleTagFilter(tag)}
+                      aria-pressed={active}
+                    >
+                      {active && <i className="bi bi-check-lg me-1"></i>}
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {sorted.length === 0 ? (
+            combined.length === 0 ? (
+              <div className="text-center py-4 text-muted">
+                <i className="bi bi-chat-dots display-6"></i>
+                <p className="mt-2 mb-0">No reviews yet. Be the first to leave one!</p>
+                {onAddReview && (
+                  <button type="button" className="btn btn-sm btn-primary mt-3" onClick={onAddReview}>
+                    <i className="bi bi-plus-circle me-1"></i>
+                    Add Review
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="text-center py-4 text-muted">
+                <i className="bi bi-funnel display-6"></i>
+                <p className="mt-2 mb-0">No reviews match the selected tags.</p>
+              </div>
+            )
+          ) : (
+            <div>
+              {sorted.map((r, idx) => (
+                <div
+                  key={r._id || r.externalId || `${r.source}-${idx}`}
+                  className={idx > 0 ? 'border-top' : ''}
+                >
+                  <ReviewItem
+                    review={r}
+                    currentUserId={currentUserId}
+                    onEdit={onEdit}
+                    onDelete={onDelete}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
