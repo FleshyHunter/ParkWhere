@@ -121,17 +121,35 @@ async function initializeSeedData() {
 const configuredFrontEndUrl = String(process.env.FRONT_END_URL || '').trim();
 const allowedOrigins = new Set(
     [configuredFrontEndUrl, 'http://localhost:5173', 'http://localhost:3000']
+        .map((origin) => String(origin || '').trim())
         .filter(Boolean)
 );
 
+function isAllowedOrigin(origin) {
+    const normalizedOrigin = String(origin || '').trim();
+
+    if (!normalizedOrigin) {
+        return true;
+    }
+
+    if (allowedOrigins.has(normalizedOrigin) || /^http:\/\/localhost:\d+$/.test(normalizedOrigin)) {
+        return true;
+    }
+
+    if (/^https:\/\/[a-z0-9-]+-client\.vercel\.app$/i.test(normalizedOrigin)) {
+        return true;
+    }
+
+    if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalizedOrigin) && normalizedOrigin.includes('-client')) {
+        return true;
+    }
+
+    return false;
+}
+
 app.use(cors({
     origin: (origin, callback) => {
-        if (!origin) {
-            callback(null, true);
-            return;
-        }
-
-        if (allowedOrigins.has(origin) || /^http:\/\/localhost:\d+$/.test(origin)) {
+        if (isAllowedOrigin(origin)) {
             callback(null, true);
             return;
         }
