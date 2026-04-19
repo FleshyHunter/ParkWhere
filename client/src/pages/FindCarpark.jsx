@@ -3336,30 +3336,10 @@ function FindCarpark() {
                                   }));
                                 }}
                               >
-                                {isDetailsOpen ? 'Hide Chargers Details' : 'View Chargers Details'}
+                                {isDetailsOpen ? 'Hide Charger Details' : 'View Charger Details'}
                               </button>
                             </div>
                           </div>
-
-                          {isDetailsOpen && (
-                            <div className="mt-1 border rounded p-2" style={{ backgroundColor: '#f8fafc' }}>
-                              {item.chargingPoints.length > 0 ? item.chargingPoints.map((point, detailsIndex) => {
-                                const operatorLabel = String(point?.operator || '').trim() || 'Unknown operator';
-                                const rateLabel = getEVPointCostLabel(point);
-                                const locationLabel = String(point?.position || '').trim() || formatValue(item.address);
-
-                                return (
-                                  <div key={`${item.id}-details-${detailsIndex}`} className="small mb-2">
-                                    <div><strong>Operator:</strong> {operatorLabel}</div>
-                                    <div><strong>Rate:</strong> {rateLabel}</div>
-                                    <div><strong>Location:</strong> {locationLabel}</div>
-                                  </div>
-                                );
-                              }) : (
-                                <div className="small text-muted">No charger details available.</div>
-                              )}
-                            </div>
-                          )}
 
                           <div className="d-flex justify-content-end align-self-lg-end ms-lg-3 mt-2 mt-lg-0">
                             <button
@@ -3372,6 +3352,48 @@ function FindCarpark() {
                             </button>
                           </div>
                         </div>
+
+                        {isDetailsOpen && (
+                          <div className="mt-3">
+                            {item.chargingPoints.length > 0 ? (
+                              <div className="row g-2">
+                                {item.chargingPoints.map((point, detailsIndex) => {
+                                  const operatorLabel = String(point?.operator || '').trim() || 'Unknown operator';
+                                  const typeLabel = getEVPointTypeLabel(point);
+                                  const rateLabel = getEVPointCostLabel(point);
+                                  const positionLabel = String(point?.position || '').trim() || 'N/A';
+                                  const statusMeta = getEVPointStatusMeta(point?.status);
+
+                                  return (
+                                    <div key={`${item.id}-details-${detailsIndex}`} className="col-12 col-md-6">
+                                      <div className="border rounded p-2 h-100" style={{ backgroundColor: '#f8fafc' }}>
+                                        <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                          <div className="fw-semibold small">{operatorLabel}</div>
+                                          <span
+                                            className="badge"
+                                            style={{
+                                              backgroundColor: statusMeta.background,
+                                              border: `1px solid ${statusMeta.border}`,
+                                              color: statusMeta.color,
+                                              flexShrink: 0,
+                                            }}
+                                          >
+                                            {statusMeta.label}
+                                          </span>
+                                        </div>
+                                        <div className="small"><span className="text-muted">Type:</span> {typeLabel}</div>
+                                        <div className="small"><span className="text-muted">Rate:</span> {rateLabel}</div>
+                                        <div className="small"><span className="text-muted">Position:</span> {positionLabel}</div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="small text-muted">No charger details available.</div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
