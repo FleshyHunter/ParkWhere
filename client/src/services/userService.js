@@ -354,6 +354,24 @@ const userService = {
     return result.data;
   },
 
+  sendArrivalEVPrompt: async ({ locationId, name, endpoint } = {}) => {
+    const result = await httpService.request({
+      url: `${API_BASE_URL}/api/user/notifications/ev-arrival`,
+      method: 'POST',
+      headers: {
+        ...buildDeviceHeaders(),
+        ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()),
+      },
+      payload: {
+        locationId,
+        name,
+        endpoint,
+      },
+    });
+
+    return result.data;
+  },
+
   savePushSubscription: async (subscription) => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/user/push-subscription`,

@@ -23,6 +23,7 @@ const {
     deletePushSubscriptionHandlerJSON,
     sendPushSubscriptionTestHandlerJSON,
     sendArrivalReviewPromptHandlerJSON,
+    sendEVArrivalNotificationHandlerJSON,
 } = require('../handlers/api_push_subscription.handlers');
 
 router.post('/login', loginHandlerJSON);
@@ -40,6 +41,7 @@ router.delete('/mapped-devices/:mappedDeviceId', ensureApiUserAuthenticated, del
 router.get('/notifications', attachApiUserIfAuthenticated, getNotificationHistoryHandlerJSON);
 router.patch('/notifications/:notificationId/read', attachApiUserIfAuthenticated, setNotificationHistoryReadStateHandlerJSON);
 router.post('/notifications/review-arrival', attachApiUserIfAuthenticated, sendArrivalReviewPromptHandlerJSON);
+router.post('/notifications/ev-arrival', attachApiUserIfAuthenticated, sendEVArrivalNotificationHandlerJSON);
 router.post('/push-subscription', attachApiUserIfAuthenticated, savePushSubscriptionHandlerJSON);
 router.delete('/push-subscription', attachApiUserIfAuthenticated, deletePushSubscriptionHandlerJSON);
 router.post('/push-subscription/test', attachApiUserIfAuthenticated, sendPushSubscriptionTestHandlerJSON);

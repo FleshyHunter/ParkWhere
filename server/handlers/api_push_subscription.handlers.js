@@ -18,6 +18,7 @@ const TEST_NOTIFICATION_PAYLOAD = {
     tag: 'parkwhere-notification-test',
 };
 const ARRIVAL_REVIEW_CATEGORY = 'carpark-review-arrival';
+const EV_ARRIVAL_CATEGORY = 'ev-charger-arrival';
 
 const VALID_CARPARK_SOURCES = new Set(['HDB', 'URA', 'LTA', 'CUSTOM']);
 
@@ -161,6 +162,23 @@ function parsePositiveInt(value, fallback) {
 
 function clampHistoryLimit(value) {
     return Math.min(parsePositiveInt(value, DEFAULT_HISTORY_LIMIT), MAX_HISTORY_LIMIT);
+}
+
+function normalizeEVArrivalPayload(payload = {}) {
+    const locationId = typeof payload.locationId === 'string' ? payload.locationId.trim() : '';
+    const name = typeof payload.name === 'string' ? payload.name.trim() : '';
+
+    return { locationId, name };
+}
+
+function validateEVArrivalPayload(payload = {}) {
+    const errors = [];
+
+    if (!payload.locationId) {
+        errors.push('EV charging point location ID is required.');
+    }
+
+    return errors;
 }
 
 function normalizeArrivalReviewPayload(payload = {}) {
@@ -624,6 +642,66 @@ const sendArrivalReviewPromptHandlerJSON = async (req, res) => {
     }
 };
 
+const sendEVArrivalNotificationHandlerJSON = async (req, res) => {
+    try {
+        const deviceId = readDeviceId(req);
+        if (!deviceId) {
+            return res.status(400).json({ errors: ['Device id is required.'] });
+        }
+
+        const evPayload = normalizeEVArrivalPayload(req.body);
+        const errors = validateEVArrivalPayload(evPayload);
+        if (errors.length > 0) {
+            return res.status(400).json({ errors });
+        }
+
+        const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint.trim() : '';
+        const subscription = await findSubscriptionForDevice(deviceId, endpoint);
+        if (!subscription) {
+            return res.status(200).json({
+                message: 'No saved push subscription was found for this device.',
+                delivered: false,
+                skipped: true,
+            });
+        }
+
+        const tag = `ev-charger-arrival-${evPayload.locationId}`;
+        const destinationLabel = evPayload.name || 'EV charging point';
+
+        const payload = {
+            title: `Arrived at ${destinationLabel}`,
+            body: 'You have reached your EV charging destination. Happy charging!',
+            tag,
+            url: getFrontEndUrl('/find?filter=ev'),
+        };
+
+        const result = await sendPushNotificationToSubscription({
+            subscription,
+            userId: resolveMappedUserId(req, subscription),
+            payload,
+            category: EV_ARRIVAL_CATEGORY,
+        });
+
+        if (!result.delivered) {
+            return res.status(200).json({
+                message: 'EV arrival push notification could not be delivered.',
+                delivered: false,
+                skipped: false,
+                errorMessage: result.errorMessage,
+            });
+        }
+
+        return res.status(200).json({
+            message: 'EV arrival push notification sent successfully.',
+            delivered: true,
+            notificationId: result.notificationId,
+            deviceId: result.deviceId,
+        });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 module.exports = {
     getMappedDevicesHandlerJSON,
     deleteMappedDeviceHandlerJSON,
@@ -633,4 +711,5 @@ module.exports = {
     deletePushSubscriptionHandlerJSON,
     sendPushSubscriptionTestHandlerJSON,
     sendArrivalReviewPromptHandlerJSON,
+    sendEVArrivalNotificationHandlerJSON,
 };

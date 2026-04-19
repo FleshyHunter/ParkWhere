@@ -2334,6 +2334,69 @@ function FindCarpark() {
   }, [isRoutePlannerVisible, routeDestinationType, selectedCarpark]);
 
   useEffect(() => {
+    if (
+      !isRoutePlannerVisible
+      || routeDestinationType !== 'ev'
+      || !selectedEVRoutePoint
+      || !navigator.geolocation
+    ) {
+      return undefined;
+    }
+
+    const targetKey = selectedEVRoutePoint.id;
+    let isDisposed = false;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        if (isDisposed) {
+          return;
+        }
+
+        if (arrivalReviewInFlightRef.current || arrivalReviewTriggeredKeysRef.current.has(targetKey)) {
+          return;
+        }
+
+        const currentPoint = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        };
+
+        const distanceMeters = calculateDistanceKm(currentPoint, selectedEVRoutePoint) * 1000;
+        if (!Number.isFinite(distanceMeters) || distanceMeters > ARRIVAL_REVIEW_DISTANCE_METERS) {
+          return;
+        }
+
+        arrivalReviewInFlightRef.current = true;
+
+        userService.sendArrivalEVPrompt({
+          locationId: selectedEVRoutePoint.locationId,
+          name: selectedEVRoutePoint.name,
+        })
+          .catch(() => {
+            // Arrival-triggered EV notification is best-effort.
+          })
+          .finally(() => {
+            arrivalReviewTriggeredKeysRef.current.add(targetKey);
+            arrivalReviewInFlightRef.current = false;
+          });
+      },
+      () => {
+        // Ignore geolocation watch errors here. The route UI already handles location feedback.
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 15000,
+      },
+    );
+
+    return () => {
+      isDisposed = true;
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [isRoutePlannerVisible, routeDestinationType, selectedEVRoutePoint]);
+
+  useEffect(() => {
     if (!mapRef.current || !routeLayerRef.current) {
       return;
     }
