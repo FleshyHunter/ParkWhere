@@ -18,7 +18,7 @@ const TEST_NOTIFICATION_PAYLOAD = {
     tag: 'parkwhere-notification-test',
 };
 const ARRIVAL_REVIEW_CATEGORY = 'carpark-review-arrival';
-const ARRIVAL_REVIEW_DEDUPE_WINDOW_MS = 60 * 60 * 1000;
+
 const VALID_CARPARK_SOURCES = new Set(['HDB', 'URA', 'LTA', 'CUSTOM']);
 
 function getFrontEndUrl(path = '/') {
@@ -588,30 +588,13 @@ const sendArrivalReviewPromptHandlerJSON = async (req, res) => {
         }
 
         const tag = `carpark-review-arrival-${carparkPayload.source}-${carparkPayload.code}`;
-        const recentCutoff = new Date(Date.now() - ARRIVAL_REVIEW_DEDUPE_WINDOW_MS);
-
-        const recentNotification = await NotificationHistory.findOne({
-            deviceId,
-            category: ARRIVAL_REVIEW_CATEGORY,
-            status: 'sent',
-            tag,
-            createdAt: { $gte: recentCutoff },
-        }).lean();
-
-        if (recentNotification) {
-            return res.status(200).json({
-                message: 'Arrival review notification was sent recently. Skipping duplicate send.',
-                delivered: false,
-                skipped: true,
-            });
-        }
 
         const destinationLabel = carparkPayload.title || `${carparkPayload.source} ${carparkPayload.code}`;
         const payload = {
             title: `Arrived at ${destinationLabel}?`,
             body: 'Please leave a quick review to help other drivers choose this carpark.',
             tag,
-            url: getFrontEndUrl(`/carparks/${encodeURIComponent(carparkPayload.source)}/${encodeURIComponent(carparkPayload.code)}`),
+            url: getFrontEndUrl(`/carparks/${encodeURIComponent(carparkPayload.source)}/${encodeURIComponent(carparkPayload.code)}?openReview=1`),
         };
 
         const result = await sendPushNotificationToSubscription({

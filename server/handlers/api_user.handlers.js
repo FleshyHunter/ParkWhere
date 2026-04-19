@@ -144,8 +144,7 @@ const forgetPasswordHandlerJSON = async (req, res) => {
         }
 
         return res.status(200).json({
-            message: 'If an account associated with the email exists, a reset password link has been generated.',
-            resetToken: process.env.NODE_ENV === 'production' ? undefined : resetToken,
+            message: 'A reset password link has been sent to the email if the account exists.',
         });
     } catch (error) {
         return res.status(500).json({ message: error.message });

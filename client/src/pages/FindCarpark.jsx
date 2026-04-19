@@ -13,8 +13,6 @@ const INITIAL_VISIBLE_MAP_POINTS = 30;
 const MAP_POINTS_REVEAL_STEP = 10;
 const MAX_VISIBLE_MAP_POINTS = 180;
 const ARRIVAL_REVIEW_DISTANCE_METERS = 150;
-const ARRIVAL_REVIEW_STORAGE_KEY = 'parkwhere-arrival-review-push';
-const ARRIVAL_REVIEW_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 const OSRM_ROUTE_ENDPOINTS = {
   driving: [
     'https://router.project-osrm.org',
@@ -29,60 +27,6 @@ const OSRM_TABLE_ENDPOINTS = [
   'https://router.project-osrm.org',
   'https://routing.openstreetmap.de/routed-car',
 ];
-
-function canUseLocalStorage() {
-  return typeof window !== 'undefined' && Boolean(window.localStorage);
-}
-
-function readArrivalReviewState() {
-  if (!canUseLocalStorage()) {
-    return {};
-  }
-
-  try {
-    const rawValue = window.localStorage.getItem(ARRIVAL_REVIEW_STORAGE_KEY);
-    if (!rawValue) {
-      return {};
-    }
-
-    const parsedValue = JSON.parse(rawValue);
-    if (!parsedValue || typeof parsedValue !== 'object') {
-      return {};
-    }
-
-    return parsedValue;
-  } catch {
-    return {};
-  }
-}
-
-function wasArrivalReviewSentRecently(targetKey) {
-  if (!targetKey) {
-    return false;
-  }
-
-  const state = readArrivalReviewState();
-  const sentAt = Number(state[targetKey]);
-  if (!Number.isFinite(sentAt)) {
-    return false;
-  }
-
-  return (Date.now() - sentAt) < ARRIVAL_REVIEW_COOLDOWN_MS;
-}
-
-function markArrivalReviewSent(targetKey) {
-  if (!targetKey || !canUseLocalStorage()) {
-    return;
-  }
-
-  const state = readArrivalReviewState();
-  const nextState = {
-    ...state,
-    [targetKey]: Date.now(),
-  };
-
-  window.localStorage.setItem(ARRIVAL_REVIEW_STORAGE_KEY, JSON.stringify(nextState));
-}
 
 const carparkMarkerRedIcon = L.icon({
   iconUrl: carparkMarkerRedUrl,
@@ -2301,11 +2245,6 @@ function FindCarpark() {
           return;
         }
 
-        if (wasArrivalReviewSentRecently(targetKey)) {
-          arrivalReviewTriggeredKeysRef.current.add(targetKey);
-          return;
-        }
-
         const currentPoint = {
           lat: position.coords.latitude,
           lng: position.coords.longitude,
@@ -2323,11 +2262,6 @@ function FindCarpark() {
           code: selectedCarpark.code,
           title: selectedCarpark.title,
         })
-          .then((response) => {
-            if (response?.delivered || response?.skipped) {
-              markArrivalReviewSent(targetKey);
-            }
-          })
           .catch(() => {
             // Arrival-triggered review notification is best-effort.
           })
