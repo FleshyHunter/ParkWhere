@@ -49,6 +49,7 @@ const {
 } = require('./models/createInitialData');
 const { startEVChargingSyncJobs } = require('./handlers/api_ev_charging.handlers');
 const { startAdExpiryReminderJob } = require('./handlers/api_admin_ad.handlers');
+const { startLTACarparkSyncJob } = require('./handlers/api_carpark.handlers');
 
 let startupPromise = null;
 let startupCompleted = false;
@@ -115,6 +116,7 @@ async function initializeSeedData() {
         return null;
     });
 
+    startLTACarparkSyncJob();
     startEVChargingSyncJobs();
     startAdExpiryReminderJob();
 }

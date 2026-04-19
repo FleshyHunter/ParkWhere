@@ -407,10 +407,20 @@ async function getLTALiveCarparkAvailability() {
     }
 }
 
-cron.schedule('* * * * *', getLTALiveCarparkAvailability); // Calls getLTALiveCarparkAvailability every 1 minute
+let hasInitializedLTASync = false;
 
-// Run getLTALiveCarparkAvailability once immediately on startup so that cachedCarparkData isn't empty
-getLTALiveCarparkAvailability();
+function startLTACarparkSyncJob() {
+    if (hasInitializedLTASync) {
+        return;
+    }
+
+    hasInitializedLTASync = true;
+
+    // Run once immediately so cachedCarparkData isn't empty on first request
+    getLTALiveCarparkAvailability();
+
+    cron.schedule('* * * * *', getLTALiveCarparkAvailability);
+}
 
 const getLTALiveCarparkAvailabilityHandler = async (req, res) => {
     res.json(cachedLTALiveCarparkAvailability);
@@ -596,5 +606,6 @@ module.exports = {
     getURARawCarparkRatesHandler,
     getURAParkingPlacesDBHandler,
     getCombinedCarparkListingsHandler,
-    getCarparkDetailsHandler
+    getCarparkDetailsHandler,
+    startLTACarparkSyncJob
 };
