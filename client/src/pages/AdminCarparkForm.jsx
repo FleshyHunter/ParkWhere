@@ -23,7 +23,8 @@ const EMPTY_FORM = {
   nightParking: '',
   freeParking: '',
   gantryHeight: '',
-  published: false,
+  published: true,
+  inactiveReason: '',
 };
 
 function emptyRateRow() {
@@ -150,7 +151,8 @@ function AdminCarparkForm() {
           nightParking: item.nightParking || '',
           freeParking: item.freeParking || '',
           gantryHeight: item.gantryHeight ?? '',
-          published: Boolean(item.published),
+          published: item.published !== false,
+          inactiveReason: item.inactiveReason || '',
         };
         setForm(loadedForm);
         const rows = Array.isArray(data?.rateRows) ? data.rateRows : [];
@@ -336,6 +338,7 @@ function AdminCarparkForm() {
     freeParking: form.freeParking.trim() || null,
     gantryHeight: toNumberOrUndefined(form.gantryHeight) ?? null,
     published: Boolean(form.published),
+    inactiveReason: form.published ? null : (form.inactiveReason || null),
     overrideDuplicates,
     rateRows: rateRows
       .map((row, index) => ({
@@ -425,14 +428,12 @@ function AdminCarparkForm() {
     <>
       <BrowserTitle title={isEdit ? 'Edit Carpark' : 'Add Carpark'} />
       <section className="py-4">
-        <PageHeader
-          title={isEdit ? 'Edit Carpark' : 'Add Carpark'}
-          actions={(
-            <Link to="/admin/carparks" className="btn btn-outline-secondary">
-              <i className="bi bi-arrow-left me-1" /> Back
-            </Link>
-          )}
-        />
+        <div className="mb-3">
+          <Link to="/admin/carparks" className="btn btn-outline-secondary">
+            <i className="bi bi-arrow-left me-1" /> Back to Carpark Management
+          </Link>
+        </div>
+        <PageHeader title={isEdit ? 'Edit Carpark' : 'Add Carpark'} />
 
         {error && (
           <div className="alert alert-danger" role="alert">
@@ -774,7 +775,7 @@ function AdminCarparkForm() {
 
           <div className="card shadow-sm">
             <div className="card-body">
-              <h2 className="h6 fw-bold mb-3">Publishing</h2>
+              <h2 className="h6 fw-bold mb-3">Status</h2>
               <div className="form-check form-switch">
                 <input
                   type="checkbox"
@@ -784,12 +785,29 @@ function AdminCarparkForm() {
                   onChange={(e) => handleFieldChange('published', e.target.checked)}
                 />
                 <label className="form-check-label" htmlFor="published-toggle">
-                  Published — visible on the public Browse and details pages.
+                  {form.published ? 'Active' : 'Inactive'}
                 </label>
               </div>
-              <div className="form-text">
-                Leave off for a draft. Drafts are only visible here in the admin list and never appear on Browse.
+              <div className="form-text mb-3">
+                Active carparks render normally. Inactive carparks still appear publicly but with a reason badge so drivers know why.
               </div>
+              {!form.published && (
+                <div>
+                  <label className="form-label">Reason <span className="text-danger">*</span></label>
+                  <select
+                    className="form-select"
+                    value={form.inactiveReason}
+                    onChange={(e) => handleFieldChange('inactiveReason', e.target.value)}
+                    required
+                  >
+                    <option value="">Select a reason…</option>
+                    <option value="Closed">Closed</option>
+                    <option value="Renovation">Renovation</option>
+                    <option value="Under Construction">Under Construction</option>
+                  </select>
+                  <div className="form-text">Drivers will see this reason on the carpark badge.</div>
+                </div>
+              )}
             </div>
           </div>
 

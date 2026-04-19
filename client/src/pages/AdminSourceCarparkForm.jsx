@@ -1,10 +1,20 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import userService from '../services/userService';
 import PageHeader from '../components/PageHeader';
 import BrowserTitle from '../components/BrowserTitle';
+import { normalizeRates } from '../utils/carparkRates';
 
 const ALLOWED_SOURCES = new Set(['HDB', 'URA', 'LTA']);
+const STRUCTURE_BADGE_CLASS = {
+  HDB: 'text-bg-primary',
+  URA: 'text-bg-dark',
+  LTA: 'text-bg-success',
+};
+
+function emptyRateRow() {
+  return { period: '', time: '', rate: '' };
+}
 
 function extractCode(source, item) {
   if (source === 'HDB') return item?.car_park_no || '';
@@ -30,26 +40,49 @@ function AdminSourceCarparkForm() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [item, setItem] = useState(null);
-  const [formData, setFormData] = useState({
-    displayNameOverride: '',
-    adminNotes: '',
-    published: true,
-    // HDB
-    car_park_type: '',
-    type_of_parking_system: '',
-    short_term_parking: '',
-    night_parking: '',
-    free_parking: '',
-    gantry_height: '',
-    car_park_basement: '',
-    parkingRateOverride: '',
-    // URA
-    development: '',
-    noCar: '',
-    noHeavyVehicle: '',
-    noMotorcycle: '',
+
+  // Universal fields
+  const [displayNameOverride, setDisplayNameOverride] = useState('');
+  const [adminNotes, setAdminNotes] = useState('');
+  const [published, setPublished] = useState(true);
+  const [inactiveReason, setInactiveReason] = useState('');
+
+  // HDB
+  const [carParkType, setCarParkType] = useState('');
+  const [parkingSystem, setParkingSystem] = useState('');
+  const [shortTermParking, setShortTermParking] = useState('');
+  const [nightParking, setNightParking] = useState('');
+  const [gantryHeight, setGantryHeight] = useState('');
+
+  // Dropdown options sourced from existing HDB/URA records — keeps the edit
+  // form consistent with the create form's dropdown style.
+  const [fieldOptions, setFieldOptions] = useState({
+    hdb: { carParkType: [], parkingSystem: [], shortTermParking: [], nightParking: [] },
+    ura: { parkingSystem: [] },
+    lta: { area: [] },
   });
-  const [rateRows, setRateRows] = useState([]);
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const opts = await userService.getCustomCarparkFieldOptions();
+        if (mounted && opts) setFieldOptions(opts);
+      } catch {
+        // Non-fatal — selects will just have empty option lists.
+      }
+    })();
+    return () => { mounted = false; };
+  }, []);
+  const hdbOptions = fieldOptions.hdb || {};
+
+  // URA
+  const [development, setDevelopment] = useState('');
+  const [noCar, setNoCar] = useState('');
+  const [noHeavyVehicle, setNoHeavyVehicle] = useState('');
+  const [noMotorcycle, setNoMotorcycle] = useState('');
+
+  // Rate rows — same shape as the create form
+  const [rateRows, setRateRows] = useState([emptyRateRow()]);
 
   const load = useCallback(async () => {
     if (!ALLOWED_SOURCES.has(source)) {
@@ -63,25 +96,46 @@ function AdminSourceCarparkForm() {
       const data = await userService.getSourceCarpark(source, id);
       const rec = data?.item || {};
       setItem(rec);
-      setFormData((prev) => ({
-        ...prev,
-        displayNameOverride: rec.displayNameOverride || '',
-        adminNotes: rec.adminNotes || '',
-        published: rec.published !== false,
-        car_park_type: rec.car_park_type || '',
-        type_of_parking_system: rec.type_of_parking_system || '',
-        short_term_parking: rec.short_term_parking || '',
-        night_parking: rec.night_parking || '',
-        free_parking: rec.free_parking || '',
-        gantry_height: rec.gantry_height ?? '',
-        car_park_basement: rec.car_park_basement || '',
-        parkingRateOverride: rec.parkingRateOverride || '',
-        development: rec.development || '',
-        noCar: rec.noCar ?? '',
-        noHeavyVehicle: rec.noHeavyVehicle ?? '',
-        noMotorcycle: rec.noMotorcycle ?? '',
-      }));
-      setRateRows(Array.isArray(data?.rateRows) ? data.rateRows : []);
+      setDisplayNameOverride(rec.displayNameOverride || '');
+      setAdminNotes(rec.adminNotes || '');
+      setPublished(rec.published !== false);
+      setInactiveReason(rec.inactiveReason || '');
+
+      setCarParkType(rec.car_park_type || '');
+      setParkingSystem(rec.type_of_parking_system || '');
+      setShortTermParking(rec.short_term_parking || '');
+      setNightParking(rec.night_parking || '');
+      setGantryHeight(rec.gantry_height ?? '');
+
+      setDevelopment(rec.development || '');
+      setNoCar(rec.noCar ?? '');
+      setNoHeavyVehicle(rec.noHeavyVehicle ?? '');
+      setNoMotorcycle(rec.noMotorcycle ?? '');
+
+      const incomingRows = Array.isArray(data?.rateRows) ? data.rateRows : [];
+      if (incomingRows.length > 0) {
+        setRateRows(incomingRows.map((r) => ({ period: r.period || '', time: r.time || '', rate: r.rate || '' })));
+      } else {
+        // No admin overrides yet — derive starter rows from the public
+        // details endpoint so the editor opens with exactly the rows drivers
+        // see. Uses the same normalizer the public details page renders with.
+        const code = source === 'HDB' ? rec.car_park_no
+          : source === 'URA' ? rec.ppCode
+          : source === 'LTA' ? rec.CarParkID
+          : null;
+        let starterRows = [];
+        if (code) {
+          try {
+            const details = await userService.getCarparkDetails(source, code);
+            starterRows = normalizeRates(details?.item || { source }, details?.rates || {});
+          } catch {
+            // Non-fatal — falls back to a single empty editable row below.
+          }
+        }
+        setRateRows(starterRows.length > 0
+          ? starterRows.map((r) => ({ period: r.period || '', time: r.time || '', rate: r.rate || '' }))
+          : [emptyRateRow()]);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load carpark.');
     } finally {
@@ -91,67 +145,66 @@ function AdminSourceCarparkForm() {
 
   useEffect(() => { load(); }, [load]);
 
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
+  const handleRateChange = (index, field, value) => {
+    setRateRows((prev) => prev.map((row, i) => (i === index ? { ...row, [field]: value } : row)));
+  };
+  const addRateRow = () => setRateRows((prev) => [...prev, emptyRateRow()]);
+  const removeRateRow = (index) => setRateRows((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== index)));
+  const moveRateRow = (index, delta) => {
+    setRateRows((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
   };
 
-  const updateRateField = (idx, field, value) => {
-    setRateRows((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)));
-  };
-
-  const addRateRow = () => {
-    if (source === 'URA') {
-      setRateRows((prev) => [...prev, {
-        ppName: '', vehCat: 'Car', startTime: '', endTime: '',
-        weekdayRate: '', weekdayMin: '', satdayRate: '', satdayMin: '',
-        sunPHRate: '', sunPHMin: '', remarks: '', parkingSystem: '', parkCapacity: '',
-      }]);
-    } else if (source === 'LTA') {
-      setRateRows((prev) => [...prev, {
-        category: 'Car', weekdays_rate_1: '', weekdays_rate_2: '',
-        saturday_rate: '', sunday_publicholiday_rate: '',
-      }]);
-    }
-  };
-
-  const removeRateRow = (idx) => {
-    setRateRows((prev) => prev.filter((_, i) => i !== idx));
-  };
+  const code = useMemo(() => extractCode(source, item), [source, item]);
+  const sourceName = useMemo(() => extractSourceName(source, item), [source, item]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSaving(true);
     setError('');
     setNotice('');
+    if (!published && !inactiveReason) {
+      setError('Please pick a reason (Closed, Renovation, or Under Construction) before saving an Inactive carpark.');
+      return;
+    }
+    setSaving(true);
     try {
       const payload = {
-        displayNameOverride: formData.displayNameOverride || null,
-        adminNotes: formData.adminNotes || null,
-        published: Boolean(formData.published),
+        displayNameOverride: displayNameOverride.trim() || null,
+        adminNotes: adminNotes.trim() || null,
+        published,
+        inactiveReason: published ? null : inactiveReason,
+        rateRows: rateRows
+          .map((row, index) => ({
+            period: row.period.trim(),
+            time: row.time.trim(),
+            rate: row.rate.trim(),
+            orderIndex: index,
+          }))
+          .filter((row) => row.period && row.time && row.rate),
       };
+
       if (source === 'HDB') {
         Object.assign(payload, {
-          car_park_type: formData.car_park_type || null,
-          type_of_parking_system: formData.type_of_parking_system || null,
-          short_term_parking: formData.short_term_parking || null,
-          night_parking: formData.night_parking || null,
-          free_parking: formData.free_parking || null,
-          gantry_height: formData.gantry_height === '' ? null : Number(formData.gantry_height),
-          car_park_basement: formData.car_park_basement || null,
-          parkingRateOverride: formData.parkingRateOverride || null,
+          car_park_type: carParkType.trim() || null,
+          type_of_parking_system: parkingSystem.trim() || null,
+          short_term_parking: shortTermParking.trim() || null,
+          night_parking: nightParking.trim() || null,
+          gantry_height: gantryHeight === '' ? null : Number(gantryHeight),
         });
       } else if (source === 'URA') {
         Object.assign(payload, {
-          development: formData.development || null,
-          noCar: formData.noCar === '' ? null : formData.noCar,
-          noHeavyVehicle: formData.noHeavyVehicle === '' ? null : formData.noHeavyVehicle,
-          noMotorcycle: formData.noMotorcycle === '' ? null : formData.noMotorcycle,
+          development: development.trim() || null,
+          noCar: noCar === '' ? null : noCar,
+          noHeavyVehicle: noHeavyVehicle === '' ? null : noHeavyVehicle,
+          noMotorcycle: noMotorcycle === '' ? null : noMotorcycle,
         });
-        payload.rateRows = rateRows;
-      } else if (source === 'LTA') {
-        payload.rateRows = rateRows;
       }
+
       await userService.updateSourceCarpark(source, id, payload);
       setNotice('Saved.');
       await load();
@@ -175,46 +228,54 @@ function AdminSourceCarparkForm() {
   if (error && !item) {
     return (
       <section className="py-4">
+        <div className="mb-3">
+          <button type="button" className="btn btn-outline-secondary" onClick={() => navigate('/admin/carparks')}>
+            <i className="bi bi-arrow-left me-1" /> Back
+          </button>
+        </div>
         <div className="alert alert-danger"><strong>Error:</strong> {error}</div>
-        <button className="btn btn-outline-secondary" onClick={() => navigate(-1)}>Back</button>
       </section>
     );
   }
-
-  const code = extractCode(source, item);
-  const sourceName = extractSourceName(source, item);
 
   return (
     <>
       <BrowserTitle title={`Edit ${source} · ${code}`} />
       <section className="py-4">
+        <div className="mb-3">
+          <button type="button" className="btn btn-outline-secondary" onClick={() => navigate('/admin/carparks')}>
+            <i className="bi bi-arrow-left me-1" /> Back to Carpark Management
+          </button>
+        </div>
+
         <PageHeader
           title={`Edit ${source} Carpark`}
-          subtitle={`${code}${sourceName ? ` · ${sourceName}` : ''}`}
-          actions={(
-            <button type="button" className="btn btn-outline-secondary" onClick={() => navigate('/admin/carparks')}>
-              <i className="bi bi-arrow-left me-1" /> Back
-            </button>
+          subtitle={(
+            <span className="d-flex align-items-center gap-2 flex-wrap">
+              <span className={`badge ${STRUCTURE_BADGE_CLASS[source] || 'text-bg-secondary'}`}>{source}</span>
+              <code>{code}</code>
+              {sourceName && <span className="text-muted">· {sourceName}</span>}
+            </span>
           )}
         />
 
         {error && <div className="alert alert-danger" role="alert"><strong>Error:</strong> {error}</div>}
         {notice && <div className="alert alert-success" role="alert">{notice}</div>}
 
-        <form onSubmit={handleSubmit}>
-          {/* Universal fields */}
-          <div className="card shadow-sm mb-3">
+        <form onSubmit={handleSubmit} className="d-flex flex-column gap-3">
+
+          {/* Display & Status */}
+          <div className="card shadow-sm">
             <div className="card-body">
-              <h5 className="card-title">Display & Publishing</h5>
+              <h2 className="h6 fw-bold mb-3">Display & Status</h2>
               <div className="row g-3">
                 <div className="col-12 col-md-8">
                   <label className="form-label">Display name override</label>
                   <input
                     type="text"
                     className="form-control"
-                    name="displayNameOverride"
-                    value={formData.displayNameOverride}
-                    onChange={handleChange}
+                    value={displayNameOverride}
+                    onChange={(e) => setDisplayNameOverride(e.target.value)}
                     placeholder={sourceName || 'Leave blank to use the source name'}
                   />
                   <div className="form-text">Shown on listings and the details page. Leave blank to use the source-provided name.</div>
@@ -226,23 +287,38 @@ function AdminSourceCarparkForm() {
                       className="form-check-input"
                       type="checkbox"
                       id="publishedSwitch"
-                      name="published"
-                      checked={formData.published}
-                      onChange={handleChange}
+                      checked={published}
+                      onChange={(e) => setPublished(e.target.checked)}
                     />
                     <label className="form-check-label" htmlFor="publishedSwitch">
-                      {formData.published ? 'Active (visible to public)' : 'Inactive (hidden)'}
+                      {published ? 'Active' : 'Inactive'}
                     </label>
                   </div>
                 </div>
+                {!published && (
+                  <div className="col-12">
+                    <label className="form-label">Reason <span className="text-danger">*</span></label>
+                    <select
+                      className="form-select"
+                      value={inactiveReason}
+                      onChange={(e) => setInactiveReason(e.target.value)}
+                      required
+                    >
+                      <option value="">Select a reason…</option>
+                      <option value="Closed">Closed</option>
+                      <option value="Renovation">Renovation</option>
+                      <option value="Under Construction">Under Construction</option>
+                    </select>
+                    <div className="form-text">Drivers will see this reason on the carpark badge.</div>
+                  </div>
+                )}
                 <div className="col-12">
                   <label className="form-label">Admin notes</label>
                   <textarea
                     className="form-control"
-                    name="adminNotes"
                     rows={2}
-                    value={formData.adminNotes}
-                    onChange={handleChange}
+                    value={adminNotes}
+                    onChange={(e) => setAdminNotes(e.target.value)}
                     placeholder="Internal notes (not shown to public)"
                   />
                 </div>
@@ -250,210 +326,158 @@ function AdminSourceCarparkForm() {
             </div>
           </div>
 
-          {/* HDB-specific fields */}
+          {/* HDB Details */}
           {source === 'HDB' && (
-            <div className="card shadow-sm mb-3">
+            <div className="card shadow-sm">
               <div className="card-body">
-                <h5 className="card-title">Details</h5>
+                <h2 className="h6 fw-bold mb-3">HDB Details</h2>
                 <div className="row g-3">
                   <div className="col-12 col-md-6">
-                    <label className="form-label">Carpark type</label>
-                    <input type="text" className="form-control" name="car_park_type" value={formData.car_park_type} onChange={handleChange} />
+                    <label className="form-label">Carpark Type</label>
+                    <select className="form-select" value={carParkType} onChange={(e) => setCarParkType(e.target.value)}>
+                      <option value="">— Select —</option>
+                      {(hdbOptions.carParkType || []).map((v) => (
+                        <option key={v} value={v}>{v}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="col-12 col-md-6">
-                    <label className="form-label">Parking system</label>
-                    <input type="text" className="form-control" name="type_of_parking_system" value={formData.type_of_parking_system} onChange={handleChange} />
+                    <label className="form-label">Parking System</label>
+                    <select className="form-select" value={parkingSystem} onChange={(e) => setParkingSystem(e.target.value)}>
+                      <option value="">— Select —</option>
+                      {(hdbOptions.parkingSystem || []).map((v) => (
+                        <option key={v} value={v}>{v}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="col-12 col-md-6">
-                    <label className="form-label">Short-term parking</label>
-                    <input type="text" className="form-control" name="short_term_parking" value={formData.short_term_parking} onChange={handleChange} />
+                    <label className="form-label">Visitor Parking</label>
+                    <select className="form-select" value={shortTermParking} onChange={(e) => setShortTermParking(e.target.value)}>
+                      <option value="">— Select —</option>
+                      {(hdbOptions.shortTermParking || []).map((v) => (
+                        <option key={v} value={v}>{v}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="col-12 col-md-6">
-                    <label className="form-label">Night parking</label>
-                    <input type="text" className="form-control" name="night_parking" value={formData.night_parking} onChange={handleChange} />
+                    <label className="form-label">Night Parking</label>
+                    <select className="form-select" value={nightParking} onChange={(e) => setNightParking(e.target.value)}>
+                      <option value="">— Select —</option>
+                      {(hdbOptions.nightParking || []).map((v) => (
+                        <option key={v} value={v}>{v}</option>
+                      ))}
+                    </select>
                   </div>
-                  <div className="col-12 col-md-4">
-                    <label className="form-label">Free parking</label>
-                    <input type="text" className="form-control" name="free_parking" value={formData.free_parking} onChange={handleChange} />
-                  </div>
-                  <div className="col-12 col-md-4">
-                    <label className="form-label">Gantry height (m)</label>
-                    <input type="number" step="0.01" className="form-control" name="gantry_height" value={formData.gantry_height} onChange={handleChange} />
-                  </div>
-                  <div className="col-12 col-md-4">
-                    <label className="form-label">Basement</label>
-                    <input type="text" className="form-control" name="car_park_basement" value={formData.car_park_basement} onChange={handleChange} />
+                  <div className="col-12 col-md-6">
+                    <label className="form-label">Gantry Height (m)</label>
+                    <input type="number" step="0.1" min="0" className="form-control" value={gantryHeight} onChange={(e) => setGantryHeight(e.target.value)} />
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {source === 'HDB' && (
-            <div className="card shadow-sm mb-3">
-              <div className="card-body">
-                <h5 className="card-title">Parking rate override</h5>
-                <p className="text-muted small">HDB rates are a fixed default. Set an override here to show a custom rate on the details page for this carpark.</p>
-                <textarea
-                  className="form-control"
-                  name="parkingRateOverride"
-                  rows={4}
-                  value={formData.parkingRateOverride}
-                  onChange={handleChange}
-                  placeholder="e.g., $0.60 per half-hour (weekdays) / $1.20 per half-hour (weekends)"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* URA-specific fields */}
+          {/* URA Details */}
           {source === 'URA' && (
-            <div className="card shadow-sm mb-3">
+            <div className="card shadow-sm">
               <div className="card-body">
-                <h5 className="card-title">Details</h5>
+                <h2 className="h6 fw-bold mb-3">URA Details</h2>
                 <div className="row g-3">
                   <div className="col-12">
                     <label className="form-label">Development</label>
-                    <input type="text" className="form-control" name="development" value={formData.development} onChange={handleChange} />
+                    <input type="text" className="form-control" value={development} onChange={(e) => setDevelopment(e.target.value)} />
                   </div>
                   <div className="col-12 col-md-4">
                     <label className="form-label">Car lots</label>
-                    <input type="number" className="form-control" name="noCar" value={formData.noCar} onChange={handleChange} />
+                    <input type="number" className="form-control" value={noCar} onChange={(e) => setNoCar(e.target.value)} />
                   </div>
                   <div className="col-12 col-md-4">
                     <label className="form-label">Heavy vehicle lots</label>
-                    <input type="number" className="form-control" name="noHeavyVehicle" value={formData.noHeavyVehicle} onChange={handleChange} />
+                    <input type="number" className="form-control" value={noHeavyVehicle} onChange={(e) => setNoHeavyVehicle(e.target.value)} />
                   </div>
                   <div className="col-12 col-md-4">
                     <label className="form-label">Motorcycle lots</label>
-                    <input type="number" className="form-control" name="noMotorcycle" value={formData.noMotorcycle} onChange={handleChange} />
+                    <input type="number" className="form-control" value={noMotorcycle} onChange={(e) => setNoMotorcycle(e.target.value)} />
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* URA rate rows */}
-          {source === 'URA' && (
-            <div className="card shadow-sm mb-3">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-center mb-2">
-                  <h5 className="card-title mb-0">Rates</h5>
-                  <button type="button" className="btn btn-sm btn-outline-primary" onClick={addRateRow}>
-                    <i className="bi bi-plus-lg me-1" /> Add row
-                  </button>
-                </div>
-                {rateRows.length === 0 ? (
-                  <p className="text-muted small mb-0">No rate rows. Click "Add row" to create one.</p>
-                ) : (
-                  rateRows.map((row, idx) => (
-                    <div key={idx} className="border rounded p-3 mb-2">
-                      <div className="row g-2">
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">Category</label>
-                          <input className="form-control form-control-sm" value={row.vehCat || ''} onChange={(e) => updateRateField(idx, 'vehCat', e.target.value)} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">Start time</label>
-                          <input className="form-control form-control-sm" value={row.startTime || ''} onChange={(e) => updateRateField(idx, 'startTime', e.target.value)} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">End time</label>
-                          <input className="form-control form-control-sm" value={row.endTime || ''} onChange={(e) => updateRateField(idx, 'endTime', e.target.value)} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">Parking system</label>
-                          <input className="form-control form-control-sm" value={row.parkingSystem || ''} onChange={(e) => updateRateField(idx, 'parkingSystem', e.target.value)} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">Weekday rate</label>
-                          <input className="form-control form-control-sm" value={row.weekdayRate || ''} onChange={(e) => updateRateField(idx, 'weekdayRate', e.target.value)} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">Weekday min</label>
-                          <input className="form-control form-control-sm" value={row.weekdayMin || ''} onChange={(e) => updateRateField(idx, 'weekdayMin', e.target.value)} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">Saturday rate</label>
-                          <input className="form-control form-control-sm" value={row.satdayRate || ''} onChange={(e) => updateRateField(idx, 'satdayRate', e.target.value)} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">Sat min</label>
-                          <input className="form-control form-control-sm" value={row.satdayMin || ''} onChange={(e) => updateRateField(idx, 'satdayMin', e.target.value)} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">Sun/PH rate</label>
-                          <input className="form-control form-control-sm" value={row.sunPHRate || ''} onChange={(e) => updateRateField(idx, 'sunPHRate', e.target.value)} />
-                        </div>
-                        <div className="col-6 col-md-3">
-                          <label className="form-label small">Sun/PH min</label>
-                          <input className="form-control form-control-sm" value={row.sunPHMin || ''} onChange={(e) => updateRateField(idx, 'sunPHMin', e.target.value)} />
-                        </div>
-                        <div className="col-12">
-                          <label className="form-label small">Remarks</label>
-                          <input className="form-control form-control-sm" value={row.remarks || ''} onChange={(e) => updateRateField(idx, 'remarks', e.target.value)} />
-                        </div>
-                      </div>
-                      <div className="text-end mt-2">
-                        <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeRateRow(idx)}>
-                          <i className="bi bi-trash" /> Remove
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
+          {/* Parking rates — identical UI to the Create Carpark form */}
+          <div className="card shadow-sm">
+            <div className="card-body">
+              <div className="d-flex justify-content-between align-items-center mb-3">
+                <h2 className="h6 fw-bold mb-0">Parking rates</h2>
+                <button type="button" className="btn btn-sm btn-outline-primary" onClick={addRateRow}>
+                  <i className="bi bi-plus-circle me-1" /> Add rate row
+                </button>
               </div>
-            </div>
-          )}
-
-          {/* LTA rate rows */}
-          {source === 'LTA' && (
-            <div className="card shadow-sm mb-3">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-center mb-2">
-                  <h5 className="card-title mb-0">Rates</h5>
-                  <button type="button" className="btn btn-sm btn-outline-primary" onClick={addRateRow}>
-                    <i className="bi bi-plus-lg me-1" /> Add row
-                  </button>
-                </div>
-                {rateRows.length === 0 ? (
-                  <p className="text-muted small mb-0">No rate rows. Click "Add row" to create one.</p>
-                ) : (
-                  rateRows.map((row, idx) => (
-                    <div key={idx} className="border rounded p-3 mb-2">
-                      <div className="row g-2">
-                        <div className="col-12 col-md-3">
-                          <label className="form-label small">Category</label>
-                          <input className="form-control form-control-sm" value={row.category || ''} onChange={(e) => updateRateField(idx, 'category', e.target.value)} />
-                        </div>
-                        <div className="col-12 col-md-3">
-                          <label className="form-label small">Weekdays rate 1</label>
-                          <input className="form-control form-control-sm" value={row.weekdays_rate_1 || ''} onChange={(e) => updateRateField(idx, 'weekdays_rate_1', e.target.value)} />
-                        </div>
-                        <div className="col-12 col-md-3">
-                          <label className="form-label small">Weekdays rate 2</label>
-                          <input className="form-control form-control-sm" value={row.weekdays_rate_2 || ''} onChange={(e) => updateRateField(idx, 'weekdays_rate_2', e.target.value)} />
-                        </div>
-                        <div className="col-12 col-md-3">
-                          <label className="form-label small">Saturday rate</label>
-                          <input className="form-control form-control-sm" value={row.saturday_rate || ''} onChange={(e) => updateRateField(idx, 'saturday_rate', e.target.value)} />
-                        </div>
-                        <div className="col-12 col-md-6">
-                          <label className="form-label small">Sunday / PH rate</label>
-                          <input className="form-control form-control-sm" value={row.sunday_publicholiday_rate || ''} onChange={(e) => updateRateField(idx, 'sunday_publicholiday_rate', e.target.value)} />
-                        </div>
-                      </div>
-                      <div className="text-end mt-2">
-                        <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeRateRow(idx)}>
-                          <i className="bi bi-trash" /> Remove
-                        </button>
-                      </div>
+              <p className="text-muted small mb-3">
+                Use <em>Period</em> for the day label, <em>Time</em> for the window, and
+                <em> Rate</em> for the amount text. Reorder with the arrow buttons.
+                {source === 'LTA' && ' Filling these will override the LTA-published rate rows on the public details page.'}
+                {source === 'URA' && ' Filling these will override the URA-published rate rows on the public details page.'}
+                {source === 'HDB' && ' Filling these will override the default HDB rate text on the public details page.'}
+              </p>
+              {rateRows.map((row, index) => (
+                <div className="row g-2 align-items-end mb-2" key={`rate-row-${index}`}>
+                  <div className="col-12 col-md-3">
+                    <label className="form-label small">Period</label>
+                    <input type="text" className="form-control form-control-sm"
+                      value={row.period}
+                      onChange={(e) => handleRateChange(index, 'period', e.target.value)}
+                      placeholder="Weekdays" />
+                  </div>
+                  <div className="col-12 col-md-3">
+                    <label className="form-label small">Time</label>
+                    <input type="text" className="form-control form-control-sm"
+                      value={row.time}
+                      onChange={(e) => handleRateChange(index, 'time', e.target.value)}
+                      placeholder="7am - 5pm" />
+                  </div>
+                  <div className="col-12 col-md-4">
+                    <label className="form-label small">Rate</label>
+                    <input type="text" className="form-control form-control-sm"
+                      value={row.rate}
+                      onChange={(e) => handleRateChange(index, 'rate', e.target.value)}
+                      placeholder="$1.20 per 30 min" />
+                  </div>
+                  <div className="col-12 col-md-2">
+                    <div className="btn-group btn-group-sm w-100" role="group">
+                      <button
+                        type="button"
+                        className="btn btn-outline-secondary"
+                        onClick={() => moveRateRow(index, -1)}
+                        disabled={index === 0}
+                        aria-label="Move row up"
+                      >
+                        <i className="bi bi-arrow-up" />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline-secondary"
+                        onClick={() => moveRateRow(index, 1)}
+                        disabled={index === rateRows.length - 1}
+                        aria-label="Move row down"
+                      >
+                        <i className="bi bi-arrow-down" />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline-danger"
+                        onClick={() => removeRateRow(index)}
+                        disabled={rateRows.length === 1}
+                        aria-label="Remove rate row"
+                      >
+                        <i className="bi bi-trash" />
+                      </button>
                     </div>
-                  ))
-                )}
-              </div>
+                  </div>
+                </div>
+              ))}
             </div>
-          )}
+          </div>
 
           <div className="d-flex justify-content-end gap-2">
             <button type="button" className="btn btn-outline-secondary" onClick={() => navigate('/admin/carparks')} disabled={saving}>

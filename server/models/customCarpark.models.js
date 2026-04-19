@@ -34,9 +34,11 @@ const customCarparkSchema = new mongoose.Schema({
     freeParking: { type: String, default: null },
     gantryHeight: { type: Number, default: null },
 
-    // Draft state. Only `published=true` carparks show up on the public
-    // Browse / Nearby / A-Z listings. Admins see everything regardless.
-    published: { type: Boolean, default: false, index: true },
+    // `published=true` means Active (visible normally). `published=false` means
+    // Inactive — still visible publicly but with a reason badge so drivers see
+    // *why* it's currently unavailable.
+    published: { type: Boolean, default: true, index: true },
+    inactiveReason: { type: String, enum: ['Closed', 'Renovation', 'Under Construction', null], default: null },
 
     // Soft-delete. Non-null means the carpark is hidden everywhere public
     // but can be restored from the admin Management page.

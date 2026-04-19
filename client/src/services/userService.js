@@ -599,12 +599,12 @@ const userService = {
     return result.data;
   },
 
-  setCarparkPublished: async (source, id, published) => {
+  setCarparkPublished: async (source, id, published, inactiveReason = null) => {
     const result = await httpService.request({
       url: `${API_BASE_URL}/api/admin/carpark/source/${encodeURIComponent(source)}/${encodeURIComponent(id)}/publish`,
       method: 'PATCH',
       headers: { ...httpService.buildBearerAuthHeaders(authTokenStore.getAuthToken()) },
-      payload: { published: Boolean(published) },
+      payload: { published: Boolean(published), inactiveReason: inactiveReason || null },
     });
     carparkListingsCache = null;
     return result.data;

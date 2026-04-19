@@ -17,6 +17,18 @@ const hdbCarparkInformationSchema = new mongoose.Schema({
     adminNotes: { type: String, default: null },
     parkingRateOverride: { type: String, default: null },
     published: { type: Boolean, default: true, index: true },
+    inactiveReason: { type: String, enum: ['Closed', 'Renovation', 'Under Construction', null], default: null },
+    // Admin-authored rate rows that override the HDB default rate text when
+    // present. Same shape as CUSTOM rate rows so the edit UI can mirror create.
+    adminRateRowOverrides: {
+        type: [{
+            period: { type: String, default: null },
+            time: { type: String, default: null },
+            rate: { type: String, default: null },
+            orderIndex: { type: Number, default: 0 }
+        }],
+        default: []
+    },
     deleted: { type: Date, default: null, index: true }
 }, { timestamps: true });
 

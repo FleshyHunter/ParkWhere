@@ -425,9 +425,10 @@ function NearbyCard({ item }) {
   const { color, label } = getAvailabilityTier(item);
   const dotClass = `bg-${color}`;
   const availabilityLabel = typeof lots === 'number' ? `${label} - ${lots}` : label;
+  const isInactive = Boolean(item?.inactive);
 
   return (
-    <div className="card h-100 shadow-sm">
+    <div className={`card h-100 shadow-sm ${isInactive ? 'border-warning' : ''}`} style={isInactive ? { opacity: 0.85 } : undefined}>
       <div className="card-body d-flex flex-column">
         <div className="mb-3" style={{ minHeight: '4.5em' }}>
           <h3
@@ -445,14 +446,23 @@ function NearbyCard({ item }) {
           <p className="small text-muted mb-0">{formatDistance(item.distanceKm)}</p>
         </div>
 
-        <div className="d-flex align-items-center gap-2 mb-3">
-          <span
-            className={`rounded-circle flex-shrink-0 ${dotClass}`}
-            style={{ width: 10, height: 10 }}
-            aria-hidden="true"
-          />
-          <span className="small">{availabilityLabel}</span>
-        </div>
+        {isInactive ? (
+          <div className="mb-3">
+            <span className="badge text-bg-warning">
+              <i className="bi bi-exclamation-triangle me-1" />
+              Inactive{item.inactiveReason ? ` · ${item.inactiveReason}` : ''}
+            </span>
+          </div>
+        ) : (
+          <div className="d-flex align-items-center gap-2 mb-3">
+            <span
+              className={`rounded-circle flex-shrink-0 ${dotClass}`}
+              style={{ width: 10, height: 10 }}
+              aria-hidden="true"
+            />
+            <span className="small">{availabilityLabel}</span>
+          </div>
+        )}
 
         <div className="mt-auto">
           <Link
@@ -633,9 +643,19 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
           <span className="fw-semibold">{item.title}</span>
         </td>
         <td>
-          <span className={`badge ${carAvailabilityBadgeClass(item)}`}>
-            {formatCarLotsCompact(item)}
-          </span>
+          {item.inactive ? (
+            <span
+              className="badge text-bg-warning"
+              title={item.inactiveReason || 'Inactive'}
+            >
+              <i className="bi bi-exclamation-triangle me-1" />
+              {item.inactiveReason || 'Inactive'}
+            </span>
+          ) : (
+            <span className={`badge ${carAvailabilityBadgeClass(item)}`}>
+              {formatCarLotsCompact(item)}
+            </span>
+          )}
         </td>
         <td className="text-end text-muted">
           <i className="bi bi-chevron-right" />
@@ -652,7 +672,8 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
     return (
       <button
         type="button"
-        className="btn btn-link p-0 text-decoration-none fw-semibold text-dark"
+        className="btn btn-link p-0 text-decoration-none fw-semibold text-dark text-start"
+        style={{ whiteSpace: 'normal', lineHeight: 1.2 }}
         onClick={() => onSortChange(key)}
       >
         {label} <i className={`bi ${icon} small`} />
@@ -660,18 +681,24 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
     );
   };
 
+  // Bootstrap's default `<th>` padding (0.5rem each side) eats column width
+  // on narrow screens and forces the header text to overflow into the next
+  // column. Tighten it just on mobile.
+  const HEADER_CELL_STYLE = isDesktop
+    ? COLUMN_HEADER_STYLE
+    : { ...COLUMN_HEADER_STYLE, padding: '0.5rem 0.35rem' };
+
   // Column widths: wider on desktop, compact on mobile so the table fits
-  // narrow screens without horizontal scrolling.
+  // narrow screens without horizontal scrolling. We bumped mobile availability
+  // to 96px so badges like "Many - 127" don't get clipped.
   const colWidths = isDesktop
     ? { availability: 240, chevron: 48 }
-    : { availability: 72, chevron: 32 };
+    : { availability: 96, chevron: 28 };
 
-  // On mobile, the vertical rail floats on the viewport's right edge. Add
-  // right padding inside the scroll area so table content doesn't run under
-  // it and the chevron stays visible.
-  const scrollStyle = isDesktop
-    ? TABLE_SCROLL_STYLE
-    : { ...TABLE_SCROLL_STYLE, paddingRight: 22 };
+  // The mobile alphabet rail now lives inside the card as a flex column, so
+  // there's no overlap with table content — no padding hack needed.
+  const scrollStyle = TABLE_SCROLL_STYLE;
+  const MOBILE_RAIL_WIDTH = 28;
 
   return (
     <div className="card shadow-sm position-relative" ref={containerRef}>
@@ -708,61 +735,68 @@ function AzTable({ items, sortBy, sortDir, onSortChange, isDesktop }) {
         </div>
       )}
 
-      <div className="table-responsive" style={scrollStyle}>
-        <table className="table table-hover align-middle mb-0" style={{ tableLayout: 'fixed' }}>
-          <colgroup>
-            <col />
-            <col style={{ width: `${colWidths.availability}px` }} />
-            <col style={{ width: `${colWidths.chevron}px` }} />
-          </colgroup>
-          <thead className="table-light">
-            <tr>
-              <th style={COLUMN_HEADER_STYLE}>{renderSortHeader('Carpark', 'title')}</th>
-              <th style={COLUMN_HEADER_STYLE}>{renderSortHeader('Availability', 'availability')}</th>
-              <th style={COLUMN_HEADER_STYLE} />
-            </tr>
-          </thead>
-          <tbody>{renderedRows}</tbody>
-        </table>
-      </div>
-
-      {railEnabled && !isDesktop && (
-        <div
-          className="d-flex flex-column align-items-center"
-          style={{
-            position: 'fixed',
-            top: '25%',
-            right: 2,
-            fontSize: 10,
-            lineHeight: 1.1,
-            zIndex: 1025,
-            userSelect: 'none',
-          }}
-        >
-          {ALPHABET.map((L) => {
-            const enabled = lettersPresent.has(L);
-            return (
-              <button
-                key={L}
-                type="button"
-                onClick={() => enabled && scrollToLetter(L)}
-                className="btn btn-link p-0 border-0"
-                style={{
-                  color: enabled ? '#0d6efd' : '#c0c0c0',
-                  fontWeight: enabled ? 600 : 400,
-                  textDecoration: 'none',
-                  cursor: enabled ? 'pointer' : 'default',
-                  minWidth: 16,
-                }}
-                disabled={!enabled}
-                tabIndex={enabled ? 0 : -1}
-              >
-                {L}
-              </button>
-            );
-          })}
+      <div className="d-flex" style={{ alignItems: 'stretch' }}>
+        <div className="table-responsive flex-grow-1" style={{ ...scrollStyle, minWidth: 0 }}>
+          <table className="table table-hover align-middle mb-0" style={{ tableLayout: 'fixed' }}>
+            <colgroup>
+              <col />
+              <col style={{ width: `${colWidths.availability}px` }} />
+              <col style={{ width: `${colWidths.chevron}px` }} />
+            </colgroup>
+            <thead className="table-light">
+              <tr>
+                <th style={HEADER_CELL_STYLE}>{renderSortHeader('Carpark', 'title')}</th>
+                <th style={HEADER_CELL_STYLE}>{renderSortHeader(isDesktop ? 'Availability' : 'Lots', 'availability')}</th>
+                <th style={HEADER_CELL_STYLE} />
+              </tr>
+            </thead>
+            <tbody>{renderedRows}</tbody>
+          </table>
         </div>
-      )}
+
+        {railEnabled && !isDesktop && (
+          <div
+            className="d-flex flex-column align-items-center bg-white border-start"
+            style={{
+              flex: `0 0 ${MOBILE_RAIL_WIDTH}px`,
+              width: MOBILE_RAIL_WIDTH,
+              fontSize: 10,
+              lineHeight: 1.1,
+              userSelect: 'none',
+              paddingTop: 4,
+              paddingBottom: 4,
+              position: 'sticky',
+              top: 0,
+              alignSelf: 'flex-start',
+              maxHeight: '100vh',
+              overflowY: 'auto',
+            }}
+          >
+            {ALPHABET.map((L) => {
+              const enabled = lettersPresent.has(L);
+              return (
+                <button
+                  key={L}
+                  type="button"
+                  onClick={() => enabled && scrollToLetter(L)}
+                  className="btn btn-link p-0 border-0"
+                  style={{
+                    color: enabled ? '#0d6efd' : '#c0c0c0',
+                    fontWeight: enabled ? 600 : 400,
+                    textDecoration: 'none',
+                    cursor: enabled ? 'pointer' : 'default',
+                    minWidth: 16,
+                  }}
+                  disabled={!enabled}
+                  tabIndex={enabled ? 0 : -1}
+                >
+                  {L}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

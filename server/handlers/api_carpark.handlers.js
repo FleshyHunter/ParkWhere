@@ -145,12 +145,13 @@ function getHdbParkingRate(code, hdbSpecialRateCodes = new Set()) {
         : HDB_STANDARD_PARKING_RATE;
 }
 
-// Drop generic carparks whose linked source record has been soft-deleted or
-// unpublished by an admin. Applied before rendering public listings/details.
+// Drop generic carparks whose linked source record has been soft-deleted by an
+// admin. Inactive carparks (`published === false`) are intentionally NOT
+// filtered out — they're surfaced publicly with an inactive reason badge so
+// drivers see *why* the carpark is unavailable instead of having it disappear.
 function isSourceRecordVisible(rec) {
     if (!rec) return false;
     if (rec.deleted) return false;
-    if (rec.published === false) return false;
     return true;
 }
 
@@ -187,6 +188,8 @@ function buildListingFromGenericCarpark(genericCarpark = {}, availabilityMaps = 
             latitude: live?.latitude ?? null,
             longitude: live?.longitude ?? null,
             genericCarparkId: String(genericCarpark?._id || ''),
+            inactive: hdbItem?.published === false,
+            inactiveReason: hdbItem?.inactiveReason || null,
             ...lotMetrics,
             attributes: {
                 parkingRate: getHdbParkingRate(code, hdbSpecialRateCodes),
@@ -222,6 +225,8 @@ function buildListingFromGenericCarpark(genericCarpark = {}, availabilityMaps = 
             latitude: live?.latitude ?? toNumberOrNull(uraItem?.latitude),
             longitude: live?.longitude ?? toNumberOrNull(uraItem?.longitude),
             genericCarparkId: String(genericCarpark?._id || ''),
+            inactive: uraItem?.published === false,
+            inactiveReason: uraItem?.inactiveReason || null,
             ...lotMetrics,
             attributes: {
                 development: uraItem?.development || null,
@@ -251,6 +256,8 @@ function buildListingFromGenericCarpark(genericCarpark = {}, availabilityMaps = 
             latitude: live?.latitude ?? toNumberOrNull(ltaItem?.Latitude),
             longitude: live?.longitude ?? toNumberOrNull(ltaItem?.Longitude),
             genericCarparkId: String(genericCarpark?._id || ''),
+            inactive: ltaItem?.published === false,
+            inactiveReason: ltaItem?.inactiveReason || null,
             ...lotMetrics,
             attributes: {
                 agency: ltaItem?.Agency || null,
@@ -293,6 +300,8 @@ function buildListingFromCustomCarpark(customItem = {}) {
         longitude: customItem?.longitude ?? null,
         genericCarparkId: '',
         customCarparkId: String(customItem?._id || ''),
+        inactive: customItem?.published === false,
+        inactiveReason: customItem?.inactiveReason || null,
         attributes: {
             carParkType: customItem?.carParkType || null,
             parkingSystem: customItem?.parkingSystem || null,
@@ -464,9 +473,10 @@ const getCombinedCarparkListingsHandler = async (req, res) => {
                 .populate('ltaCarparkId')
                 .lean(),
             HDBSpecialCarparkRate.find({}, { car_park_no: 1 }).lean(),
-            // Public listings only include active (published, non-deleted)
-            // custom carparks. Inactive and soft-deleted entries stay hidden.
-            CustomCarpark.find({ published: true, deleted: null }).lean()
+            // Public listings include both Active (published) and Inactive
+            // (published=false with a reason) custom carparks. Only soft-deleted
+            // entries are hidden — inactive ones surface with a reason badge.
+            CustomCarpark.find({ deleted: null }).lean()
         ]);
         const hdbSpecialRateCodes = new Set(
             hdbSpecialRateItems
@@ -502,7 +512,7 @@ const getCarparkDetailsHandler = async (req, res) => {
             // endpoint too — otherwise a direct URL would leak unpublished
             // carparks. Admins preview via the admin list page which hits the
             // admin endpoint instead.
-            const customDoc = await CustomCarpark.findOne({ code, published: true, deleted: null }).lean();
+            const customDoc = await CustomCarpark.findOne({ code, deleted: null }).lean();
             if (!customDoc) {
                 return res.status(404).json({ error: 'Carpark not found.' });
             }
@@ -547,7 +557,27 @@ const getCarparkDetailsHandler = async (req, res) => {
             return res.status(404).json({ error: 'Carpark not found.' });
         }
 
-        const rates = await buildRelevantRateData(item);
+        // If the admin authored override rate rows on this source carpark, use
+        // them instead of the source rate collection. Override rows are
+        // structured as period/time/rate triples — the same shape CUSTOM uses
+        // and the same shape the details page already knows how to render.
+        const matchingGeneric = filterVisibleGenericItems(genericItems).find((gc) => {
+            if (source === 'HDB') return normalizeCarparkCode(gc?.hdbCarparkInformationId?.car_park_no) === code;
+            if (source === 'URA') return normalizeCarparkCode(gc?.uraParkingPlaceId?.ppCode) === code;
+            if (source === 'LTA') return normalizeCarparkCode(gc?.ltaCarparkId?.CarParkID) === code;
+            return false;
+        });
+        const sourceDoc = matchingGeneric?.hdbCarparkInformationId
+            || matchingGeneric?.uraParkingPlaceId
+            || matchingGeneric?.ltaCarparkId
+            || null;
+        const overrideRows = Array.isArray(sourceDoc?.adminRateRowOverrides)
+            ? [...sourceDoc.adminRateRowOverrides].sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0))
+            : [];
+
+        const rates = overrideRows.length > 0
+            ? { ltaRawRates: [], uraRawRates: [], customRateRows: overrideRows }
+            : await buildRelevantRateData(item);
 
         return res.json({
             lastUpdated: listings.lastUpdated,

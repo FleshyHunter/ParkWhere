@@ -10,6 +10,16 @@ const LTACarparkRate = require('../models/ltaCarparkRate.models');
 const Review = require('../models/review.models');
 
 const VALID_STRUCTURES = new Set(['HDB', 'URA', 'LTA']);
+const VALID_INACTIVE_REASONS = new Set(['Closed', 'Renovation', 'Under Construction']);
+
+// Normalize an inactive reason string and validate it against the allowed
+// vocabulary. Returns null when invalid or empty.
+function normalizeInactiveReason(value) {
+    if (value == null) return null;
+    const str = String(value).trim();
+    if (!str) return null;
+    return VALID_INACTIVE_REASONS.has(str) ? str : null;
+}
 
 function toNumberOrNull(value) {
     if (value === null || value === undefined || value === '') return null;
@@ -55,7 +65,8 @@ function buildCarparkDoc(payload = {}) {
         nightParking: toTrimmedStringOrNull(payload.nightParking),
         freeParking: toTrimmedStringOrNull(payload.freeParking),
         gantryHeight: toNumberOrNull(payload.gantryHeight),
-        published: Boolean(payload.published)
+        published: payload.published === undefined ? true : Boolean(payload.published),
+        inactiveReason: normalizeInactiveReason(payload.inactiveReason)
     };
 }
 
@@ -65,6 +76,13 @@ function validateCarparkDoc(doc) {
         errors.push('carparkStructure must be one of HDB, URA, LTA');
     }
     if (!doc.address) errors.push('address is required');
+    if (doc.published === false && !doc.inactiveReason) {
+        errors.push('inactiveReason is required when the carpark is Inactive (Closed, Renovation, Under Construction)');
+    }
+    if (doc.published === true && doc.inactiveReason) {
+        // Active carparks shouldn't carry a stale reason — clear it on save.
+        doc.inactiveReason = null;
+    }
     if (doc.latitude != null && (doc.latitude < 1 || doc.latitude > 2)) {
         errors.push('latitude must be within Singapore bounds (~1-2)');
     }
@@ -388,6 +406,7 @@ function shapeUnifiedRow(source, doc) {
             address: doc.address || null,
             structure: 'HDB',
             published: doc.published !== false,
+            inactiveReason: doc.inactiveReason || null,
             deleted: doc.deleted || null,
             updatedAt: doc.updatedAt || null,
         };
@@ -401,6 +420,7 @@ function shapeUnifiedRow(source, doc) {
             address: doc.development || null,
             structure: 'URA',
             published: doc.published !== false,
+            inactiveReason: doc.inactiveReason || null,
             deleted: doc.deleted || null,
             updatedAt: doc.updatedAt || null,
         };
@@ -414,6 +434,7 @@ function shapeUnifiedRow(source, doc) {
             address: doc.Area || null,
             structure: 'LTA',
             published: doc.published !== false,
+            inactiveReason: doc.inactiveReason || null,
             deleted: doc.deleted || null,
             updatedAt: doc.updatedAt || null,
         };
@@ -579,9 +600,25 @@ async function togglePublishCarparkHandler(req, res) {
         if (!mongoose.Types.ObjectId.isValid(String(id))) {
             return res.status(400).json({ message: 'Invalid id' });
         }
-        const updated = await Model.findByIdAndUpdate(id, { $set: { published } }, { new: true }).lean();
+
+        const update = { published };
+        if (published) {
+            // Going Active — clear any stale reason left over from a previous
+            // Inactive period.
+            update.inactiveReason = null;
+        } else {
+            const reason = normalizeInactiveReason(req.body?.inactiveReason);
+            if (!reason) {
+                return res.status(400).json({
+                    message: 'inactiveReason is required when marking a carpark Inactive. Choose Closed, Renovation, or Under Construction.'
+                });
+            }
+            update.inactiveReason = reason;
+        }
+
+        const updated = await Model.findByIdAndUpdate(id, { $set: update }, { new: true }).lean();
         if (!updated) return res.status(404).json({ message: 'Carpark not found' });
-        return res.json({ message: 'Updated', id, published });
+        return res.json({ message: 'Updated', id, published, inactiveReason: update.inactiveReason });
     } catch (error) {
         return res.status(500).json({ message: error.message });
     }
@@ -593,14 +630,142 @@ async function togglePublishCarparkHandler(req, res) {
 // because its metadata is still owned by the LTA DataMall feed (`Area`,
 // `Development`, `Latitude`, `Longitude`, `Agency` are the sync-managed fields
 // and are intentionally excluded here).
-async function fetchSourceRates(source, carparkDoc) {
-    if (source === 'HDB') return [];
-    if (source === 'URA') {
-        return URACarparkRate.find({ ppCode: carparkDoc.ppCode }).sort({ startTime: 1 }).lean();
+// For the admin edit form we always show the simple period/time/rate row
+// editor. The form initialises with whatever overrides the admin has
+// previously saved on the source record — empty array if none exist yet.
+function fetchSourceOverrideRates(source, carparkDoc) {
+    const rows = Array.isArray(carparkDoc?.adminRateRowOverrides) ? carparkDoc.adminRateRowOverrides : [];
+    return [...rows].sort((a, b) => (a.orderIndex || 0) - (b.orderIndex || 0));
+}
+
+// LTACarparkRate.carpark stores the carpark *name* (e.g. "313@Somerset"),
+// not the CarParkID. Match by normalised name(s) so we surface the same rate
+// rows the public details page uses.
+function normalizeRateNameKey(value) {
+    return String(value || '').trim().toUpperCase().replace(/\s+/g, ' ');
+}
+
+// --- URA rate normalisation ------------------------------------------------
+// Mirrors the logic in client `CarparkDetailsPage` so the edit form starts
+// with the same row count + grouping the public details page shows.
+
+function isNonEmptyStr(v) {
+    return typeof v === 'string' && v.trim() !== '';
+}
+
+function formatUraRateText(rate, mins) {
+    if (!isNonEmptyStr(rate)) return null;
+    const cleaned = String(rate).replace(/[^0-9.]/g, '');
+    if (!cleaned) return rate.trim();
+    const dollars = Number(cleaned);
+    if (!Number.isFinite(dollars)) return null;
+    if (dollars === 0) return 'Free';
+    const formatted = `$${dollars.toFixed(2)}`;
+    const minutes = Number(mins);
+    if (Number.isFinite(minutes) && minutes > 0) {
+        let unit;
+        if (minutes === 30) unit = 'half-hour';
+        else if (minutes === 60) unit = 'hour';
+        else if (minutes % 60 === 0) unit = `${minutes / 60} hour${minutes / 60 > 1 ? 's' : ''}`;
+        else unit = `${minutes} mins`;
+        return `${formatted} / ${unit}`;
     }
-    if (source === 'LTA') {
-        return LTACarparkRate.find({ carpark: carparkDoc.CarParkID }).sort({ category: 1 }).lean();
+    if (isNonEmptyStr(mins)) return `${formatted} / ${String(mins).trim()}`;
+    return formatted;
+}
+
+function parseUraTimeToMinutes(value) {
+    if (!isNonEmptyStr(value)) return Number.POSITIVE_INFINITY;
+    const s = value.trim();
+    const military = s.match(/^(\d{1,2})[:.]?(\d{2})$/);
+    if (military) {
+        const h = Number(military[1]);
+        const m = Number(military[2]);
+        if (Number.isFinite(h) && Number.isFinite(m)) return h * 60 + m;
     }
+    const twelve = s.match(/^(\d{1,2})[:.](\d{2})\s*(AM|PM)$/i);
+    if (twelve) {
+        let h = Number(twelve[1]);
+        const m = Number(twelve[2]);
+        if (twelve[3].toUpperCase() === 'PM' && h < 12) h += 12;
+        if (twelve[3].toUpperCase() === 'AM' && h === 12) h = 0;
+        if (Number.isFinite(h) && Number.isFinite(m)) return h * 60 + m;
+    }
+    return Number.POSITIVE_INFINITY;
+}
+
+function combineUraPeriodLabel(dayTypes) {
+    const has = (x) => dayTypes.includes(x);
+    if (has('Weekdays') && has('Saturday') && has('Sun / PH')) return 'All days';
+    if (has('Weekdays') && has('Saturday')) return 'Mon - Sat';
+    if (has('Saturday') && has('Sun / PH')) return 'Weekends';
+    if (has('Weekdays') && has('Sun / PH')) return 'Weekdays & Sun / PH';
+    return dayTypes.join(' & ');
+}
+
+function uraPeriodSortOrder(dayTypes) {
+    if (dayTypes.length === 3) return 0;
+    if (dayTypes.includes('Weekdays') && dayTypes.includes('Saturday')) return 1;
+    if (dayTypes.includes('Weekdays')) return 2;
+    if (dayTypes.includes('Saturday')) return 3;
+    return 4;
+}
+
+function normalizeUraRateRecords(records) {
+    if (!Array.isArray(records) || records.length === 0) return [];
+
+    const carRecords = records.filter((r) => {
+        const cat = String(r?.vehCat || '').toLowerCase();
+        return cat === '' || cat === 'car' || cat.includes('car');
+    });
+    const source = carRecords.length > 0 ? carRecords : records;
+
+    const allRows = [];
+    source.forEach((rec) => {
+        const timeRange = (isNonEmptyStr(rec?.startTime) && isNonEmptyStr(rec?.endTime))
+            ? `${rec.startTime} - ${rec.endTime}`
+            : 'All day';
+        const timeSortKey = parseUraTimeToMinutes(rec?.startTime);
+
+        const byRate = new Map();
+        const addDay = (dayType, formatted) => {
+            if (!formatted) return;
+            const list = byRate.get(formatted) || [];
+            list.push(dayType);
+            byRate.set(formatted, list);
+        };
+        addDay('Weekdays', formatUraRateText(rec?.weekdayRate, rec?.weekdayMin));
+        addDay('Saturday', formatUraRateText(rec?.satdayRate, rec?.satdayMin));
+        addDay('Sun / PH', formatUraRateText(rec?.sunPHRate, rec?.sunPHMin));
+
+        byRate.forEach((dayTypes, rate) => {
+            allRows.push({
+                period: combineUraPeriodLabel(dayTypes),
+                time: timeRange,
+                rate,
+                timeSortKey,
+                periodSortKey: uraPeriodSortOrder(dayTypes),
+            });
+        });
+    });
+
+    allRows.sort((a, b) => {
+        if (a.timeSortKey !== b.timeSortKey) return a.timeSortKey - b.timeSortKey;
+        return a.periodSortKey - b.periodSortKey;
+    });
+
+    return allRows.map(({ timeSortKey, periodSortKey, ...row }) => row); // eslint-disable-line no-unused-vars
+}
+
+// Starter rate rows are now derived **client-side** by re-using the same
+// normalizer the public details page renders with (see
+// client/src/utils/carparkRates.js). The admin form fetches the public
+// carpark details endpoint when no overrides exist yet and runs the
+// normalizer locally — that guarantees the editor starts with exactly the
+// row count, period grouping, and rate formatting drivers see on the public
+// page. The server returns an empty array here when no overrides have been
+// saved, signalling "client should derive a starter set itself".
+async function deriveStartingRateRows(/* source, carparkDoc */) {
     return [];
 }
 
@@ -616,8 +781,12 @@ async function getSourceCarparkByIdHandler(req, res) {
         }
         const item = await Model.findById(id).lean();
         if (!item) return res.status(404).json({ message: 'Carpark not found' });
-        const rateRows = await fetchSourceRates(source.toUpperCase(), item);
-        return res.json({ source: source.toUpperCase(), item, rateRows });
+        const src = source.toUpperCase();
+        let rateRows = fetchSourceOverrideRates(src, item);
+        if (rateRows.length === 0) {
+            rateRows = await deriveStartingRateRows(src, item);
+        }
+        return res.json({ source: src, item, rateRows });
     } catch (error) {
         return res.status(500).json({ message: error.message });
     }
@@ -629,8 +798,8 @@ const EDITABLE_FIELDS = {
     HDB: [
         'displayNameOverride',
         'adminNotes',
-        'parkingRateOverride',
         'published',
+        'inactiveReason',
         'car_park_type',
         'type_of_parking_system',
         'short_term_parking',
@@ -643,6 +812,7 @@ const EDITABLE_FIELDS = {
         'displayNameOverride',
         'adminNotes',
         'published',
+        'inactiveReason',
         'development',
         'noCar',
         'noHeavyVehicle',
@@ -651,7 +821,8 @@ const EDITABLE_FIELDS = {
     LTA: [
         'displayNameOverride',
         'adminNotes',
-        'published'
+        'published',
+        'inactiveReason'
     ]
 };
 
@@ -663,52 +834,26 @@ function pickEditable(source, payload = {}) {
             let value = payload[key];
             if (typeof value === 'string') value = value.trim() || null;
             if (key === 'published') value = Boolean(value);
+            if (key === 'inactiveReason') value = normalizeInactiveReason(value);
             if (key === 'gantry_height') value = toNumberOrNull(value);
             out[key] = value;
         }
     }
+    // Active carparks should never carry a stale reason; clear it.
+    if (out.published === true) out.inactiveReason = null;
     return out;
 }
 
-async function replaceSourceRates(source, carparkDoc, rateRows) {
-    if (!Array.isArray(rateRows)) return;
-    if (source === 'URA') {
-        await URACarparkRate.deleteMany({ ppCode: carparkDoc.ppCode });
-        const clean = rateRows
-            .map((r) => ({
-                ppCode: carparkDoc.ppCode,
-                ppName: toTrimmedStringOrNull(r?.ppName),
-                vehCat: toTrimmedStringOrNull(r?.vehCat),
-                startTime: toTrimmedStringOrNull(r?.startTime),
-                endTime: toTrimmedStringOrNull(r?.endTime),
-                weekdayRate: toTrimmedStringOrNull(r?.weekdayRate),
-                weekdayMin: toTrimmedStringOrNull(r?.weekdayMin),
-                satdayRate: toTrimmedStringOrNull(r?.satdayRate),
-                satdayMin: toTrimmedStringOrNull(r?.satdayMin),
-                sunPHRate: toTrimmedStringOrNull(r?.sunPHRate),
-                sunPHMin: toTrimmedStringOrNull(r?.sunPHMin),
-                remarks: toTrimmedStringOrNull(r?.remarks),
-                parkingSystem: toTrimmedStringOrNull(r?.parkingSystem),
-                parkCapacity: r?.parkCapacity ?? null
-            }))
-            .filter((r) => r.vehCat || r.weekdayRate || r.satdayRate || r.sunPHRate);
-        if (clean.length > 0) await URACarparkRate.insertMany(clean, { ordered: false });
-        return;
-    }
-    if (source === 'LTA') {
-        await LTACarparkRate.deleteMany({ carpark: carparkDoc.CarParkID });
-        const clean = rateRows
-            .map((r) => ({
-                carpark: carparkDoc.CarParkID,
-                category: toTrimmedStringOrNull(r?.category),
-                weekdays_rate_1: toTrimmedStringOrNull(r?.weekdays_rate_1),
-                weekdays_rate_2: toTrimmedStringOrNull(r?.weekdays_rate_2),
-                saturday_rate: toTrimmedStringOrNull(r?.saturday_rate),
-                sunday_publicholiday_rate: toTrimmedStringOrNull(r?.sunday_publicholiday_rate)
-            }))
-            .filter((r) => r.weekdays_rate_1 || r.weekdays_rate_2 || r.saturday_rate || r.sunday_publicholiday_rate);
-        if (clean.length > 0) await LTACarparkRate.insertMany(clean, { ordered: false });
-    }
+function buildOverrideRateRowsForSave(rateRows) {
+    if (!Array.isArray(rateRows)) return null;
+    return rateRows
+        .map((row, index) => ({
+            period: toTrimmedStringOrNull(row?.period),
+            time: toTrimmedStringOrNull(row?.time),
+            rate: toTrimmedStringOrNull(row?.rate),
+            orderIndex: Number.isFinite(Number(row?.orderIndex)) ? Number(row.orderIndex) : index
+        }))
+        .filter((row) => row.period && row.time && row.rate);
 }
 
 async function updateSourceCarparkHandler(req, res) {
@@ -724,14 +869,24 @@ async function updateSourceCarparkHandler(req, res) {
         }
 
         const updates = pickEditable(src, req.body || {});
+        if (updates.published === false && !updates.inactiveReason) {
+            return res.status(400).json({
+                message: 'inactiveReason is required when marking a carpark Inactive. Choose Closed, Renovation, or Under Construction.'
+            });
+        }
+
+        // Always save the admin-authored override rate rows (period/time/rate
+        // triples) onto the source record itself — no per-source rate-row
+        // schema branching anymore. Empty array clears the override.
+        const overrideRows = buildOverrideRateRowsForSave(req.body?.rateRows);
+        if (overrideRows !== null) {
+            updates.adminRateRowOverrides = overrideRows;
+        }
+
         const updated = await Model.findByIdAndUpdate(id, { $set: updates }, { new: true });
         if (!updated) return res.status(404).json({ message: 'Carpark not found' });
 
-        if (Array.isArray(req.body?.rateRows) && (src === 'URA' || src === 'LTA')) {
-            await replaceSourceRates(src, updated, req.body.rateRows);
-        }
-
-        const rateRows = await fetchSourceRates(src, updated);
+        const rateRows = fetchSourceOverrideRates(src, updated);
         return res.json({ source: src, item: updated.toObject(), rateRows });
     } catch (error) {
         return res.status(500).json({ message: error.message });

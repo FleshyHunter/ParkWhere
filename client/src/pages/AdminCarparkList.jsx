@@ -57,6 +57,8 @@ function AdminCarparkList() {
   const [error, setError] = useState('');
   const [actioningRow, setActioningRow] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [pendingInactive, setPendingInactive] = useState(null);
+  const [inactiveReasonInput, setInactiveReasonInput] = useState('');
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -152,12 +154,38 @@ function AdminCarparkList() {
   };
 
   const handleTogglePublish = async (row) => {
+    // Going Inactive requires a reason — open the modal instead of firing
+    // immediately. Going Active is one-click (clears the reason server-side).
+    if (row.published) {
+      setPendingInactive(row);
+      setInactiveReasonInput(row.inactiveReason || '');
+      const modalEl = document.getElementById('InactiveReasonModal');
+      if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      return;
+    }
     setActioningRow(row.id);
     try {
-      await userService.setCarparkPublished(row.source, row.id, !row.published);
+      await userService.setCarparkPublished(row.source, row.id, true);
       fetchItems();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update publish state.');
+    } finally {
+      setActioningRow(null);
+    }
+  };
+
+  const confirmMakeInactive = async () => {
+    if (!pendingInactive || !inactiveReasonInput) return;
+    setActioningRow(pendingInactive.id);
+    try {
+      await userService.setCarparkPublished(pendingInactive.source, pendingInactive.id, false, inactiveReasonInput);
+      const modalEl = document.getElementById('InactiveReasonModal');
+      if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+      setPendingInactive(null);
+      setInactiveReasonInput('');
+      fetchItems();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to mark inactive.');
     } finally {
       setActioningRow(null);
     }
@@ -178,7 +206,11 @@ function AdminCarparkList() {
   const renderStatusBadge = (row) => {
     if (row.deleted) return <span className="badge text-bg-danger">Deleted</span>;
     if (row.published) return <span className="badge text-bg-success">Active</span>;
-    return <span className="badge text-bg-warning">Inactive</span>;
+    return (
+      <span className="badge text-bg-warning" title={row.inactiveReason || 'Inactive'}>
+        Inactive{row.inactiveReason ? ` · ${row.inactiveReason}` : ''}
+      </span>
+    );
   };
 
   return (
@@ -401,6 +433,48 @@ function AdminCarparkList() {
               </nav>
             </div>
           )}
+        </div>
+
+        <div className="modal fade" id="InactiveReasonModal" tabIndex="-1" aria-hidden="true">
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content">
+              <div className="modal-header">
+                <h5 className="modal-title">Mark as Inactive</h5>
+                <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close" />
+              </div>
+              <div className="modal-body">
+                <p className="mb-2">
+                  Set <strong>{pendingInactive?.name || pendingInactive?.address || pendingInactive?.code}</strong> to Inactive?
+                </p>
+                <p className="text-muted small mb-3">
+                  Drivers will still see this carpark on Browse and Find Carpark, but with the reason badge shown below.
+                </p>
+                <label className="form-label">Reason <span className="text-danger">*</span></label>
+                <select
+                  className="form-select"
+                  value={inactiveReasonInput}
+                  onChange={(e) => setInactiveReasonInput(e.target.value)}
+                  required
+                >
+                  <option value="">Select a reason…</option>
+                  <option value="Closed">Closed</option>
+                  <option value="Renovation">Renovation</option>
+                  <option value="Under Construction">Under Construction</option>
+                </select>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button
+                  type="button"
+                  className="btn btn-warning"
+                  onClick={confirmMakeInactive}
+                  disabled={!inactiveReasonInput || Boolean(actioningRow)}
+                >
+                  {actioningRow ? 'Saving…' : 'Mark Inactive'}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="modal fade" id="DeleteCarparkModal" tabIndex="-1" aria-hidden="true">

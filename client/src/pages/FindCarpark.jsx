@@ -98,6 +98,24 @@ const carparkMarkerBlueIcon = L.icon({
   popupAnchor: [0, -40],
 });
 
+// Muted grey pin used for inactive carparks. Drawn inline as a div so we
+// don't have to ship another SVG asset, and overlaid with a small dashed
+// circle so drivers can tell at a glance that the pin isn't available.
+const carparkMarkerInactiveIcon = L.divIcon({
+  className: '',
+  iconSize: [36, 48],
+  iconAnchor: [18, 46],
+  popupAnchor: [0, -40],
+  html: `
+    <div style="position:relative;width:36px;height:48px;opacity:0.85;">
+      <div style="position:absolute;left:50%;top:4px;width:26px;height:26px;background:#9aa0a6;border:2px solid #ffffff;border-radius:50% 50% 50% 0;transform:translateX(-50%) rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,0.24);"></div>
+      <div style="position:absolute;left:50%;top:11px;transform:translateX(-50%);width:14px;height:14px;border-radius:999px;background:#ffffff;display:flex;align-items:center;justify-content:center;">
+        <i class="bi bi-x-lg" style="font-size:10px;color:#5f6368;line-height:1;font-weight:700;"></i>
+      </div>
+    </div>
+  `,
+});
+
 function createEVChargingPinIcon({ pinColor, boltColor = '#1a73e8', centerBackground = '#ffffff' }) {
   return L.divIcon({
     className: '',
@@ -698,6 +716,7 @@ function escapeHtml(value) {
 
 function createPopupHtml(item, distanceLabel) {
   const resolvedDistanceLabel = distanceLabel || formatDistance(item.distanceKm);
+  const isInactive = Boolean(item?.inactive);
   const lotIndicator = getLotStatusIndicator(item.availableCarLots);
   const availableLotsLabel = formatValue(item.availableCarLots);
 
@@ -705,18 +724,40 @@ function createPopupHtml(item, distanceLabel) {
     `<div style="min-width:220px">`,
     `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">`,
     `<div style="font-weight:700">${escapeHtml(item.title || item.code)}</div>`,
-    `<span title="${escapeHtml(lotIndicator.label)}" style="display:inline-block;width:10px;height:10px;border-radius:999px;background:${escapeHtml(lotIndicator.color)};flex-shrink:0"></span>`,
+  ];
+
+  if (isInactive) {
+    const reason = item.inactiveReason || 'Inactive';
+    lines.push(
+      `<span title="${escapeHtml(reason)}" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#856404;background:#fff3cd;border:1px solid #ffeeba;border-radius:999px;padding:2px 8px;flex-shrink:0">⚠ ${escapeHtml(reason)}</span>`
+    );
+  } else {
+    lines.push(
+      `<span title="${escapeHtml(lotIndicator.label)}" style="display:inline-block;width:10px;height:10px;border-radius:999px;background:${escapeHtml(lotIndicator.color)};flex-shrink:0"></span>`
+    );
+  }
+
+  lines.push(
     `</div>`,
     `<div style="font-size:12px;color:#6c757d;margin-bottom:6px">${escapeHtml(item.source)} ${escapeHtml(item.code)}</div>`,
     `<div><strong>Distance:</strong> ${escapeHtml(resolvedDistanceLabel)}</div>`,
-    `<div><strong>Car lots:</strong> ${escapeHtml(availableLotsLabel)}</div>`,
+  );
+
+  if (isInactive) {
+    lines.push(
+      `<div style="margin-top:4px;font-size:12px;color:#856404">Live availability hidden — carpark currently unavailable.</div>`
+    );
+  } else {
+    lines.push(`<div><strong>Car lots:</strong> ${escapeHtml(availableLotsLabel)}</div>`);
+  }
+
+  lines.push(
     `<button type="button" data-directions-carpark-id="${escapeHtml(item.id)}" style="margin-top:8px;border:1px solid #0d6efd;background:#fff;color:#0d6efd;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:6px;cursor:pointer">`,
     `<i class="bi bi-sign-turn-right"></i>`,
     `<span>Directions</span>`,
     `</button>`,
-  ];
-
-  lines.push('</div>');
+    '</div>',
+  );
 
   return lines.join('');
 }
@@ -1133,6 +1174,8 @@ function FindCarpark() {
           availableHeavyCarLots: item?.availableHeavyCarLots ?? null,
           totalHeavyCarLots: item?.totalHeavyCarLots ?? null,
           attributes: item?.attributes || {},
+          inactive: Boolean(item?.inactive),
+          inactiveReason: item?.inactiveReason || null,
         };
       })
       .filter(Boolean);
@@ -2142,9 +2185,11 @@ function FindCarpark() {
 
     if (showCarparkMarkers) {
       carparksForMap.forEach((item) => {
-        const markerIcon = selectedMapPoint?.type === 'carpark' && selectedMapPoint.id === item.id
-          ? carparkMarkerRedIcon
-          : carparkMarkerBlueIcon;
+        const isInactive = Boolean(item?.inactive);
+        const isSelected = selectedMapPoint?.type === 'carpark' && selectedMapPoint.id === item.id;
+        const markerIcon = isInactive
+          ? carparkMarkerInactiveIcon
+          : (isSelected ? carparkMarkerRedIcon : carparkMarkerBlueIcon);
 
         const marker = L.marker([item.lat, item.lng], {
           icon: markerIcon,
@@ -2164,6 +2209,7 @@ function FindCarpark() {
         markerMetaByIdRef.current.set(item.id, {
           type: 'carpark',
           isOccupied: false,
+          isInactive,
         });
       });
     }
@@ -2217,9 +2263,10 @@ function FindCarpark() {
       }
 
       if (meta.type === 'carpark') {
-        const nextIcon = selectedMapPoint?.type === 'carpark' && selectedMapPoint.id === markerId
-          ? carparkMarkerRedIcon
-          : carparkMarkerBlueIcon;
+        const isSelected = selectedMapPoint?.type === 'carpark' && selectedMapPoint.id === markerId;
+        const nextIcon = meta.isInactive
+          ? carparkMarkerInactiveIcon
+          : (isSelected ? carparkMarkerRedIcon : carparkMarkerBlueIcon);
         marker.setIcon(nextIcon);
         return;
       }
@@ -2721,9 +2768,19 @@ function FindCarpark() {
                                 >
                                   <div className="d-flex justify-content-between align-items-center">
                                     <div className="fw-semibold text-truncate" style={{ maxWidth: '80%' }}>{carpark.title}</div>
-                                    <i className={`bi bi-circle-fill ${lotStatusMeta.className}`}></i>
+                                    {carpark.inactive ? (
+                                      <span className="badge text-bg-warning" title={carpark.inactiveReason || 'Inactive'}>
+                                        Inactive
+                                      </span>
+                                    ) : (
+                                      <i className={`bi bi-circle-fill ${lotStatusMeta.className}`}></i>
+                                    )}
                                   </div>
-                                  <div className="small text-muted">{formatValue(carpark.availableCarLots)} available lots</div>
+                                  <div className="small text-muted">
+                                    {carpark.inactive
+                                      ? `Inactive${carpark.inactiveReason ? ` · ${carpark.inactiveReason}` : ''}`
+                                      : `${formatValue(carpark.availableCarLots)} available lots`}
+                                  </div>
                                 </button>
                               );
                             })}
@@ -3013,13 +3070,28 @@ function FindCarpark() {
 
               {selectedCarparkPoint && (
                 <div>
-                  <div className="fw-semibold">{selectedCarparkPoint.title}</div>
+                  <div className="d-flex align-items-center gap-2 flex-wrap">
+                    <div className="fw-semibold">{selectedCarparkPoint.title}</div>
+                    {selectedCarparkPoint.inactive && (
+                      <span className="badge text-bg-warning" title={selectedCarparkPoint.inactiveReason || 'Inactive'}>
+                        <i className="bi bi-exclamation-triangle me-1" />
+                        Inactive{selectedCarparkPoint.inactiveReason ? ` · ${selectedCarparkPoint.inactiveReason}` : ''}
+                      </span>
+                    )}
+                  </div>
                   <div className="small text-muted mb-1">
                     Source: {formatValue(selectedCarparkPoint.source)} {formatValue(selectedCarparkPoint.code, '')}
                   </div>
-                  <div className="small text-muted mb-2">
-                    Live available lots (LTA API): {formatValue(selectedCarparkPoint.availableCarLots)}
-                  </div>
+                  {selectedCarparkPoint.inactive ? (
+                    <div className="small text-warning mb-2">
+                      <i className="bi bi-info-circle me-1" />
+                      Live availability hidden — carpark currently unavailable.
+                    </div>
+                  ) : (
+                    <div className="small text-muted mb-2">
+                      Live available lots (LTA API): {formatValue(selectedCarparkPoint.availableCarLots)}
+                    </div>
+                  )}
 
                   <div className="d-flex flex-wrap gap-2">
                     <button
@@ -3121,25 +3193,40 @@ function FindCarpark() {
                     <div
                       key={item.id}
                       className={`list-group-item ${isSelected ? 'border-primary bg-primary-subtle' : ''}`}
+                      style={item.inactive ? { opacity: 0.85 } : undefined}
                     >
                       <div className="d-flex flex-column flex-lg-row justify-content-between align-items-start gap-3">
                         <div className="flex-grow-1">
-                          <div className="d-flex align-items-center gap-2 mb-1">
+                          <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
                             <Link
                               className="fw-semibold text-decoration-none"
                               to={`/carparks/${encodeURIComponent(item.source)}/${encodeURIComponent(item.code)}`}
                             >
                               {index + 1}. {item.title}
                             </Link>
-                            <i className={`bi bi-circle-fill ${lotStatusMeta.className}`} title={lotStatusMeta.label}></i>
+                            {item.inactive ? (
+                              <span className="badge text-bg-warning" title={item.inactiveReason || 'Inactive'}>
+                                <i className="bi bi-exclamation-triangle me-1" />
+                                Inactive{item.inactiveReason ? ` · ${item.inactiveReason}` : ''}
+                              </span>
+                            ) : (
+                              <i className={`bi bi-circle-fill ${lotStatusMeta.className}`} title={lotStatusMeta.label}></i>
+                            )}
                           </div>
                           <div className="small text-muted mb-1">
                             Source: {formatValue(item.source)} {formatValue(item.code, '')}
                           </div>
                           <div className="small text-muted mb-1">Distance: {distanceLabel}</div>
-                          <div className="small text-muted mb-2">
-                            Live available lots (LTA API): {formatValue(item.availableCarLots)}
-                          </div>
+                          {item.inactive ? (
+                            <div className="small text-warning mb-2">
+                              <i className="bi bi-info-circle me-1" />
+                              Live availability hidden — carpark currently unavailable.
+                            </div>
+                          ) : (
+                            <div className="small text-muted mb-2">
+                              Live available lots (LTA API): {formatValue(item.availableCarLots)}
+                            </div>
+                          )}
                         </div>
 
                         <div className="d-flex justify-content-lg-end ms-lg-3">
